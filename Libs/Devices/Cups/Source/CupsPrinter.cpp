@@ -210,7 +210,7 @@ struct Patience
     static constexpr std::chrono::milliseconds kTick{1000};
 
     Patience(std::chrono::milliseconds timeout, const std::atomic_bool &stopping, const std::atomic_bool *job_stopped)
-        : tick{std::min(kTick, timeout)}
+        : tick{std::clamp(timeout, std::chrono::milliseconds{1}, kTick)}
         , ticks_left{static_cast<int>((timeout + tick - std::chrono::milliseconds{1}) / tick)}
         , stopping{&stopping}
         , job_stopped{job_stopped}
@@ -254,7 +254,9 @@ Connection connectTo(const std::string &destination, std::chrono::milliseconds t
                                     resource.size(),
                                     nullptr,
                                     nullptr)};
-    if (not http)
+    // libcups hands back a connection even when connecting failed, and would
+    // then reconnect on its own for up to 30 s without the cancel flag.
+    if (not http or httpGetFd(http.get()) < 0)
     {
         fail(destination, "cannot be reached");
     }
@@ -393,7 +395,8 @@ void CupsPrinter::send(const Detail::PrintRequest &request) const
     // A printer that stopped answering would not answer the cancel either, so it is skipped then.
     const auto fail_job = [&](std::string_view step) {
         const std::string reason = cupsLastErrorString();
-        if (httpError(connection.http.get()) != ETIMEDOUT)
+        // During a shutdown the printer may be gone, and libcups would reconnect for the cancel.
+        if (not stopping_ and httpError(connection.http.get()) != ETIMEDOUT)
         {
             cupsCancelDestJob(connection.http.get(), connection.dest.get(), job_id);
         }

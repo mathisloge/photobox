@@ -22,7 +22,7 @@ Presenter::~Presenter()
     if (offerOpen() and view_.print->copies > 0)
     {
         LOG_WARNING(
-            logger_presenter(), "{} counted copies were not printed, because the box shut down", view_.print->copies);
+            logger_presenter(), "Counted copies were not printed, because the box shut down: {}", view_.print->copies);
     }
 }
 

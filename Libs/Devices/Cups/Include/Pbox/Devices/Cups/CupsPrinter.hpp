@@ -32,7 +32,7 @@ struct CupsPrinterOptions
     std::map<std::string, std::string> options{};
     std::chrono::milliseconds health_interval{10'000};
     /**
-     * How long a printer may take to connect, or to answer while a job or a check runs.
+     * How long a printer may take to connect, and how long it may stay silent in total while one job or check runs.
      *
      * Long enough for a printer on the network. A shutdown or a stopped job
      * ends the wait within about a second, whatever this is.
