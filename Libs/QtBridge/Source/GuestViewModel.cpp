@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Ui/GuestViewModel.hpp"
+#include <QPointer>
 #include "Pbox/Ui/PreviewImageProvider.hpp"
 
 namespace Pbox::Ui
@@ -35,9 +36,14 @@ GuestViewModel::GuestViewModel(Photobox &photobox, PreviewImageProvider &preview
 {
     // Previews are posted before the state that names them, and queued calls
     // keep their order, so an image is always stored before QML asks for it.
-    photobox_.setPreviewObserver([dispatcher = dispatcher_, &previews](Preview preview) {
-        dispatcher.post([&previews, preview = std::move(preview)]() mutable {
-            previews.store(preview.capture_id, std::move(preview.image));
+    // The QML engine owns the provider and may delete it first during
+    // shutdown, so a late preview finds it gone and is dropped.
+    photobox_.setPreviewObserver([dispatcher = dispatcher_, provider = QPointer{&previews}](Preview preview) {
+        dispatcher.post([provider, preview = std::move(preview)]() mutable {
+            if (provider != nullptr)
+            {
+                provider->store(preview.capture_id, std::move(preview.image));
+            }
         });
     });
     photobox_.setObserver([this, dispatcher = dispatcher_](const GuestState &state) {

@@ -21,7 +21,7 @@ class PreviewImageProvider;
  * It mirrors the core's GuestState on the GUI thread and forwards button
  * presses to the core. It holds no behaviour of its own. Shut the Photobox and
  * the camera down before destroying this view model, because both call into
- * it. The preview provider must outlive it as well.
+ * it. The preview provider may go away first, because the QML engine owns it.
  */
 class GuestViewModel : public QObject
 {

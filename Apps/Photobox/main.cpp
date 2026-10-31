@@ -51,6 +51,20 @@ int main(int argc, char *argv[])
     parser.addOption(quit_option);
     parser.process(app);
 
+    // Checked before anything starts, so a typo cannot turn the smoke test
+    // into an instant quit that passes.
+    int quit_after_ms{0};
+    if (parser.isSet(quit_option))
+    {
+        bool valid{false};
+        quit_after_ms = parser.value(quit_option).toInt(&valid);
+        if (not valid or quit_after_ms <= 0)
+        {
+            LOG_CRITICAL(logger_app(), "--quit-after-ms needs a positive number of milliseconds");
+            return EXIT_FAILURE;
+        }
+    }
+
     // The core gets one thread so its state never needs locks. Blocking work
     // like decoding runs on the workers.
     Pbox::AsioExecutor core{"pbox-core"};
@@ -81,9 +95,9 @@ int main(int argc, char *argv[])
         }
         else
         {
-            if (parser.isSet(quit_option))
+            if (quit_after_ms > 0)
             {
-                QTimer::singleShot(parser.value(quit_option).toInt(), &app, &QCoreApplication::quit);
+                QTimer::singleShot(quit_after_ms, &app, &QCoreApplication::quit);
             }
             exit_code = QCoreApplication::exec();
         }
@@ -92,6 +106,7 @@ int main(int argc, char *argv[])
         // they go away. The executors keep running until then.
         stdexec::sync_wait(photobox.shutdown());
         stdexec::sync_wait(camera.shutdown());
+        Pbox::Ui::Backend::setInstance(nullptr);
     }
 
     core.stop();
