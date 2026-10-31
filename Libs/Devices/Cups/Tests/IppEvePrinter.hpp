@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -126,9 +128,10 @@ class IppEvePrinter
         argv.push_back(nullptr);
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);
-        // Its request log would drown the test output.
-        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+        // Its request log would drown the test output, so it goes to a file that a failure can quote.
+        const auto log = log_.path() / "ippeveprinter.log";
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
         const int result = posix_spawn(&pid_, program, &actions, nullptr, argv.data(), environ);
         posix_spawn_file_actions_destroy(&actions);
         if (result != 0)
@@ -141,7 +144,9 @@ class IppEvePrinter
             if (std::chrono::steady_clock::now() > deadline)
             {
                 stop();
-                throw std::runtime_error{"ippeveprinter did not open its port"};
+                std::ifstream in{log};
+                const std::string output{std::istreambuf_iterator<char>{in}, {}};
+                throw std::runtime_error{std::format("ippeveprinter did not open its port:\n{}", output)};
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{20});
         }
@@ -212,6 +217,7 @@ class IppEvePrinter
     }
 
     TempDir spool_;
+    TempDir log_;
     int port_;
     pid_t pid_{0};
 };

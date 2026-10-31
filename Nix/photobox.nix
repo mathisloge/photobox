@@ -27,6 +27,9 @@
   libgphoto2-vcamera,
 }:
 let
+  # ippeveprinter sets up DNS-SD even with "-r off" and gives up without an
+  # Avahi daemon, which the build sandbox does not have.
+  cupsWithoutDnsSd = cups.override { avahi = null; };
   qtModules = [
     qt6.qtbase
     qt6.qtdeclarative
@@ -84,7 +87,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   checkInputs = [ catch2_3 ];
   # The printer tests print to ippeveprinter, CUPS's own IPP printer simulator.
-  nativeCheckInputs = [ cups ];
+  nativeCheckInputs = [ cupsWithoutDnsSd ];
 
   # The package build sets its own flags instead of using CMakePresets.json.
   cmakeFlags = [

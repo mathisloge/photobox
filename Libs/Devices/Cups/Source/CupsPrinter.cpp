@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -50,6 +51,14 @@ struct PrintOutcome
  */
 struct PrintRequest
 {
+    enum class Phase : std::uint8_t
+    {
+        Starting,
+        Started,
+        /// A stop came in before start() finished, so start() completes the operation.
+        StoppedWhileStarting,
+    };
+
     explicit PrintRequest(PrintJob print_job)
         : job{std::move(print_job)}
     {}
@@ -62,6 +71,8 @@ struct PrintRequest
 
     PrintJob job;
     std::atomic_bool claimed{false};
+    // A stop may come from any thread, so start() and the stop callback agree on who finishes through this.
+    std::atomic<Phase> phase{Phase::Starting};
     PrintOutcome *outcome{nullptr};
 };
 
@@ -86,37 +97,29 @@ struct CupsPrintOperation final : PrintOutcome
         , receiver{std::move(receiver)}
     {}
 
-    enum class Phase : std::uint8_t
-    {
-        Starting,
-        Started,
-        /// A stop came in before start() finished, so start() completes the operation.
-        StoppedWhileStarting,
-    };
+    using Phase = PrintRequest::Phase;
 
     CupsPrinter *printer;
     std::shared_ptr<PrintRequest> request;
     Receiver receiver;
     std::optional<stdexec::stop_callback_for_t<StopToken, OnStop>> on_stop;
-    // A stop may come from any thread, so start() and the stop callback agree on who finishes through this.
-    std::atomic<Phase> phase{Phase::Starting};
 
     void start() & noexcept
     {
         request->outcome = this;
         on_stop.emplace(stdexec::get_stop_token(stdexec::get_env(receiver)), OnStop{this});
-        // Once the phase says Started, a stop may complete and destroy the
-        // operation at any moment, so nothing after it may touch a member.
-        auto *const target = printer;
+        // The work is in the printer's scope before anything can complete the
+        // operation, so the caller cannot shut the printer down under it.
+        // From here on the operation may already be complete, so start() only
+        // touches the shared request until it knows it must finish itself.
         auto shared = request;
+        printer->submit(shared);
         auto expected = Phase::Starting;
-        if (not phase.compare_exchange_strong(expected, Phase::Started))
+        if (not shared->phase.compare_exchange_strong(expected, Phase::Started))
         {
             on_stop.reset();
             stdexec::set_stopped(std::move(receiver));
-            return;
         }
-        target->submit(std::move(shared));
     }
 
     void requestStop() noexcept
@@ -126,7 +129,7 @@ struct CupsPrintOperation final : PrintOutcome
             return;
         }
         auto expected = Phase::Starting;
-        if (phase.compare_exchange_strong(expected, Phase::StoppedWhileStarting))
+        if (request->phase.compare_exchange_strong(expected, Phase::StoppedWhileStarting))
         {
             return;
         }
@@ -180,7 +183,7 @@ bool isAddress(std::string_view destination)
 // Printers also say "ok" when they replaced an option with one they support, and the job still prints.
 bool accepted(ipp_status_t status)
 {
-    return status <= IPP_STATUS_OK_EVENTS_COMPLETE;
+    return status >= IPP_STATUS_OK and status <= IPP_STATUS_OK_EVENTS_COMPLETE;
 }
 
 /// A destination with an open connection to it.
@@ -339,9 +342,13 @@ void CupsPrinter::send(const PrintJob &job) const
         fail(destination, "did not take the job");
     }
     // A job that failed halfway is cancelled, so the printer does not wait for the rest of it.
+    // A printer that stopped answering would not answer the cancel either, so it is skipped then.
     const auto fail_job = [&](std::string_view step) {
         const std::string reason = cupsLastErrorString();
-        cupsCancelDestJob(connection.http.get(), connection.dest.get(), job_id);
+        if (httpError(connection.http.get()) != ETIMEDOUT)
+        {
+            cupsCancelDestJob(connection.http.get(), connection.dest.get(), job_id);
+        }
         throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, reason)};
     };
     if (cupsStartDestDocument(connection.http.get(),

@@ -131,9 +131,10 @@ TEST_CASE("shutdown completes during a health check", "[cups][printer]")
     const PrinterRig rig{{.destination = ipp.uri()}};
 }
 
-TEST_CASE("a stopped job completes at once while the printer keeps silent", "[cups][printer]")
+TEST_CASE("a stopped job completes at once while the printer thread is stuck", "[cups][printer]")
 {
-    // It takes the connection but never answers, like a printer that hangs.
+    // It takes the connection but never answers, like a printer that hangs. The
+    // first health check then holds the printer thread while the job waits.
     const Pbox::Testing::LocalSocket silent{true};
     const auto started = std::chrono::steady_clock::now();
     {
@@ -152,6 +153,6 @@ TEST_CASE("a stopped job completes at once while the printer keeps silent", "[cu
         REQUIRE(stopped);
         REQUIRE(std::chrono::steady_clock::now() - stop_requested < 100ms);
     }
-    // The CUPS calls still running gave up after their timeout, so shutdown did not wait forever.
+    // The health check gave up after its timeout, so shutdown did not wait forever.
     REQUIRE(std::chrono::steady_clock::now() - started < 5s);
 }
