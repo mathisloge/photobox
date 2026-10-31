@@ -417,7 +417,8 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
   - It throws: health becomes `Error`, log it and try again after `reconnect_interval`.
   - It returns a device: health becomes `Ok`, apply the desired settings (Task 7), and continue right away.
 - **Device and a pending capture:** `capturePhoto()` completes the oldest capture with its `EncodedImage`.
-  - If it throws, that capture fails with the error, the device is dropped (health `Connecting`) and the loop reconnects.
+  - If it throws, the device is dropped and health becomes `Connecting` **first**, then that capture fails with the error, and the loop reconnects. The order matters: the core must see the camera loss before the failure, so it waits for the camera instead of ending the session (ledger R4). Test: `"a failed capture reports the camera loss before the error"`.
+  - A capture that fails with `GP_ERROR_CAMERA_BUSY` ("I/O in progress") keeps the device. Canon bodies report this when autofocus cannot lock, so it is a failed photo, not a lost camera (ledger R5). Test: `"a busy camera fails the capture but stays connected"`.
   - Captures always go before previews.
 - **Device and a live view sink:** `capturePreview()`, then `decodeJpegInto` on `runtime.workers` into the pool, then deliver to the sink (same pattern as FakeCamera).
   - A frame that does not fit or finds the pool empty is skipped and logged at debug level.
