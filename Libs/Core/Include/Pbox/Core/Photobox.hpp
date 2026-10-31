@@ -7,15 +7,17 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <list>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
 #include "Runtime.hpp"
+#include "Session.hpp"
 
 namespace Pbox
 {
@@ -29,6 +31,8 @@ struct PhotoboxConfig
     /// How long a session waits for a camera that went away before it ends.
     std::chrono::seconds camera_recovery_timeout{30};
     Size preview_size{1920, 1080};
+    /// What each session id runs. A session without an entry cannot start.
+    std::map<std::string, SessionFactory> session_types{};
 };
 
 /// Called on the core executor with every new state. It must not throw, because a failure there cannot be undone.
@@ -37,12 +41,14 @@ using StateObserver = std::function<void(const GuestState &)>;
 using PreviewObserver = std::move_only_function<void(Preview)>;
 
 /**
- * Runs photo sessions: countdown, capture, preview and back to idle.
+ * Runs the box: starts sessions, passes on input and camera health, and goes
+ * back to idle when a session ends.
  *
- * All state lives on the core executor. Public functions may be called from
- * any thread and hop over to it, and observers are called on it. The camera
- * must be shut down before the box is destroyed, because it reports its health
- * into the box.
+ * It does not know what a session does. Each kind of session brings its own
+ * flow through the Session interface. All state lives on the core executor.
+ * Public functions may be called from any thread and hop over to it, and
+ * observers are called on it. The camera must be shut down before the box is
+ * destroyed, because it reports its health into the box.
  */
 class Photobox
 {
@@ -57,6 +63,9 @@ class Photobox
 
     /// Ignored unless the box is idle, the camera is ready and the id names a known session.
     void startSession(std::string session_id);
+
+    /// A tap or a press of the running session's buzzer. The session decides what it means.
+    void press();
 
     /**
      * Takes new settings, for example after the admin changed them.
@@ -82,29 +91,29 @@ class Photobox
     {
         stopping_ = true;
         scope_.request_stop();
-        return scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; });
+        return scope_.on_empty() | stdexec::then([this]() noexcept { finishShutdown(); });
     }
 
   private:
+    class SessionHost;
+
     template <class Function>
     void onCore(Function function);
-    template <class Function>
-    void onCoreAt(Clock::time_point deadline, Function function);
 
     void handleStart(const std::string &session_id);
-    void startCountdown();
     void handleHealth(DeviceHealth health);
-    void tick();
-    void capture();
-    void startCaptureAttempt();
-    void stopCaptureAttempt();
-    exec::task<void> captureAttempt(std::uint64_t attempt, std::shared_ptr<stdexec::inplace_stop_source> stop);
-    void showPreview(PixelBuffer image);
+    void sessionPublished(SessionView view);
+    void sessionFinished(SessionHost &host);
+    /// Destroys a session once it has ended and nothing it started is still running.
+    void retireIfDone(SessionHost &host);
+    std::uint64_t deliverPreview(PixelBuffer image);
+    SessionTimings timings() const;
     /// Every path out of a session ends here, so the box can never get stuck outside Idle.
     void returnToIdle();
     /// Only called while idle, so no running session sees its settings change.
     void applyConfig(PhotoboxConfig config);
     void publish();
+    void finishShutdown() noexcept;
 
     Runtime runtime_;
     Camera &camera_;
@@ -113,18 +122,9 @@ class Photobox
     std::optional<PhotoboxConfig> pending_config_;
     GuestState state_;
     std::uint64_t next_capture_id_{1};
-    Clock::time_point next_tick_;
-    // Bumped whenever a session moves on in a way that makes pending ticks and
-    // timers meaningless, for example when it starts waiting for the camera.
-    std::uint64_t phase_{0};
-    // Taken from the first camera loss of a shot and kept until the shot ends,
-    // so a camera that keeps dropping out cannot hold a session forever.
-    std::optional<Clock::time_point> recovery_deadline_;
-    std::uint64_t next_attempt_id_{1};
-    std::uint64_t current_attempt_{0};
-    // An attempt may finish after a newer one started, so its stop source must
-    // live as long as the attempt itself. Sharing it with the attempt does that.
-    std::shared_ptr<stdexec::inplace_stop_source> attempt_stop_;
+    // The running session and the ones that ended but still finish their work.
+    std::list<std::unique_ptr<SessionHost>> hosts_;
+    SessionHost *current_{nullptr};
     std::atomic_bool stopping_{false};
     StateObserver observer_;
     PreviewObserver preview_observer_;

@@ -24,6 +24,12 @@ GuestViewModel::Screen toScreen(GuestScreen screen)
         return GuestViewModel::Screen::Preview;
     case GuestScreen::WaitingForCamera:
         return GuestViewModel::Screen::WaitingForCamera;
+    case GuestScreen::ShotPreview:
+        return GuestViewModel::Screen::ShotPreview;
+    case GuestScreen::WaitingForPress:
+        return GuestViewModel::Screen::WaitingForPress;
+    case GuestScreen::Processing:
+        return GuestViewModel::Screen::Processing;
     }
     return GuestViewModel::Screen::Idle;
 }

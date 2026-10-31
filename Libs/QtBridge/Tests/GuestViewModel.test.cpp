@@ -10,6 +10,7 @@
 #include <Pbox/Imaging/TestPattern.hpp>
 #include <Pbox/Testing/Drive.hpp>
 #include <Pbox/Testing/ManualExecutor.hpp>
+#include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
@@ -25,8 +26,10 @@ struct Fixture
 {
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{
-        manual.runtime(), camera, {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}}};
+    Pbox::Photobox photobox{manual.runtime(),
+                            camera,
+                            Pbox::Testing::withSingleSessions(
+                                {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;
     GuestViewModel view_model{photobox, provider};
 

@@ -23,6 +23,7 @@ target_sources(
                 Include/Pbox/Core/Photobox.hpp
                 Include/Pbox/Core/Runtime.hpp
                 Include/Pbox/Core/Scheduler.hpp
+                Include/Pbox/Core/Session.hpp
     PRIVATE Source/AsioExecutor.cpp Source/Photobox.cpp
 )
 target_link_libraries(

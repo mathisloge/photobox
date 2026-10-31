@@ -29,6 +29,12 @@ enum class GuestScreen : std::uint8_t
     Preview,
     /// The camera went away during a session. Guests wait while it reconnects.
     WaitingForCamera,
+    /// One photo of several stays big for a moment before the next one.
+    ShotPreview,
+    /// The session waits for a tap or a press, for example before the next photo of a collage.
+    WaitingForPress,
+    /// The session works on its result, for example renders a collage.
+    Processing,
 };
 
 /// A preview is delivered once per capture and moved to its receiver, which owns it from then on.
@@ -51,6 +57,12 @@ struct GuestState
     std::optional<std::string> active_session;
     int countdown_remaining{0};
     std::optional<std::uint64_t> preview_id;
+    /// The photo being taken, counted from 1. 0 while idle.
+    int shot{0};
+    /// How many photos the running session takes. 0 while idle.
+    int shots{0};
+    /// The previews of this session's photos so far, so the screen can stack them.
+    std::vector<std::uint64_t> shot_preview_ids;
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
     std::uint64_t revision{0};

@@ -44,6 +44,9 @@ class GuestViewModel : public QObject
         Capturing,
         Preview,
         WaitingForCamera,
+        ShotPreview,
+        WaitingForPress,
+        Processing,
     };
     Q_ENUM(Screen)
 

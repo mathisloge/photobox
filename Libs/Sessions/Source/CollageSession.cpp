@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Pbox/Sessions/CollageSession.hpp"
+#include <expected>
+#include <utility>
+#include <Pbox/Collage/Render.hpp>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Logging/Logger.hpp>
+#include "Describe.hpp"
+#include "Pbox/Sessions/ShotRunner.hpp"
+
+DEFINE_LOGGER(collage_session);
+
+namespace Pbox
+{
+namespace
+{
+class CollageSession final : public Session
+{
+  public:
+    CollageSession(SessionContext &context, CollagePlan plan)
+        : context_{context}
+        , plan_{std::move(plan)}
+        , runner_{context,
+                  view_,
+                  {.taken =
+                       [this](PixelBuffer preview, std::optional<EncodedImage> slot_photo) {
+                           taken(std::move(preview), std::move(*slot_photo));
+                       },
+                   .failed = [this](std::string reason) { failed(reason); },
+                   .gave_up =
+                       [this] {
+                           LOG_WARNING(logger_collage_session(), "The camera did not come back, the collage ends");
+                           context_.finish();
+                       }}}
+    {
+        view_.shots = static_cast<int>(plan_.slots.size());
+    }
+
+    void start() override
+    {
+        runner_.start(currentSlot().size);
+    }
+
+    void press() override
+    {
+        if (view_.screen == GuestScreen::WaitingForPress)
+        {
+            nextShot();
+        }
+    }
+
+    void cameraLost() override
+    {
+        runner_.cameraLost();
+    }
+
+    void cameraBack() override
+    {
+        runner_.cameraBack();
+    }
+
+  private:
+    const CollageSlot &currentSlot() const
+    {
+        return plan_.slots.at(static_cast<std::size_t>(view_.shot - 1));
+    }
+
+    void taken(PixelBuffer preview, EncodedImage slot_photo)
+    {
+        failures_ = 0;
+        photos_.push_back({.slot_id = currentSlot().id, .jpeg = std::move(slot_photo)});
+        const auto id = context_.deliverPreview(std::move(preview));
+        view_.shot_preview_ids.push_back(id);
+        view_.screen = GuestScreen::ShotPreview;
+        view_.preview_id = id;
+        context_.publish(view_);
+        context_.after(plan_.shot_preview_duration, [this, phase = phase_] {
+            if (phase == phase_)
+            {
+                afterShotPreview();
+            }
+        });
+    }
+
+    void afterShotPreview()
+    {
+        if (view_.shot >= view_.shots)
+        {
+            assemble();
+            return;
+        }
+        if (plan_.capture == CaptureMode::Automatic)
+        {
+            nextShot();
+            return;
+        }
+        view_.screen = GuestScreen::WaitingForPress;
+        view_.preview_id.reset();
+        context_.publish(view_);
+        // Guests who walk away must not keep the box waiting forever.
+        context_.after(plan_.next_shot_timeout, [this, phase = phase_] {
+            if (phase == phase_)
+            {
+                LOG_INFO(logger_collage_session(), "Nobody asked for the next photo, the collage ends");
+                context_.finish();
+            }
+        });
+    }
+
+    void nextShot()
+    {
+        ++phase_;
+        ++view_.shot;
+        runner_.start(currentSlot().size);
+    }
+
+    void failed(const std::string &reason)
+    {
+        if (++failures_ < 2)
+        {
+            LOG_WARNING(logger_collage_session(), "Photo {} failed, trying it once more: {}", view_.shot, reason);
+            runner_.start(currentSlot().size);
+            return;
+        }
+        LOG_WARNING(logger_collage_session(), "Photo {} failed again, the collage ends: {}", view_.shot, reason);
+        context_.finish();
+    }
+
+    void assemble()
+    {
+        ++phase_;
+        view_.screen = GuestScreen::Processing;
+        view_.preview_id.reset();
+        context_.publish(view_);
+        context_.run(render());
+    }
+
+    exec::task<void> render()
+    {
+        auto preview = co_await (
+            stdexec::schedule(context_.runtime().workers) |
+            stdexec::then(
+                [this, size = context_.timings().preview_size]() noexcept -> std::expected<PixelBuffer, std::string> {
+                    try
+                    {
+                        const auto collage = renderCollage(plan_.collage, photos_);
+                        return decodeJpegScaled(collage.bytes(), size);
+                    }
+                    catch (...)
+                    {
+                        return std::unexpected(describe(std::current_exception()));
+                    }
+                }));
+        if (context_.ended())
+        {
+            co_return;
+        }
+        if (not preview.has_value())
+        {
+            LOG_ERROR(logger_collage_session(), "The collage could not be made: {}", preview.error());
+            context_.finish();
+            co_return;
+        }
+        view_.screen = GuestScreen::Preview;
+        view_.preview_id = context_.deliverPreview(std::move(*preview));
+        context_.publish(view_);
+        context_.after(context_.timings().preview_duration, [this] { context_.finish(); });
+    }
+
+    SessionContext &context_;
+    // The session's own copy, so new settings cannot change a collage halfway.
+    CollagePlan plan_;
+    SessionView view_;
+    ShotRunner runner_;
+    // Only slot-sized photos are kept, never the camera originals.
+    std::vector<SlotPhoto> photos_;
+    int failures_{0};
+    // Bumped when the collage moves on, so timers from an earlier step do nothing.
+    std::uint64_t phase_{0};
+};
+} // namespace
+
+SessionFactory collageSession(CollagePlan plan)
+{
+    return [plan = std::move(plan)](SessionContext &context) -> std::unique_ptr<Session> {
+        return std::make_unique<CollageSession>(context, plan);
+    };
+}
+} // namespace Pbox

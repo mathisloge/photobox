@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 #include <Pbox/Core/Photobox.hpp>
+#include <Pbox/Testing/Sessions.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "CameraRig.hpp"
 
@@ -51,8 +52,10 @@ struct Box
     std::shared_ptr<Pbox::Testing::FakeCameraScript> script{std::make_shared<Pbox::Testing::FakeCameraScript>()};
     Pbox::Testing::ManualRuntime manual;
     Pbox::GPhoto2Camera camera;
-    Pbox::Photobox photobox{
-        manual.runtime(), camera, {.sessions = {{.id = "single", .name = "Einzelfoto"}}, .preview_size = {320, 240}}};
+    Pbox::Photobox photobox{manual.runtime(),
+                            camera,
+                            Pbox::Testing::withSingleSessions(
+                                {.sessions = {{.id = "single", .name = "Einzelfoto"}}, .preview_size = {320, 240}})};
     std::vector<GuestScreen> screens;
     int previews{0};
 };

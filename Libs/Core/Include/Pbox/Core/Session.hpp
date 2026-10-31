@@ -1,0 +1,107 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+#include <Pbox/Imaging/Image.hpp>
+#include <exec/task.hpp>
+#include "Camera.hpp"
+#include "GuestState.hpp"
+#include "Runtime.hpp"
+
+namespace Pbox
+{
+/// The timings every session runs with. They come from the event and stay fixed while a session runs.
+struct SessionTimings
+{
+    std::chrono::seconds countdown{3};
+    std::chrono::seconds preview_duration{6};
+    std::chrono::seconds capture_timeout{10};
+    /// How long a session waits for a camera that went away before it ends.
+    std::chrono::seconds camera_recovery_timeout{30};
+    Size preview_size{1920, 1080};
+};
+
+/// What a running session shows. The box adds the session list and the camera health around it.
+struct SessionView
+{
+    /// Never Idle, because a session that has nothing to show has ended.
+    GuestScreen screen{GuestScreen::Countdown};
+    int countdown_remaining{0};
+    /// The photo being taken, counted from 1.
+    int shot{1};
+    int shots{1};
+    std::optional<std::uint64_t> preview_id{};
+    /// The previews of this session's photos so far, so the screen can stack them.
+    std::vector<std::uint64_t> shot_preview_ids{};
+};
+
+/**
+ * What the box offers a running session.
+ *
+ * Everything a session starts through after() and run() belongs to it. That
+ * work is stopped when the session ends, and the session is only destroyed
+ * once all of it is done. A session's coroutines and timers may therefore use
+ * the session freely. All calls happen on the core.
+ */
+class SessionContext
+{
+  public:
+    SessionContext() = default;
+    SessionContext(const SessionContext &) = delete;
+    SessionContext &operator=(const SessionContext &) = delete;
+    SessionContext(SessionContext &&) = delete;
+    SessionContext &operator=(SessionContext &&) = delete;
+    virtual ~SessionContext() = default;
+
+    virtual Runtime runtime() const = 0;
+    virtual Camera &camera() = 0;
+    virtual const SessionTimings &timings() const = 0;
+
+    /// Runs the action on the core after the delay, unless the session has ended by then.
+    virtual void after(std::chrono::milliseconds delay, std::move_only_function<void()> action) = 0;
+    /// Runs work that starts on the core, so it resumes there after every await. An error ends the session.
+    virtual void run(exec::task<void> work) = 0;
+
+    virtual void publish(SessionView view) = 0;
+    /// Hands a preview to the screen and returns the id a view refers to it by.
+    virtual std::uint64_t deliverPreview(PixelBuffer image) = 0;
+    /// Ends the session, and the box goes back to idle.
+    virtual void finish() = 0;
+    /// True once the session has ended. Nothing it does reaches guests after that.
+    virtual bool ended() const noexcept = 0;
+};
+
+/**
+ * One kind of session, such as a single photo or a collage.
+ *
+ * The box only starts it and passes on input and camera health. Everything
+ * else, from countdowns to rendering, is the session's own business. All
+ * calls happen on the core.
+ */
+class Session
+{
+  public:
+    Session() = default;
+    Session(const Session &) = delete;
+    Session &operator=(const Session &) = delete;
+    Session(Session &&) = delete;
+    Session &operator=(Session &&) = delete;
+    virtual ~Session() = default;
+
+    virtual void start() = 0;
+    /// A tap or a press of the session's buzzer while it runs.
+    virtual void press() = 0;
+    virtual void cameraLost() = 0;
+    virtual void cameraBack() = 0;
+};
+
+/// Creates a session for one run. The context outlives the session.
+using SessionFactory = std::function<std::unique_ptr<Session>(SessionContext &context)>;
+} // namespace Pbox
