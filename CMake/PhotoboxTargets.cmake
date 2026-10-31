@@ -40,6 +40,7 @@ function(_photobox_collect_links target out_var)
             continue()
         endif()
         foreach(link IN LISTS links)
+            string(REGEX REPLACE "^\\$<LINK_ONLY:(.+)>$" "\\1" link "${link}")
             if(TARGET ${link})
                 _photobox_collect_links(${link} visited)
             else()
@@ -54,7 +55,8 @@ function(_photobox_require_qt_free target)
     set(links "")
     _photobox_collect_links(${target} links)
     foreach(link IN LISTS links)
-        if(link MATCHES "^Qt6?::")
+        # Private links of static libraries show up wrapped as $<LINK_ONLY:...>.
+        if(link MATCHES "(^|[:<])Qt6?::")
             message(
                 FATAL_ERROR
                 "${target} must stay Qt-free but links ${link}. "
