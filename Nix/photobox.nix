@@ -21,6 +21,14 @@
   libusb1,
   catch2_3,
 }:
+let
+  qtModules = [
+    qt6.qtbase
+    qt6.qtdeclarative
+    qt6.qtmultimedia
+    qt6.qtsvg
+  ];
+in
 stdenv.mkDerivation (finalAttrs: {
   pname = "photobox";
   version = "0.0.1";
@@ -72,7 +80,11 @@ stdenv.mkDerivation (finalAttrs: {
   # Tests run the built binaries, so they need a native build.
   doCheck = stdenv.buildPlatform.canExecute stdenv.hostPlatform;
 
+  # Tests run the binaries before wrapQtAppsHook wraps them, so they need to be
+  # told where Qt's plugins and QML modules live.
   preCheck = ''
+    export QT_PLUGIN_PATH=${lib.makeSearchPath qt6.qtbase.qtPluginPrefix qtModules}
+    export QML_IMPORT_PATH=${lib.makeSearchPath qt6.qtbase.qtQmlPrefix qtModules}
     export QT_QPA_PLATFORM=offscreen
     export HOME=$TMPDIR
     export CTEST_OUTPUT_ON_FAILURE=1

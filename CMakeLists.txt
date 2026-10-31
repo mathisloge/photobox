@@ -45,7 +45,7 @@ if(BUILD_TESTING)
     list(APPEND CMAKE_MODULE_PATH "${Catch2_DIR}")
     include(Catch)
     find_package(quite CONFIG QUIET)
-    find_package(Qt6 REQUIRED COMPONENTS Test)
+    find_package(Qt6 REQUIRED COMPONENTS Test QuickTest)
 endif()
 
 find_package(

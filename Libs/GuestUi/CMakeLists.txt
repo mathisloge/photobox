@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+qt_add_library(PhotoboxGuestUi STATIC)
+add_library(Photobox::GuestUi ALIAS PhotoboxGuestUi)
+photobox_library(PhotoboxGuestUi QT)
+
+# The plain look is temporary. The storyboard design replaces it in a later plan.
+qt_add_qml_module(
+    PhotoboxGuestUi
+    URI Photobox.Guest
+    QML_FILES
+        CountdownOverlay.qml
+        GuestWindow.qml
+        IdleScreen.qml
+        PreviewScreen.qml
+    IMPORTS TARGET PhotoboxQtBridge
+)
+add_library(Photobox::GuestUiPlugin ALIAS PhotoboxGuestUiplugin)
+
+target_link_libraries(
+    PhotoboxGuestUi
+    PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Photobox::QtBridge
+)
+
+if(BUILD_TESTING)
+    qt_add_executable(GuestUiQmlTests Tests/main.cpp)
+    target_compile_definitions(
+        GuestUiQmlTests
+        PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests"
+    )
+    target_link_libraries(
+        GuestUiQmlTests
+        PRIVATE
+            Qt6::QuickTest
+            Photobox::GuestUi
+            Photobox::GuestUiPlugin
+            Photobox::QtBridgePlugin
+    )
+    add_test(NAME GuestUiQmlTests COMMAND GuestUiQmlTests)
+    set_tests_properties(
+        GuestUiQmlTests
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endif()

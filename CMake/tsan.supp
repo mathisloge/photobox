@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Qt is not built with ThreadSanitizer, so its own synchronisation is invisible
+# to it and it reports races inside Qt that are not real. Only reports raised
+# inside Qt's libraries are silenced, races in our code still show up.
+called_from_lib:libQt6Core.so
+called_from_lib:libQt6Gui.so
+called_from_lib:libQt6Qml.so
+called_from_lib:libQt6Quick.so
+called_from_lib:libQt6Multimedia.so
+race:libQt6Core.so
+race:libQt6Gui.so
+race:libQt6Qml.so
+race:libQt6Quick.so
+# Qt's event loop runs on glib, which is not instrumented either.
+called_from_lib:libglib-2.0.so
+race:libglib-2.0.so
+# Qt leaves some of its internal threads running at exit on purpose.
+thread:QThread::start

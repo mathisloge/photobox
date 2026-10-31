@@ -2,4 +2,4 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Applications built on the new libraries are added here.
+add_subdirectory(Photobox)

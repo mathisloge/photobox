@@ -118,7 +118,12 @@
             "inherits": "developer",
             "configurePreset": "tsan",
             "environment": {
-                "TSAN_OPTIONS": "halt_on_error=1"
+                "TSAN_OPTIONS": "halt_on_error=1:suppressions=${sourceDir}/CMake/tsan.supp"
+            },
+            "filter": {
+                "exclude": {
+                    "name": "^GuestUiQmlTests$"
+                }
             }
         }
     ],
