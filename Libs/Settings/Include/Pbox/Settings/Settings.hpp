@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <chrono>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+/**
+ * @file
+ * The two settings layers. The member names are the names in the JSON files,
+ * and the member order is the order they are written in.
+ */
+
+namespace Pbox
+{
+/// A colour, written as "#RRGGBB" in the settings files.
+struct Color
+{
+    std::uint32_t rgb{};
+    bool operator==(const Color &) const = default;
+};
+
+/// One button on the idle screen and what it starts.
+struct SessionSettings
+{
+    /// Stays the same when the name changes, so triggers can refer to it.
+    std::string id;
+    std::string name;
+    Color color{0xC2185B};
+    bool operator==(const SessionSettings &) const = default;
+};
+
+/// Everything that belongs to one occasion. Each event has its own folder.
+struct EventSettings
+{
+    std::string name{"Mein Event"};
+    std::optional<std::chrono::year_month_day> date;
+    std::chrono::seconds countdown{3};
+    std::chrono::seconds preview_duration{6};
+    std::chrono::seconds capture_timeout{10};
+    /// How long a session waits for a camera that went away before it ends.
+    std::chrono::seconds camera_recovery_timeout{30};
+    std::vector<SessionSettings> sessions{{.id = "single", .name = "Einzelfoto", .color = {0xC2185B}}};
+    /// Camera values by curated setting id, applied every time the camera connects.
+    std::map<std::string, std::string> camera;
+    bool operator==(const EventSettings &) const = default;
+};
+
+/// Everything that belongs to the hardware and travels with the box.
+struct BoxSettings
+{
+    /// The folder name of the event guests see.
+    std::string current_event;
+    /// Runs the fake camera, so the box can be tried without one.
+    bool developer_mode{false};
+    bool operator==(const BoxSettings &) const = default;
+};
+} // namespace Pbox

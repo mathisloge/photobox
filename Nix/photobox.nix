@@ -11,6 +11,7 @@
   boost,
   fmt_12,
   nlohmann_json,
+  simdjson_5,
   cpptrace,
   stdexec,
   quill-log,
@@ -63,6 +64,7 @@ stdenv.mkDerivation (finalAttrs: {
     boost
     fmt_12
     nlohmann_json
+    simdjson_5
     cpptrace
     stdexec
     quill-log

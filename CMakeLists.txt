@@ -44,6 +44,7 @@ option(
 find_package(Boost 1.86 CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(simdjson 5.1 CONFIG REQUIRED)
 find_package(cpptrace CONFIG REQUIRED)
 find_package(stdexec CONFIG REQUIRED)
 find_package(quill CONFIG REQUIRED)

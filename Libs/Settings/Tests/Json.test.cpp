@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <chrono>
+#include <string>
+#include <Pbox/Settings/Json.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace std::chrono_literals;
+using Pbox::parseBoxSettings;
+using Pbox::parseEventSettings;
+using Pbox::toJson;
+
+namespace
+{
+constexpr auto kWedding = std::chrono::year{2026} / std::chrono::November / 14;
+
+Pbox::SettingsProblem eventProblem(std::string_view json)
+{
+    const auto result = parseEventSettings(json);
+    REQUIRE_FALSE(result.has_value());
+    return result.error();
+}
+} // namespace
+
+TEST_CASE("an event round-trips through JSON", "[settings][json]")
+{
+    Pbox::EventSettings event;
+    event.name = "Anna & Ben";
+    event.date = kWedding;
+    event.countdown = 5s;
+    event.sessions = {{.id = "single", .name = "Einzelfoto", .color = {0xC2185B}},
+                      {.id = "duo", .name = "Zu zweit", .color = {0x00897B}}};
+    event.camera = {{"iso", "400"}};
+    const auto back = parseEventSettings(toJson(event));
+    REQUIRE(back.has_value());
+    REQUIRE(*back == event);
+}
+
+TEST_CASE("written JSON is indented and uses the member names", "[settings][json]")
+{
+    const auto json = toJson(Pbox::EventSettings{});
+    REQUIRE(json.contains("\n    \"countdown\": 3"));
+    REQUIRE(json.contains("\"color\": \"#C2185B\""));
+    REQUIRE(json.contains("\"date\": null"));
+    REQUIRE(json.find("\"name\"") < json.find("\"countdown\""));
+    REQUIRE(json.ends_with('\n'));
+}
+
+TEST_CASE("missing fields keep their defaults", "[settings][json]")
+{
+    const auto event = parseEventSettings(R"({"name":"X"})");
+    REQUIRE(event.has_value());
+    REQUIRE(event->name == "X");
+    REQUIRE(event->countdown == 3s);
+    REQUIRE(event->sessions.size() == 1);
+    REQUIRE(event->sessions.front().id == "single");
+}
+
+TEST_CASE("an unknown field names its path", "[settings][json]")
+{
+    const auto problem =
+        eventProblem(R"({"sessions":[{"id":"a","name":"A"},{"id":"b","name":"B","colour":"#000000"}]})");
+    REQUIRE(problem.field == "sessions[1].colour");
+    REQUIRE(problem.message == "unknown setting");
+    REQUIRE_FALSE(problem.line.has_value());
+}
+
+TEST_CASE("a setting given twice is reported", "[settings][json]")
+{
+    const auto problem = eventProblem(R"({"countdown":3,"countdown":5})");
+    REQUIRE(problem.field == "countdown");
+    REQUIRE(problem.message == "is set twice");
+}
+
+TEST_CASE("a wrong type names its path", "[settings][json]")
+{
+    const auto problem = eventProblem(R"({"countdown":"three"})");
+    REQUIRE(problem.field == "countdown");
+    REQUIRE(problem.message == "expected a whole number");
+}
+
+TEST_CASE("a fractional duration is rejected", "[settings][json]")
+{
+    const auto problem = eventProblem(R"({"countdown":3.5})");
+    REQUIRE(problem.field == "countdown");
+    REQUIRE(problem.message == "expected a whole number");
+}
+
+TEST_CASE("a syntax error names the line", "[settings][json]")
+{
+    const auto missing_comma = eventProblem("{\n  \"name\": \"x\",\n  \"countdown\": 3\n  \"capture_timeout\": 9\n}\n");
+    REQUIRE(missing_comma.line == 4);
+    REQUIRE(missing_comma.field.empty());
+    REQUIRE_FALSE(missing_comma.message.empty());
+
+    const auto trailing_comma = eventProblem("{\n  \"name\": \"x\",\n}\n");
+    REQUIRE(trailing_comma.line.has_value());
+
+    const auto cut_off = eventProblem("{\n  \"name\": \"x\",\n");
+    REQUIRE(cut_off.line.has_value());
+}
+
+TEST_CASE("a byte order mark and CRLF line endings are accepted", "[settings][json]")
+{
+    const auto event = parseEventSettings("\xEF\xBB\xBF{\r\n  \"countdown\": 4\r\n}");
+    REQUIRE(event.has_value());
+    REQUIRE(event->countdown == 4s);
+}
+
+TEST_CASE("colours are read in any case and written in upper case", "[settings][json]")
+{
+    const auto event = parseEventSettings(R"({"sessions":[{"id":"a","name":"A","color":"#00ff7f"}]})");
+    REQUIRE(event.has_value());
+    REQUIRE(event->sessions.front().color.rgb == 0x00FF7F);
+    REQUIRE(toJson(*event).contains("\"#00FF7F\""));
+
+    for (const auto *bad : {R"("00ff7f")", R"("#12345")", R"("#12345g")", R"(16711935)"})
+    {
+        const auto problem = eventProblem(std::string{R"({"sessions":[{"id":"a","name":"A","color":)"} + bad + "}]}");
+        REQUIRE(problem.field == "sessions[0].color");
+        REQUIRE(problem.message == "expected a colour like #RRGGBB");
+    }
+}
+
+TEST_CASE("dates must be real calendar dates", "[settings][json]")
+{
+    const auto problem = eventProblem(R"({"date":"2026-02-30"})");
+    REQUIRE(problem.field == "date");
+    REQUIRE(problem.message == "expected a date like 2026-11-14");
+    REQUIRE(eventProblem(R"({"date":"14.11.2026"})").field == "date");
+
+    const auto none = parseEventSettings(R"({"date":null})");
+    REQUIRE(none.has_value());
+    REQUIRE_FALSE(none->date.has_value());
+
+    const auto set = parseEventSettings(R"({"date":"2026-11-14"})");
+    REQUIRE(set.has_value());
+    REQUIRE(set->date == kWedding);
+}
+
+TEST_CASE("text is escaped", "[settings][json]")
+{
+    Pbox::EventSettings event;
+    event.name = "Er sagte \"Ja\" \\ und dann\nwurde gefeiert 🎉";
+    const auto back = parseEventSettings(toJson(event));
+    REQUIRE(back.has_value());
+    REQUIRE(back->name == event.name);
+}
+
+TEST_CASE("box settings round-trip", "[settings][json]")
+{
+    const auto box = parseBoxSettings(R"({"current_event":"2026-11-14-anna-und-ben","developer_mode":true})");
+    REQUIRE(box.has_value());
+    REQUIRE(box->current_event == "2026-11-14-anna-und-ben");
+    REQUIRE(box->developer_mode);
+    REQUIRE(parseBoxSettings(toJson(*box)) == box);
+}
+
+TEST_CASE("the root must be an object", "[settings][json]")
+{
+    const auto problem = eventProblem("[1,2]");
+    REQUIRE(problem.message == "expected an object");
+    REQUIRE_FALSE(parseBoxSettings("42").has_value());
+}
+
+TEST_CASE("problems are described in one line", "[settings][json]")
+{
+    REQUIRE(Pbox::describe({.file = "box.json", .line = 4, .field = {}, .message = "expected ','"}) ==
+            "box.json: line 4: expected ','");
+    REQUIRE(Pbox::describe({.file = "event.json", .line = {}, .field = "countdown", .message = "m"}) ==
+            "event.json: countdown: m");
+    REQUIRE(Pbox::describe({.file = {}, .line = {}, .field = "countdown", .message = "m"}) == "countdown: m");
+}

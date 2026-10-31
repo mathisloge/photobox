@@ -5,6 +5,7 @@
 add_subdirectory(Logging)
 add_subdirectory(Imaging)
 add_subdirectory(Core)
+add_subdirectory(Settings)
 add_subdirectory(TestSupport)
 add_subdirectory(Devices)
 add_subdirectory(QtBridge)
