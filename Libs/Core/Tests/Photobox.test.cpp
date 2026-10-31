@@ -77,8 +77,13 @@ TEST_CASE("starts idle and lists the sessions", "[photobox]")
     REQUIRE(f.last().sessions.size() == 1);
     REQUIRE(f.last().revision == 0);
 
+    // A full cycle touches every place that publishes.
     f.start();
-    f.advance(1s);
+    f.advance(3s);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
     for (std::size_t i = 1; i < f.states.size(); ++i)
     {
         REQUIRE(f.states[i].revision == f.states[i - 1].revision + 1);
@@ -148,7 +153,9 @@ TEST_CASE("a second start request during a countdown is ignored", "[photobox]")
     f.start();
     REQUIRE(f.last().revision == revision);
     REQUIRE(f.last().countdown_remaining == 2);
-    f.advance(2s);
+    f.advance(1s);
+    REQUIRE(f.last().countdown_remaining == 1);
+    f.advance(1s);
     REQUIRE(f.camera.pendingCaptures() == 1);
 }
 
@@ -212,9 +219,10 @@ TEST_CASE("shutting down mid-countdown is clean", "[photobox]")
         manual.executor.advanceBy(1s);
         Pbox::Testing::drive(manual.executor, photobox.shutdown());
         shut_down = true;
+        REQUIRE(manual.executor.pendingTimers() == 0);
     }
+    // Running on after destruction would expose any work that still refers to the box.
     manual.executor.advanceBy(10s);
-    REQUIRE(manual.executor.pendingTimers() == 0);
     REQUIRE(calls_after_shutdown == 0);
 }
 
@@ -231,4 +239,58 @@ TEST_CASE("shutting down during a capture stops the camera", "[photobox]")
     }
     REQUIRE(camera.pendingCaptures() == 0);
     REQUIRE(manual.executor.pendingTimers() == 0);
+}
+
+TEST_CASE("a camera that gives up on its own returns to idle", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.abandonCapture();
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.previews.empty());
+}
+
+TEST_CASE("a camera that refuses the capture returns to idle", "[photobox]")
+{
+    Fixture f;
+    f.camera.refuseNextCapture();
+    f.start();
+    f.advance(3s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.camera.pendingCaptures() == 0);
+}
+
+TEST_CASE("a new session can start after every way a session ends", "[photobox]")
+{
+    Fixture f;
+    const auto expect_restart = [&] {
+        REQUIRE(f.last().screen == GuestScreen::Idle);
+        f.start();
+        REQUIRE(f.last().screen == GuestScreen::Countdown);
+        f.advance(3s);
+        REQUIRE(f.camera.pendingCaptures() == 1);
+    };
+
+    f.start();
+    f.advance(3s);
+    f.advance(10s); // timeout
+    expect_restart();
+
+    f.camera.failCapture(std::make_exception_ptr(std::runtime_error{"lens cap"}));
+    f.manual.executor.runReady();
+    expect_restart();
+
+    f.camera.abandonCapture();
+    f.manual.executor.runReady();
+    expect_restart();
+
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    f.advance(6s);
+    expect_restart();
+
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
 }

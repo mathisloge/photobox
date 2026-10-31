@@ -16,6 +16,7 @@
 
 namespace Pbox
 {
+/// Timings and sessions for the box. Defaults suit a typical event.
 struct PhotoboxConfig
 {
     std::vector<SessionDescription> sessions;
@@ -25,7 +26,9 @@ struct PhotoboxConfig
     Size preview_size{1920, 1080};
 };
 
+/// Called on the core executor with every new state. It must not throw, because a failure there cannot be undone.
 using StateObserver = std::function<void(const GuestState &)>;
+/// Receives each preview once. It must not throw, for the same reason.
 using PreviewObserver = std::move_only_function<void(Preview)>;
 
 /**
@@ -54,7 +57,12 @@ class Photobox
     /// Each preview reaches this observer before the state that refers to it.
     void setPreviewObserver(PreviewObserver observer);
 
-    /// Stops any running session, including a pending capture. Completes once nothing is left running.
+    /**
+     * Stops any running session, including a pending capture.
+     *
+     * The stop is requested as soon as this is called. The returned sender
+     * completes once nothing is left running. No other call is allowed afterwards.
+     */
     auto shutdown()
     {
         scope_.request_stop();
@@ -65,12 +73,13 @@ class Photobox
     template <class Function>
     void onCore(Function function);
     template <class Function>
-    void onCoreAfter(Clock::duration delay, Function function);
+    void onCoreAt(Clock::time_point deadline, Function function);
 
     void handleStart(const std::string &session_id);
     void tick();
     void capture();
     void showPreview(PixelBuffer image);
+    /// Every path out of a session ends here, so the box can never get stuck outside Idle.
     void returnToIdle();
     void publish();
 
@@ -79,6 +88,7 @@ class Photobox
     PhotoboxConfig config_;
     GuestState state_;
     std::uint64_t next_capture_id_{1};
+    Clock::time_point next_tick_;
     StateObserver observer_;
     PreviewObserver preview_observer_;
     std::atomic_bool shut_down_{false};

@@ -85,6 +85,12 @@ struct TestCaptureOperation final : TestCamera::PendingCapture
         on_stop.reset();
         stdexec::set_error(std::move(receiver), std::move(error));
     }
+
+    void abandon() noexcept override
+    {
+        on_stop.reset();
+        stdexec::set_stopped(std::move(receiver));
+    }
 };
 } // namespace Detail
 
@@ -116,6 +122,10 @@ TestCamera::~TestCamera()
 
 CaptureSender TestCamera::capture()
 {
+    if (std::exchange(refuse_next_capture_, false))
+    {
+        throw std::runtime_error{"TestCamera refused the capture"};
+    }
     return TestCaptureSender{this};
 }
 
@@ -138,6 +148,16 @@ void TestCamera::completeCapture(EncodedImage image)
 void TestCamera::failCapture(std::exception_ptr error)
 {
     takeOldest().fail(std::move(error));
+}
+
+void TestCamera::abandonCapture()
+{
+    takeOldest().abandon();
+}
+
+void TestCamera::refuseNextCapture()
+{
+    refuse_next_capture_ = true;
 }
 
 void TestCamera::pushFrame(PooledFrame frame)

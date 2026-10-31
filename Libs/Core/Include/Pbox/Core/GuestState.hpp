@@ -11,6 +11,7 @@
 
 namespace Pbox
 {
+/// A session guests can start, shown as one button in the session's colour.
 struct SessionDescription
 {
     std::string id;
@@ -18,6 +19,7 @@ struct SessionDescription
     std::uint32_t color_rgb{};
 };
 
+/// Which screen guests see. Each session moves through them in this order.
 enum class GuestScreen : std::uint8_t
 {
     Idle,
@@ -36,8 +38,8 @@ struct Preview
 /**
  * What guests should see right now.
  *
- * It is published after every change and copied to observers, so it stays
- * small. Images are delivered separately and only referred to by id.
+ * It is published after every change and must stay cheap to copy, so images
+ * are delivered separately and only referred to by id.
  */
 struct GuestState
 {

@@ -40,6 +40,10 @@ class TestCamera final : public Camera
     /// Completes the oldest pending capture.
     void completeCapture(EncodedImage image);
     void failCapture(std::exception_ptr error);
+    /// The camera gives up on the oldest capture by itself, as a disconnecting camera would.
+    void abandonCapture();
+    /// The next call to capture() throws instead of returning a sender.
+    void refuseNextCapture();
 
     /// Hands the frame to the sink if one is set. The sink may replace or clear itself.
     void pushFrame(PooledFrame frame);
@@ -59,6 +63,7 @@ class TestCamera final : public Camera
         virtual ~PendingCapture() = default;
         virtual void complete(EncodedImage image) noexcept = 0;
         virtual void fail(std::exception_ptr error) noexcept = 0;
+        virtual void abandon() noexcept = 0;
     };
 
     void enqueue(PendingCapture &capture);
@@ -69,5 +74,6 @@ class TestCamera final : public Camera
     std::deque<PendingCapture *> pending_;
     LiveViewSink sink_;
     std::uint64_t sink_generation_{0};
+    bool refuse_next_capture_{false};
 };
 } // namespace Pbox::Testing

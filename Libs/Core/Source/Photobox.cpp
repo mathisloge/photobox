@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <exception>
 #include <expected>
+#include <optional>
 #include <utility>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Logging/Logger.hpp>
@@ -74,9 +75,9 @@ void Photobox::onCore(Function function)
 }
 
 template <class Function>
-void Photobox::onCoreAfter(Clock::duration delay, Function function)
+void Photobox::onCoreAt(Clock::time_point deadline, Function function)
 {
-    scope_.spawn(runtime_.core.schedule_after(delay) | stdexec::then(std::move(function)) | logErrors());
+    scope_.spawn(runtime_.core.schedule_at(deadline) | stdexec::then(std::move(function)) | logErrors());
 }
 
 void Photobox::startSession(std::string session_id)
@@ -121,13 +122,16 @@ void Photobox::handleStart(const std::string &session_id)
     }
     state_.screen = GuestScreen::Countdown;
     state_.countdown_remaining = static_cast<int>(config_.countdown.count());
+    next_tick_ = runtime_.core.now();
     publish();
     tick();
 }
 
 void Photobox::tick()
 {
-    onCoreAfter(std::chrono::seconds{1}, [this] {
+    // Ticks follow fixed deadlines, so a busy core does not stretch the countdown.
+    next_tick_ += std::chrono::seconds{1};
+    onCoreAt(next_tick_, [this] {
         if (state_.countdown_remaining > 1)
         {
             --state_.countdown_remaining;
@@ -147,11 +151,27 @@ void Photobox::capture()
     state_.countdown_remaining = 0;
     publish();
 
+    std::optional<CaptureSender> request;
+    try
+    {
+        request.emplace(camera_.capture());
+    }
+    catch (...)
+    {
+        LOG_WARNING(logger_photobox(), "The camera refused the capture: {}", describe(std::current_exception()));
+        returnToIdle();
+        return;
+    }
+    // A camera may give up on its own, for example when it disconnects. That
+    // must end the session like any other failure instead of leaving it stuck.
     auto from_camera =
-        camera_.capture() |
+        std::move(*request) |
         stdexec::then([](EncodedImage image) noexcept { return Result<EncodedImage>{std::move(image)}; }) |
         stdexec::upon_error(
-            [](std::exception_ptr error) noexcept { return Result<EncodedImage>{std::unexpected(describe(error))}; });
+            [](std::exception_ptr error) noexcept { return Result<EncodedImage>{std::unexpected(describe(error))}; }) |
+        stdexec::upon_stopped([]() noexcept {
+            return Result<EncodedImage>{std::unexpected(std::string{"the camera stopped the capture"})};
+        });
     auto timeout = runtime_.core.schedule_after(config_.capture_timeout) | stdexec::then([]() noexcept {
                        return Result<EncodedImage>{std::unexpected(std::string{"the camera did not answer in time"})};
                    });
@@ -183,7 +203,11 @@ void Photobox::capture()
             }
             showPreview(std::move(*preview));
         }) |
-        logErrors());
+        stdexec::upon_error([this](std::exception_ptr error) noexcept {
+            // This runs on the core, right after the step that failed there.
+            LOG_ERROR(logger_photobox(), "Showing the preview failed: {}", describe(error));
+            returnToIdle();
+        }));
 }
 
 void Photobox::showPreview(PixelBuffer image)
@@ -196,7 +220,7 @@ void Photobox::showPreview(PixelBuffer image)
     state_.screen = GuestScreen::Preview;
     state_.preview_id = capture_id;
     publish();
-    onCoreAfter(config_.preview_duration, [this] { returnToIdle(); });
+    onCoreAt(runtime_.core.now() + config_.preview_duration, [this] { returnToIdle(); });
 }
 
 void Photobox::returnToIdle()
