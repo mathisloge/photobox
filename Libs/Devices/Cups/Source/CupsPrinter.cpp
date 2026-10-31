@@ -5,6 +5,9 @@
 #include "Pbox/Devices/Cups/CupsPrinter.hpp"
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <format>
@@ -83,29 +86,37 @@ struct CupsPrintOperation final : PrintOutcome
         , receiver{std::move(receiver)}
     {}
 
+    enum class Phase : std::uint8_t
+    {
+        Starting,
+        Started,
+        /// A stop came in before start() finished, so start() completes the operation.
+        StoppedWhileStarting,
+    };
+
     CupsPrinter *printer;
     std::shared_ptr<PrintRequest> request;
     Receiver receiver;
     std::optional<stdexec::stop_callback_for_t<StopToken, OnStop>> on_stop;
-    bool starting{false};
-    bool stop_during_start{false};
+    // A stop may come from any thread, so start() and the stop callback agree on who finishes through this.
+    std::atomic<Phase> phase{Phase::Starting};
 
     void start() & noexcept
     {
         request->outcome = this;
-        auto token = stdexec::get_stop_token(stdexec::get_env(receiver));
-        // A stop that arrives while the callback is being registered must not
-        // complete the operation inside emplace, so it is finished afterwards.
-        starting = true;
-        on_stop.emplace(std::move(token), OnStop{this});
-        starting = false;
-        if (stop_during_start)
+        on_stop.emplace(stdexec::get_stop_token(stdexec::get_env(receiver)), OnStop{this});
+        // Once the phase says Started, a stop may complete and destroy the
+        // operation at any moment, so nothing after it may touch a member.
+        auto *const target = printer;
+        auto shared = request;
+        auto expected = Phase::Starting;
+        if (not phase.compare_exchange_strong(expected, Phase::Started))
         {
             on_stop.reset();
             stdexec::set_stopped(std::move(receiver));
             return;
         }
-        printer->submit(request);
+        target->submit(std::move(shared));
     }
 
     void requestStop() noexcept
@@ -114,9 +125,9 @@ struct CupsPrintOperation final : PrintOutcome
         {
             return;
         }
-        if (starting)
+        auto expected = Phase::Starting;
+        if (phase.compare_exchange_strong(expected, Phase::StoppedWhileStarting))
         {
-            stop_during_start = true;
             return;
         }
         stdexec::set_stopped(std::move(receiver));
@@ -144,8 +155,6 @@ struct CupsPrintOperation final : PrintOutcome
 
 namespace
 {
-// Long enough for a printer on the network, short enough that a shutdown never waits long for it.
-constexpr int kConnectTimeoutMs = 5000;
 constexpr std::size_t kChunkSize = 64 * 1024;
 
 struct CupsPrintSender
@@ -168,6 +177,12 @@ bool isAddress(std::string_view destination)
     return destination.contains("://");
 }
 
+// Printers also say "ok" when they replaced an option with one they support, and the job still prints.
+bool accepted(ipp_status_t status)
+{
+    return status <= IPP_STATUS_OK_EVENTS_COMPLETE;
+}
+
 /// A destination with an open connection to it.
 struct Connection
 {
@@ -181,7 +196,7 @@ struct Connection
     throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, cupsLastErrorString())};
 }
 
-Connection connectTo(const std::string &destination)
+Connection connectTo(const std::string &destination, std::chrono::milliseconds timeout)
 {
     const bool address = isAddress(destination);
     Cups::Dest dest{address ? cupsGetDestWithURI(nullptr, destination.c_str())
@@ -193,12 +208,20 @@ Connection connectTo(const std::string &destination)
     // An address is reached directly. A queue is reached through the CUPS scheduler.
     const auto flags = address ? CUPS_DEST_FLAGS_DEVICE : CUPS_DEST_FLAGS_NONE;
     std::array<char, 1024> resource{};
-    Cups::Http http{cupsConnectDest(
-        dest.get(), flags, kConnectTimeoutMs, nullptr, resource.data(), resource.size(), nullptr, nullptr)};
+    Cups::Http http{cupsConnectDest(dest.get(),
+                                    flags,
+                                    static_cast<int>(timeout.count()),
+                                    nullptr,
+                                    resource.data(),
+                                    resource.size(),
+                                    nullptr,
+                                    nullptr)};
     if (not http)
     {
         fail(destination, "cannot be reached");
     }
+    // A printer that stops answering would otherwise hold the printer thread, and with it the shutdown.
+    httpSetTimeout(http.get(), std::chrono::duration<double>{timeout}.count(), nullptr, nullptr);
     return {.dest = std::move(dest), .http = std::move(http), .resource = resource.data()};
 }
 
@@ -291,8 +314,12 @@ void CupsPrinter::submit(std::shared_ptr<Detail::PrintRequest> request)
 void CupsPrinter::send(const PrintJob &job) const
 {
     const auto &destination = options_.destination;
-    auto connection = connectTo(destination);
+    auto connection = connectTo(destination, options_.timeout);
     const Cups::DestInfo info{cupsCopyDestInfo(connection.http.get(), connection.dest.get())};
+    if (not info)
+    {
+        fail(destination, "did not say what it can print");
+    }
     Cups::Options options;
     for (const auto &[name, value] : options_.options)
     {
@@ -301,16 +328,22 @@ void CupsPrinter::send(const PrintJob &job) const
     options.add("copies", std::to_string(job.copies));
 
     int job_id{0};
-    if (cupsCreateDestJob(connection.http.get(),
-                          connection.dest.get(),
-                          info.get(),
-                          &job_id,
-                          "Photobox",
-                          options.count(),
-                          options.get()) != IPP_STATUS_OK)
+    if (not accepted(cupsCreateDestJob(connection.http.get(),
+                                       connection.dest.get(),
+                                       info.get(),
+                                       &job_id,
+                                       "Photobox",
+                                       options.count(),
+                                       options.get())))
     {
         fail(destination, "did not take the job");
     }
+    // A job that failed halfway is cancelled, so the printer does not wait for the rest of it.
+    const auto fail_job = [&](std::string_view step) {
+        const std::string reason = cupsLastErrorString();
+        cupsCancelDestJob(connection.http.get(), connection.dest.get(), job_id);
+        throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, reason)};
+    };
     if (cupsStartDestDocument(connection.http.get(),
                               connection.dest.get(),
                               info.get(),
@@ -321,7 +354,7 @@ void CupsPrinter::send(const PrintJob &job) const
                               nullptr,
                               1) != HTTP_STATUS_CONTINUE)
     {
-        fail(destination, "did not take the photo");
+        fail_job("did not take the photo");
     }
     const auto bytes = job.image.bytes();
     for (std::size_t sent = 0; sent < bytes.size(); sent += kChunkSize)
@@ -330,12 +363,12 @@ void CupsPrinter::send(const PrintJob &job) const
         if (cupsWriteRequestData(connection.http.get(), reinterpret_cast<const char *>(chunk.data()), chunk.size()) !=
             HTTP_STATUS_CONTINUE)
         {
-            fail(destination, "stopped taking the photo");
+            fail_job("stopped taking the photo");
         }
     }
-    if (cupsFinishDestDocument(connection.http.get(), connection.dest.get(), info.get()) != IPP_STATUS_OK)
+    if (not accepted(cupsFinishDestDocument(connection.http.get(), connection.dest.get(), info.get())))
     {
-        fail(destination, "did not accept the photo");
+        fail_job("did not accept the photo");
     }
 }
 
@@ -343,12 +376,16 @@ PrinterState CupsPrinter::check() const
 {
     try
     {
-        auto connection = connectTo(options_.destination);
+        auto connection = connectTo(options_.destination, options_.timeout);
         const auto *dest = connection.dest.get();
         const char *uri = cupsGetOption("printer-uri-supported", dest->num_options, dest->options);
         if (uri == nullptr)
         {
             uri = cupsGetOption("device-uri", dest->num_options, dest->options);
+        }
+        if (uri == nullptr)
+        {
+            uri = options_.destination.c_str();
         }
         auto *request = ippNewRequest(IPP_OP_GET_PRINTER_ATTRIBUTES);
         ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", nullptr, uri);
@@ -362,7 +399,7 @@ PrinterState CupsPrinter::check() const
                       wanted.data());
         // cupsDoRequest frees the request.
         const Cups::Ipp response{cupsDoRequest(connection.http.get(), request, connection.resource.c_str())};
-        if (not response or ippGetStatusCode(response.get()) > IPP_STATUS_OK_CONFLICTING)
+        if (not response or not accepted(ippGetStatusCode(response.get())))
         {
             return {.health = DeviceHealth::Error, .problem = cupsLastErrorString()};
         }

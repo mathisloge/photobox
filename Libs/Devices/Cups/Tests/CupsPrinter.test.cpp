@@ -19,6 +19,7 @@
 #include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <exec/async_scope.hpp>
 #include <stdexec/execution.hpp>
 #include "IppEvePrinter.hpp"
 
@@ -128,4 +129,29 @@ TEST_CASE("shutdown completes during a health check", "[cups][printer]")
 {
     const Pbox::Testing::IppEvePrinter ipp;
     const PrinterRig rig{{.destination = ipp.uri()}};
+}
+
+TEST_CASE("a stopped job completes at once while the printer keeps silent", "[cups][printer]")
+{
+    // It takes the connection but never answers, like a printer that hangs.
+    const Pbox::Testing::LocalSocket silent{true};
+    const auto started = std::chrono::steady_clock::now();
+    {
+        PrinterRig rig{{.destination = std::format("ipp://127.0.0.1:{}/ipp/print", silent.port()),
+                        .health_interval = 1h,
+                        .timeout = 500ms}};
+        exec::async_scope scope;
+        std::atomic_bool stopped{false};
+        scope.spawn(rig.printer.print({.image = Pbox::EncodedImage{photo()}, .copies = 1}) |
+                    stdexec::upon_error([](std::exception_ptr) noexcept {}) |
+                    stdexec::upon_stopped([&]() noexcept { stopped = true; }));
+        std::this_thread::sleep_for(100ms);
+        const auto stop_requested = std::chrono::steady_clock::now();
+        scope.request_stop();
+        stdexec::sync_wait(scope.on_empty());
+        REQUIRE(stopped);
+        REQUIRE(std::chrono::steady_clock::now() - stop_requested < 100ms);
+    }
+    // The CUPS calls still running gave up after their timeout, so shutdown did not wait forever.
+    REQUIRE(std::chrono::steady_clock::now() - started < 5s);
 }

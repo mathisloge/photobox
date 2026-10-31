@@ -29,18 +29,49 @@ extern char **environ;
 
 namespace Pbox::Testing
 {
+/// A socket on a port the kernel picked. It listens only when asked to.
+class LocalSocket
+{
+  public:
+    explicit LocalSocket(bool listen)
+        : fd_{::socket(AF_INET, SOCK_STREAM, 0)}
+    {
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t length = sizeof address;
+        if (fd_ < 0 or ::bind(fd_, reinterpret_cast<sockaddr *>(&address), sizeof address) != 0 or
+            ::getsockname(fd_, reinterpret_cast<sockaddr *>(&address), &length) != 0 or
+            (listen and ::listen(fd_, 8) != 0))
+        {
+            ::close(fd_);
+            throw std::runtime_error{"no local port for the test"};
+        }
+        port_ = ntohs(address.sin_port);
+    }
+    LocalSocket(const LocalSocket &) = delete;
+    LocalSocket &operator=(const LocalSocket &) = delete;
+    LocalSocket(LocalSocket &&) = delete;
+    LocalSocket &operator=(LocalSocket &&) = delete;
+    ~LocalSocket()
+    {
+        ::close(fd_);
+    }
+
+    int port() const noexcept
+    {
+        return port_;
+    }
+
+  private:
+    int fd_;
+    int port_{0};
+};
+
 /// A port nothing listens on right now, taken from the kernel.
 inline int freePort()
 {
-    const int socket_fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    socklen_t length = sizeof address;
-    ::bind(socket_fd, reinterpret_cast<sockaddr *>(&address), sizeof address);
-    ::getsockname(socket_fd, reinterpret_cast<sockaddr *>(&address), &length);
-    ::close(socket_fd);
-    return ntohs(address.sin_port);
+    return LocalSocket{false}.port();
 }
 
 inline bool accepts(int port)
@@ -148,6 +179,11 @@ class IppEvePrinter
         const std::unique_ptr<http_t, decltype(&httpClose)> http{
             httpConnect2("localhost", port_, nullptr, AF_UNSPEC, HTTP_ENCRYPTION_IF_REQUESTED, 1, 5000, nullptr),
             &httpClose};
+        // Without a connection, libcups would ask the machine's own CUPS server instead.
+        if (not http)
+        {
+            throw std::runtime_error{"ippeveprinter cannot be reached"};
+        }
         auto *request = ippNewRequest(IPP_OP_GET_JOB_ATTRIBUTES);
         ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", nullptr, uri().c_str());
         ippAddInteger(request, IPP_TAG_OPERATION, IPP_TAG_INTEGER, "job-id", job_id);
