@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <QCoreApplication>
+#include <QSignalSpy>
+#include <chrono>
+#include <Pbox/Core/Photobox.hpp>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
+#include <Pbox/Testing/Drive.hpp>
+#include <Pbox/Testing/ManualExecutor.hpp>
+#include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Ui/GuestViewModel.hpp>
+#include <Pbox/Ui/PreviewImageProvider.hpp>
+#include <Pbox/Ui/SessionListModel.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace std::chrono_literals;
+using Pbox::Ui::GuestViewModel;
+
+namespace
+{
+struct Fixture
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Photobox photobox{
+        manual.runtime(), camera, {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}}};
+    Pbox::Ui::PreviewImageProvider provider;
+    GuestViewModel view_model{photobox, provider};
+
+    Fixture()
+    {
+        settle();
+    }
+
+    Fixture(const Fixture &) = delete;
+    Fixture &operator=(const Fixture &) = delete;
+    Fixture(Fixture &&) = delete;
+    Fixture &operator=(Fixture &&) = delete;
+
+    ~Fixture()
+    {
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+        QCoreApplication::processEvents();
+    }
+
+    // Lets the core run and then delivers its updates on the GUI thread.
+    void settle()
+    {
+        manual.executor.runReady();
+        QCoreApplication::processEvents();
+    }
+
+    void advance(std::chrono::milliseconds duration)
+    {
+        manual.executor.advanceBy(duration);
+        QCoreApplication::processEvents();
+    }
+};
+} // namespace
+
+TEST_CASE("the view model mirrors the countdown", "[viewmodel]")
+{
+    Fixture f;
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Countdown);
+    REQUIRE(f.view_model.countdown() == 3);
+
+    QSignalSpy spy{&f.view_model, &GuestViewModel::countdownChanged};
+    f.advance(1s);
+    f.advance(1s);
+    REQUIRE(f.view_model.countdown() == 1);
+    REQUIRE(spy.count() == 2);
+}
+
+TEST_CASE("sessions are exposed as a list model", "[viewmodel]")
+{
+    Fixture f;
+    auto *sessions = f.view_model.sessions();
+    REQUIRE(sessions->rowCount() == 1);
+    const auto index = sessions->index(0);
+    REQUIRE(sessions->data(index, Pbox::Ui::SessionListModel::SessionIdRole).toString() == QStringLiteral("single"));
+    REQUIRE(sessions->data(index, Pbox::Ui::SessionListModel::NameRole).toString() == QStringLiteral("Einzelfoto"));
+    REQUIRE(sessions->data(index, Pbox::Ui::SessionListModel::ColorRole).value<QColor>() == QColor{0xC2185B});
+}
+
+TEST_CASE("a preview becomes an image source", "[viewmodel]")
+{
+    Fixture f;
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({3000, 2000}, 1).view()));
+    f.settle();
+
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Preview);
+    const auto source = f.view_model.previewSource();
+    REQUIRE(source.startsWith(QStringLiteral("image://pbox-preview/")));
+    const auto id = source.mid(QStringLiteral("image://pbox-preview/").size());
+    QSize size;
+    const auto image = f.provider.requestImage(id, &size, {});
+    REQUIRE_FALSE(image.isNull());
+    REQUIRE(image.size() == QSize{2250, 1500});
+    REQUIRE(size == QSize{2250, 1500});
+
+    f.advance(6s);
+    REQUIRE(f.view_model.previewSource().isEmpty());
+}
+
+TEST_CASE("the provider keeps only the two newest previews", "[viewmodel]")
+{
+    Pbox::Ui::PreviewImageProvider provider;
+    provider.store(1, Pbox::makeTestPattern({4, 4}, 1));
+    provider.store(2, Pbox::makeTestPattern({4, 4}, 2));
+    provider.store(3, Pbox::makeTestPattern({4, 4}, 3));
+    QSize size;
+    REQUIRE(provider.requestImage(QStringLiteral("1"), &size, {}).isNull());
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("2"), &size, {}).isNull());
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("3"), &size, {}).isNull());
+    REQUIRE(provider.requestImage(QStringLiteral("garbage"), &size, {}).isNull());
+}

@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Pbox/Ui/GuestViewModel.hpp"
+#include "Pbox/Ui/PreviewImageProvider.hpp"
+
+namespace Pbox::Ui
+{
+namespace
+{
+GuestViewModel::Screen toScreen(GuestScreen screen)
+{
+    switch (screen)
+    {
+    case GuestScreen::Idle:
+        return GuestViewModel::Screen::Idle;
+    case GuestScreen::Countdown:
+        return GuestViewModel::Screen::Countdown;
+    case GuestScreen::Capturing:
+        return GuestViewModel::Screen::Capturing;
+    case GuestScreen::Preview:
+        return GuestViewModel::Screen::Preview;
+    }
+    return GuestViewModel::Screen::Idle;
+}
+} // namespace
+
+GuestViewModel::GuestViewModel(Photobox &photobox, PreviewImageProvider &previews, QObject *parent)
+    : QObject{parent}
+    , photobox_{photobox}
+    , dispatcher_{this}
+    , sessions_{this}
+    , live_view_{this}
+{
+    // Previews are posted before the state that names them, and queued calls
+    // keep their order, so an image is always stored before QML asks for it.
+    photobox_.setPreviewObserver([dispatcher = dispatcher_, &previews](Preview preview) {
+        dispatcher.post([&previews, preview = std::move(preview)]() mutable {
+            previews.store(preview.capture_id, std::move(preview.image));
+        });
+    });
+    photobox_.setObserver([this, dispatcher = dispatcher_](const GuestState &state) {
+        dispatcher.post([this, state] { apply(state); });
+    });
+}
+
+GuestViewModel::Screen GuestViewModel::screen() const
+{
+    return screen_;
+}
+
+int GuestViewModel::countdown() const
+{
+    return countdown_;
+}
+
+SessionListModel *GuestViewModel::sessions()
+{
+    return &sessions_;
+}
+
+QString GuestViewModel::previewSource() const
+{
+    return preview_source_;
+}
+
+LiveViewBridge *GuestViewModel::liveView()
+{
+    return &live_view_;
+}
+
+void GuestViewModel::startSession(const QString &session_id)
+{
+    photobox_.startSession(session_id.toStdString());
+}
+
+void GuestViewModel::apply(const GuestState &state)
+{
+    sessions_.setSessions(state.sessions);
+
+    if (const auto screen = toScreen(state.screen); screen != screen_)
+    {
+        screen_ = screen;
+        Q_EMIT screenChanged();
+    }
+    if (state.countdown_remaining != countdown_)
+    {
+        countdown_ = state.countdown_remaining;
+        Q_EMIT countdownChanged();
+    }
+    const auto source = state.preview_id.has_value() ? QStringLiteral("image://%1/%2")
+                                                           .arg(QLatin1StringView{PreviewImageProvider::kProviderId})
+                                                           .arg(*state.preview_id)
+                                                     : QString{};
+    if (source != preview_source_)
+    {
+        preview_source_ = source;
+        Q_EMIT previewSourceChanged();
+    }
+}
+} // namespace Pbox::Ui

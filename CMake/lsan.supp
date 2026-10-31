@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Qt Multimedia probes for hardware video support through ffmpeg and the
+# Vulkan loader, which keep small allocations for the whole process. They are
+# not our leaks, so they would only hide real ones in the report.
+leak:libvulkan.so
+leak:libavutil.so

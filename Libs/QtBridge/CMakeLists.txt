@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+qt_add_library(PhotoboxQtBridge STATIC)
+add_library(Photobox::QtBridge ALIAS PhotoboxQtBridge)
+photobox_library(PhotoboxQtBridge QT)
+
+qt_add_qml_module(
+    PhotoboxQtBridge
+    URI Photobox.Bridge
+    SOURCES
+        Include/Pbox/Ui/Backend.hpp
+        Include/Pbox/Ui/GuestViewModel.hpp
+        Include/Pbox/Ui/GuiDispatcher.hpp
+        Include/Pbox/Ui/LiveViewBridge.hpp
+        Include/Pbox/Ui/PreviewImageProvider.hpp
+        Include/Pbox/Ui/QtLogging.hpp
+        Include/Pbox/Ui/SessionListModel.hpp
+        Source/Backend.cpp
+        Source/GuestViewModel.cpp
+        Source/GuiDispatcher.cpp
+        Source/LiveViewBridge.cpp
+        Source/PreviewImageProvider.cpp
+        Source/QtLogging.cpp
+        Source/SessionListModel.cpp
+)
+add_library(Photobox::QtBridgePlugin ALIAS PhotoboxQtBridgeplugin)
+
+target_include_directories(
+    PhotoboxQtBridge
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Include"
+    # The generated type registration includes headers by file name.
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Include/Pbox/Ui"
+)
+target_link_libraries(
+    PhotoboxQtBridge
+    PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core2
+    PRIVATE Photobox::Logging2
+)
+
+photobox_add_tests(
+    QtBridgeTests
+    QT
+    CUSTOM_MAIN
+    SOURCES
+        Tests/GuestViewModel.test.cpp
+        Tests/LiveViewBridge.test.cpp
+        Tests/QtTestMain.cpp
+    LIBS Photobox::QtBridge Photobox::TestSupport Qt6::Test
+)

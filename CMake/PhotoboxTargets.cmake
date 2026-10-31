@@ -68,14 +68,23 @@ endfunction()
 
 # Builds a Catch2 test executable and registers each test case with CTest.
 # Tests are prefixed with the executable name so `ctest -R <name>` selects
-# exactly one library's tests. Pass QT when the tests need Qt's code generators.
+# exactly one library's tests. Pass QT when the tests need Qt's code generators
+# and CUSTOM_MAIN when the tests bring their own main(), for example to create a
+# QGuiApplication first.
 function(photobox_add_tests name)
     if(NOT BUILD_TESTING)
         return()
     endif()
-    cmake_parse_arguments(PARSE_ARGV 1 arg "QT" "" "SOURCES;LIBS")
+    cmake_parse_arguments(PARSE_ARGV 1 arg "QT;CUSTOM_MAIN" "" "SOURCES;LIBS")
     add_executable(${name} ${arg_SOURCES})
-    target_link_libraries(${name} PRIVATE Catch2::Catch2WithMain ${arg_LIBS})
+    if(arg_CUSTOM_MAIN)
+        target_link_libraries(${name} PRIVATE Catch2::Catch2 ${arg_LIBS})
+    else()
+        target_link_libraries(
+            ${name}
+            PRIVATE Catch2::Catch2WithMain ${arg_LIBS}
+        )
+    endif()
     target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic)
     add_sanitizers(${name})
     if(NOT arg_QT)
