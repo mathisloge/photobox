@@ -5,7 +5,7 @@
 # Runs the app with --throw-after-start and checks that it fails the clean way:
 # exit code 1, the error in the log, and no shutdown that was skipped.
 execute_process(
-    COMMAND "${APP}" --camera fake --throw-after-start
+    COMMAND "${APP}" --camera fake --data "${DATA}" --throw-after-start
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
     ERROR_VARIABLE output

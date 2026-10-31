@@ -5,6 +5,7 @@
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QWindow>
 #include <algorithm>
@@ -21,6 +22,8 @@
 #include <Pbox/Devices/FakeCamera.hpp>
 #include <Pbox/Devices/GPhoto2/GPhoto2Camera.hpp>
 #include <Pbox/Logging/Logger.hpp>
+#include <Pbox/Settings/PhotoboxConfig.hpp>
+#include <Pbox/Settings/SettingsStore.hpp>
 #include <Pbox/Ui/Backend.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
@@ -56,25 +59,39 @@ class ShutdownGuard
     std::function<void()> &shutdown_;
 };
 
+// A running camera and its settings, which are the same object behind two interfaces.
+struct CameraParts
+{
+    std::unique_ptr<Pbox::Camera> camera;
+    Pbox::CameraSettings &settings;
+};
+
+template <class ConcreteCamera>
+CameraParts partsOf(std::unique_ptr<ConcreteCamera> camera)
+{
+    auto &settings = static_cast<Pbox::CameraSettings &>(*camera);
+    return {.camera = std::move(camera), .settings = settings};
+}
+
 // One camera the app can run. The camera thread is only used by cameras that
 // block on their device.
 struct CameraBackend
 {
     std::string_view name;
-    std::unique_ptr<Pbox::Camera> (*make)(Pbox::ExecutorScheduler camera_thread, Pbox::Runtime runtime);
+    CameraParts (*make)(Pbox::ExecutorScheduler camera_thread, Pbox::Runtime runtime);
 };
 
-// Supporting another camera means adding it here. The first one is the default.
+// Supporting another camera means adding it here.
 constexpr std::array kCameraBackends{
-    CameraBackend{
-        .name = "gphoto2",
-        .make = [](Pbox::ExecutorScheduler camera_thread, Pbox::Runtime runtime) -> std::unique_ptr<Pbox::Camera> {
-            return std::make_unique<Pbox::GPhoto2Camera>(
-                camera_thread, runtime, Pbox::GPhoto2::makeLibGPhoto2Factory());
-        }},
+    CameraBackend{.name = "gphoto2",
+                  .make =
+                      [](Pbox::ExecutorScheduler camera_thread, Pbox::Runtime runtime) {
+                          return partsOf(std::make_unique<Pbox::GPhoto2Camera>(
+                              camera_thread, runtime, Pbox::GPhoto2::makeLibGPhoto2Factory()));
+                      }},
     CameraBackend{.name = "fake",
-                  .make = [](Pbox::ExecutorScheduler /*camera_thread*/, Pbox::Runtime runtime)
-                      -> std::unique_ptr<Pbox::Camera> { return std::make_unique<Pbox::FakeCamera>(runtime); }},
+                  .make = [](Pbox::ExecutorScheduler /*camera_thread*/,
+                             Pbox::Runtime runtime) { return partsOf(std::make_unique<Pbox::FakeCamera>(runtime)); }},
 };
 
 const CameraBackend *findCameraBackend(std::string_view name)
@@ -93,12 +110,8 @@ QString cameraBackendNames()
     return names.join(QStringLiteral(", "));
 }
 
-// Until settings arrive, the skeleton offers two fixed sessions.
-Pbox::PhotoboxConfig skeletonConfig()
-{
-    return {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B},
-                         {.id = "single-2", .name = "Noch eins", .color_rgb = 0x7B5E57}}};
-}
+// The guest screen's size, which previews are decoded to.
+constexpr Pbox::Size kPreviewSize{1920, 1080};
 
 int run(int argc, char *argv[])
 {
@@ -109,10 +122,14 @@ int run(int argc, char *argv[])
     parser.addHelpOption();
     const QCommandLineOption fullscreen_option{QStringList{QStringLiteral("f"), QStringLiteral("fullscreen")},
                                                QStringLiteral("Show the guest screen in fullscreen.")};
-    const QCommandLineOption camera_option{QStringLiteral("camera"),
-                                           QStringLiteral("The camera to use: %1.").arg(cameraBackendNames()),
-                                           QStringLiteral("camera"),
-                                           QString::fromUtf8(kCameraBackends.front().name)};
+    const QCommandLineOption camera_option{
+        QStringLiteral("camera"),
+        QStringLiteral("The camera to use: %1. Without it, the box settings decide.").arg(cameraBackendNames()),
+        QStringLiteral("camera")};
+    const QCommandLineOption data_option{QStringLiteral("data"),
+                                         QStringLiteral("The folder with the box settings and the events."),
+                                         QStringLiteral("folder"),
+                                         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)};
     const QCommandLineOption quit_option{QStringLiteral("quit-after-ms"),
                                          QStringLiteral("Quit after the given time. Used by the smoke test."),
                                          QStringLiteral("milliseconds")};
@@ -121,6 +138,7 @@ int run(int argc, char *argv[])
     throw_option.setFlags(QCommandLineOption::HiddenFromHelp);
     parser.addOption(fullscreen_option);
     parser.addOption(camera_option);
+    parser.addOption(data_option);
     parser.addOption(quit_option);
     parser.addOption(throw_option);
     parser.process(app);
@@ -138,7 +156,19 @@ int run(int argc, char *argv[])
             return EXIT_FAILURE;
         }
     }
-    const auto camera_name = parser.value(camera_option).toStdString();
+    // Mistakes in the files never stop the box. They are only reported here
+    // until the admin menu can show them.
+    const Pbox::SettingsStore settings{parser.value(data_option).toStdString()};
+    for (const auto &problem : settings.problems())
+    {
+        LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
+    }
+    LOG_INFO(logger_app(), "Running the event '{}'", settings.currentEventId());
+
+    // Developer mode runs the fake camera, so the box can be tried without one.
+    const auto camera_name = parser.isSet(camera_option)     ? parser.value(camera_option).toStdString()
+                             : settings.box().developer_mode ? std::string{"fake"}
+                                                             : std::string{"gphoto2"};
     const auto *camera_backend = findCameraBackend(camera_name);
     if (camera_backend == nullptr)
     {
@@ -180,8 +210,11 @@ int run(int argc, char *argv[])
     };
     const ShutdownGuard shutdown_before_exit{shutdown};
 
-    camera = camera_backend->make(Pbox::ExecutorScheduler{camera_thread}, runtime);
-    photobox.emplace(runtime, *camera, skeletonConfig());
+    auto parts = camera_backend->make(Pbox::ExecutorScheduler{camera_thread}, runtime);
+    camera = std::move(parts.camera);
+    // Given before the core starts, so the first connect already applies them.
+    parts.settings.setDesiredSettings(settings.event().camera);
+    photobox.emplace(runtime, *camera, Pbox::toPhotoboxConfig(settings.event(), kPreviewSize));
 
     int exit_code{EXIT_FAILURE};
     {

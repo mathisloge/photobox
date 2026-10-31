@@ -19,22 +19,40 @@ target_link_libraries(
         Photobox::Logging2
         Photobox::QtBridge
         Photobox::QtBridgePlugin
+        Photobox::Settings2
 )
 
 if(BUILD_TESTING)
+    # Every test brings its own settings folder in the build tree, so the app
+    # never touches the home folder. The Nix sandbox has no writable home.
+    set(test_data "${CMAKE_CURRENT_BINARY_DIR}/test-data")
     add_test(
         NAME PhotoboxNext.smoke
-        COMMAND PhotoboxNext --camera fake --quit-after-ms 3000
+        COMMAND
+            PhotoboxNext --camera fake --data ${test_data}/smoke --quit-after-ms
+            3000
     )
     add_test(
         NAME PhotoboxNext.cleanFailure
         COMMAND
-            ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext> -P
+            ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext>
+            -DDATA=${test_data}/clean-failure -P
             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCleanFailure.cmake
     )
+    foreach(mode IN ITEMS broken first)
+        add_test(
+            NAME PhotoboxNext.${mode}Settings
+            COMMAND
+                ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext>
+                -DDATA=${test_data}/${mode} -DMODE=${mode} -P
+                ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectStartWithBrokenSettings.cmake
+        )
+    endforeach()
     set_tests_properties(
         PhotoboxNext.smoke
         PhotoboxNext.cleanFailure
+        PhotoboxNext.brokenSettings
+        PhotoboxNext.firstSettings
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()
