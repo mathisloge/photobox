@@ -26,6 +26,15 @@ if(BUILD_TESTING)
     # Every test brings its own settings folder in the build tree, so the app
     # never touches the home folder. The Nix sandbox has no writable home.
     set(test_data "${CMAKE_CURRENT_BINARY_DIR}/test-data")
+    # Every run starts from empty folders, so an old run cannot hide a first-start bug.
+    add_test(
+        NAME PhotoboxNext.cleanTestData
+        COMMAND ${CMAKE_COMMAND} -E rm -rf ${test_data}
+    )
+    set_tests_properties(
+        PhotoboxNext.cleanTestData
+        PROPERTIES FIXTURES_SETUP photobox_test_data
+    )
     add_test(
         NAME PhotoboxNext.smoke
         COMMAND
@@ -53,6 +62,8 @@ if(BUILD_TESTING)
         PhotoboxNext.cleanFailure
         PhotoboxNext.brokenSettings
         PhotoboxNext.firstSettings
-        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            FIXTURES_REQUIRED photobox_test_data
     )
 endif()

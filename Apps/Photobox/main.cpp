@@ -124,7 +124,9 @@ int run(int argc, char *argv[])
                                                QStringLiteral("Show the guest screen in fullscreen.")};
     const QCommandLineOption camera_option{
         QStringLiteral("camera"),
-        QStringLiteral("The camera to use: %1. Without it, the box settings decide.").arg(cameraBackendNames()),
+        QStringLiteral("The camera to use: %1. Without it, developer mode in the box settings picks fake, "
+                       "otherwise gphoto2.")
+            .arg(cameraBackendNames()),
         QStringLiteral("camera")};
     const QCommandLineOption data_option{QStringLiteral("data"),
                                          QStringLiteral("The folder with the box settings and the events."),
