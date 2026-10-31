@@ -77,6 +77,16 @@ TEST_CASE("event settings become the core config", "[settings][config]")
     REQUIRE(config.preview_size == Pbox::Size{1280, 720});
 }
 
+TEST_CASE("sessions carry their print rules", "[settings][config][print]")
+{
+    Pbox::EventSettings event;
+    event.print_confirm_delay = 7s;
+    const Pbox::SessionSettings session{
+        .id = "single", .name = "Einzelfoto", .print = Pbox::PrintMode::Always, .max_copies = 2};
+    REQUIRE(Pbox::printRules(session, event) ==
+            Pbox::PrintRules{.mode = Pbox::PrintMode::Always, .max_copies = 2, .confirm_delay = 7s});
+}
+
 TEST_CASE("collage sessions get their template", "[settings][config][collage]")
 {
     const EventFolder folder;

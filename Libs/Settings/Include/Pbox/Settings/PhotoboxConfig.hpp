@@ -31,6 +31,9 @@ std::expected<CollagePlan, SettingsProblem> prepareCollagePlan(const CollageSett
                                                                const std::filesystem::path &event_folder,
                                                                const EventSettings &event);
 
+/// How a session offers prints, from its own settings and the event's confirm delay.
+PrintRules printRules(const SessionSettings &session, const EventSettings &event);
+
 /**
  * The sessions and timings of an event, as the core runs them.
  *

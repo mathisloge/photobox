@@ -8,6 +8,7 @@
 # MODE=developer sets developer mode, which must pick the fake camera.
 # MODE=collage adds a collage with its template and one whose template is
 # missing, which must be reported while the box still starts.
+# MODE=printer names a printer nobody answers at, which must not stop the box.
 file(REMOVE_RECURSE "${DATA}")
 file(MAKE_DIRECTORY "${DATA}")
 set(broken_box "{\"current_event\": \"x\",")
@@ -17,6 +18,13 @@ if(MODE STREQUAL "broken")
 elseif(MODE STREQUAL "developer")
     file(WRITE "${DATA}/box.json" "{\"developer_mode\": true}")
     set(camera_option "")
+elseif(MODE STREQUAL "printer")
+    # Port 9 is the discard port, where no printer ever listens.
+    set(printer_uri "ipp://127.0.0.1:9/ipp/print")
+    file(
+        WRITE "${DATA}/box.json"
+        "{\"printer\": {\"destination\": \"${printer_uri}\", \"options\": {}}}"
+    )
 elseif(MODE STREQUAL "collage")
     set(event "${DATA}/events/mein-event")
     file(MAKE_DIRECTORY "${event}/templates")
@@ -77,6 +85,19 @@ elseif(MODE STREQUAL "developer")
         message(
             FATAL_ERROR
             "Developer mode did not pick the fake camera.\n${output}"
+        )
+    endif()
+elseif(MODE STREQUAL "printer")
+    if(NOT output MATCHES "Printing to ipp://127.0.0.1:9/ipp/print")
+        message(
+            FATAL_ERROR
+            "The printer from box.json was not used.\n${output}"
+        )
+    endif()
+    if(NOT output MATCHES "has a problem")
+        message(
+            FATAL_ERROR
+            "The unreachable printer was not reported.\n${output}"
         )
     endif()
 elseif(MODE STREQUAL "first")

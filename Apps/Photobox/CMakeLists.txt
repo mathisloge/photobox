@@ -12,6 +12,7 @@ target_link_libraries(
         Qt6::Gui
         Qt6::Quick
         Photobox::Core2
+        Photobox::CupsPrinter
         Photobox::FakeCamera
         Photobox::GPhoto2Camera
         Photobox::GuestUi
@@ -48,7 +49,11 @@ if(BUILD_TESTING)
             -DDATA=${test_data}/clean-failure -P
             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCleanFailure.cmake
     )
-    foreach(mode IN ITEMS broken first developer collage)
+    foreach(
+        mode
+        IN
+        ITEMS broken first developer collage printer
+    )
         add_test(
             NAME PhotoboxNext.${mode}Settings
             COMMAND
@@ -66,6 +71,7 @@ if(BUILD_TESTING)
         PhotoboxNext.firstSettings
         PhotoboxNext.developerSettings
         PhotoboxNext.collageSettings
+        PhotoboxNext.printerSettings
         PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             FIXTURES_REQUIRED photobox_test_data

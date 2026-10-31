@@ -33,6 +33,11 @@ std::expected<CollagePlan, SettingsProblem> prepareCollagePlan(const CollageSett
                        .next_shot_timeout = event.next_shot_timeout};
 }
 
+PrintRules printRules(const SessionSettings &session, const EventSettings &event)
+{
+    return {.mode = session.print, .max_copies = session.max_copies, .confirm_delay = event.print_confirm_delay};
+}
+
 PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem::path &event_folder, Size preview_size)
 {
     PreparedEvent prepared;
@@ -55,11 +60,12 @@ PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem
                 prepared.problems.push_back(std::move(problem));
                 continue;
             }
+            plan->print = printRules(session, event);
             type = collageSession(std::move(*plan));
         }
         else
         {
-            type = singleSession();
+            type = singleSession(printRules(session, event));
         }
         config.sessions.push_back({.id = session.id, .name = session.name, .color_rgb = session.color.rgb});
         config.session_types.emplace(session.id, std::move(type));

@@ -19,6 +19,7 @@
 #include <utility>
 #include <Pbox/Core/AsioExecutor.hpp>
 #include <Pbox/Core/Photobox.hpp>
+#include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <Pbox/Devices/FakeCamera.hpp>
 #include <Pbox/Devices/GPhoto2/GPhoto2Camera.hpp>
 #include <Pbox/Logging/Logger.hpp>
@@ -192,11 +193,14 @@ int run(int argc, char *argv[])
     Pbox::AsioExecutor core{"pbox-core"};
     Pbox::AsioExecutor workers{"pbox-work", 2};
     Pbox::AsioExecutor camera_thread{"pbox-camera"};
+    // CUPS calls block as well, and must not hold up the camera.
+    Pbox::AsioExecutor printer_thread{"pbox-printer"};
     const Pbox::Runtime runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}};
 
     // Created only after the guard below exists, so a failure while building
     // one of them still shuts down the parts that were already built.
     std::unique_ptr<Pbox::Camera> camera;
+    std::unique_ptr<Pbox::Printer> printer;
     std::optional<Pbox::Photobox> photobox;
 
     // Everything that calls into the view model or the bridge stops before
@@ -211,6 +215,11 @@ int run(int argc, char *argv[])
         if (photobox.has_value())
         {
             stdexec::sync_wait(photobox->shutdown());
+        }
+        // The box's print jobs run on the printer, so it goes after the box.
+        if (printer != nullptr)
+        {
+            stdexec::sync_wait(printer->shutdown());
         }
         if (camera != nullptr)
         {
@@ -229,7 +238,15 @@ int run(int argc, char *argv[])
     {
         LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
     }
-    photobox.emplace(runtime, *camera, nullptr, std::move(prepared.config));
+    if (const auto &printer_settings = settings.box().printer)
+    {
+        LOG_INFO(logger_app(), "Printing to {}", printer_settings->destination);
+        printer =
+            std::make_unique<Pbox::CupsPrinter>(Pbox::ExecutorScheduler{printer_thread},
+                                                Pbox::CupsPrinterOptions{.destination = printer_settings->destination,
+                                                                         .options = printer_settings->options});
+    }
+    photobox.emplace(runtime, *camera, printer.get(), std::move(prepared.config));
 
     int exit_code{EXIT_FAILURE};
     {

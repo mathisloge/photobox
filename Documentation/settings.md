@@ -44,6 +44,19 @@ A printer that is off, out of paper or unreachable never stops the box.
 CUPS keeps the prints until the printer is ready, and the problem goes to
 the log.
 
+What guests see after a photo or collage depends on the session's `print`:
+
+- **`"off"`:** the result only, until the next round.
+- **`"on_request"`:** a print block next to the result. Each tap adds a
+  copy, up to `max_copies`. The copies print once nobody adds another for
+  `print_confirm_delay` seconds, or at once when the maximum is reached.
+- **`"always"`:** the same block, starting with one copy already counted, so
+  one copy prints unless guests add more.
+
+Copies that were counted always print, even when the next guest starts a
+new session right away. A single photo prints the camera's own picture. A
+collage prints the finished collage.
+
 ## event.json
 
 | Field                     | Meaning                                                        |
