@@ -28,6 +28,7 @@ struct Fixture
     Pbox::Testing::TestCamera camera;
     Pbox::Photobox photobox{manual.runtime(),
                             camera,
+                            nullptr,
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;
@@ -99,7 +100,7 @@ TEST_CASE("a preview becomes an image source", "[viewmodel]")
     f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({3000, 2000}, 1).view()));
     f.settle();
 
-    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Preview);
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Presentation);
     const auto source = f.view_model.previewSource();
     REQUIRE(source.startsWith(QStringLiteral("image://pbox-preview/")));
     const auto id = source.mid(QStringLiteral("image://pbox-preview/").size());
@@ -175,10 +176,15 @@ class WaitingSession final : public Pbox::Session
     {
         context_.publish({.screen = Pbox::GuestScreen::WaitingForPress, .shot = 2, .shots = 3});
     }
-    void press() override
+    bool press() override
     {
         ++presses_;
         context_.publish({.screen = Pbox::GuestScreen::Processing, .shot = 3, .shots = 3});
+        return true;
+    }
+    bool makeWay() override
+    {
+        return false;
     }
     void cameraLost() override
     {}
@@ -224,7 +230,7 @@ struct WaitingFixture
     int presses{0};
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{manual.runtime(), camera, config()};
+    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, config()};
     Pbox::Ui::PreviewImageProvider provider;
     GuestViewModel view_model{photobox, provider};
 };

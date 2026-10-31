@@ -24,9 +24,6 @@ using CaptureReceiver = exec::any_receiver<CaptureCompletions, StopQuery>;
 using CaptureSender = exec::any_sender<CaptureReceiver>;
 
 /// Shutting a camera down cannot fail, so the sender only completes with a value.
-using ShutdownSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t()>, StopQuery>>;
-
 using LiveViewSink = std::move_only_function<void(PooledFrame)>;
 
 /**

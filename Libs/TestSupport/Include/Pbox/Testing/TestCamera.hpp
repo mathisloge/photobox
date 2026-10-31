@@ -15,7 +15,9 @@ namespace Detail
 {
 template <class Receiver>
 struct TestCaptureOperation;
-}
+template <class Device, class Pending, class Receiver>
+struct PendingOperation;
+} // namespace Detail
 
 /**
  * A camera the test drives by hand.
@@ -58,6 +60,8 @@ class TestCamera final : public Camera
   private:
     template <class Receiver>
     friend struct Detail::TestCaptureOperation;
+    template <class Device, class Pending, class Receiver>
+    friend struct Detail::PendingOperation;
 
     /// The part of a capture operation the camera needs to finish it.
     struct PendingCapture

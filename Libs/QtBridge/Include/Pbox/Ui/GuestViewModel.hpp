@@ -46,7 +46,7 @@ class GuestViewModel : public QObject
         Idle,
         Countdown,
         Capturing,
-        Preview,
+        Presentation,
         WaitingForCamera,
         ShotPreview,
         WaitingForPress,

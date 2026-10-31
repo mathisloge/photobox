@@ -16,6 +16,7 @@
 #include <exec/async_scope.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
+#include "Printer.hpp"
 #include "Runtime.hpp"
 #include "Session.hpp"
 
@@ -48,12 +49,14 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * flow through the Session interface. All state lives on the core executor.
  * Public functions may be called from any thread and hop over to it, and
  * observers are called on it. The camera must be shut down before the box is
- * destroyed, because it reports its health into the box.
+ * destroyed, because it reports its health into the box. The printer may only
+ * be shut down after the box, because the box's print jobs run on it.
  */
 class Photobox
 {
   public:
-    Photobox(Runtime runtime, Camera &camera, PhotoboxConfig config);
+    /// Without a printer, no session offers prints.
+    Photobox(Runtime runtime, Camera &camera, Printer *printer, PhotoboxConfig config);
     Photobox(const Photobox &) = delete;
     Photobox &operator=(const Photobox &) = delete;
     Photobox(Photobox &&) = delete;
@@ -61,11 +64,26 @@ class Photobox
     /// Terminates unless shutdown() has completed, because session work would outlive the box.
     ~Photobox();
 
-    /// Ignored unless the box is idle, the camera is ready and the id names a known session.
+    /**
+     * A session button was tapped.
+     *
+     * Ignored unless the camera is ready and the id names a known session. A
+     * running session is asked to make way first. One that is still busy keeps
+     * running, and the start is ignored.
+     */
     void startSession(std::string session_id);
 
-    /// A tap or a press of the running session's buzzer. The session decides what it means.
+    /// A tap on the screen. The running session decides what it means.
     void press();
+
+    /**
+     * A press of a session's buzzer.
+     *
+     * While idle it starts that session. The running session's own buzzer is
+     * a press first, and starts the session anew when the press means nothing
+     * to it. Another session's buzzer starts that session, like startSession().
+     */
+    void trigger(std::string session_id);
 
     /**
      * Takes new settings, for example after the admin changed them.
@@ -101,6 +119,10 @@ class Photobox
     void onCore(Function function);
 
     void handleStart(const std::string &session_id);
+    /// Asks the running session to make way, then starts the new one without showing Idle in between.
+    void handOver(const std::string &session_id);
+    bool canStart(const std::string &session_id) const;
+    void handlePrint(PrintJob job);
     void handleHealth(DeviceHealth health);
     void sessionPublished(SessionView view);
     void sessionFinished(SessionHost &host);
@@ -119,6 +141,7 @@ class Photobox
 
     Runtime runtime_;
     Camera &camera_;
+    Printer *printer_;
     PhotoboxConfig config_;
     // Settings that arrived during a session. Only the newest one is kept.
     std::optional<PhotoboxConfig> pending_config_;
@@ -127,6 +150,8 @@ class Photobox
     // The running session and the ones that ended but still finish their work.
     std::list<std::unique_ptr<SessionHost>> hosts_;
     SessionHost *current_{nullptr};
+    // Set while a session makes way for the next, so the box does not flash Idle in between.
+    bool handing_over_{false};
     std::atomic_bool stopping_{false};
     StateObserver observer_;
     PreviewObserver preview_observer_;

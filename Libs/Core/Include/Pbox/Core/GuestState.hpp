@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -26,7 +27,8 @@ enum class GuestScreen : std::uint8_t
     Idle,
     Countdown,
     Capturing,
-    Preview,
+    /// The finished photo or collage, with the print offer when there is one.
+    Presentation,
     /// The camera went away during a session. Guests wait while it reconnects.
     WaitingForCamera,
     /// One photo of several stays big for a moment before the next one.
@@ -35,6 +37,19 @@ enum class GuestScreen : std::uint8_t
     WaitingForPress,
     /// The session works on its result, for example renders a collage.
     Processing,
+};
+
+/// The copies guests asked for on the presentation screen.
+struct PrintOffer
+{
+    /// Counted so far. They print once nobody adds another for confirm_delay.
+    int copies{0};
+    int max_copies{1};
+    /// True once the copies went to the printer. The offer is over then.
+    bool sent{false};
+    /// The screen restarts its timer from this whenever copies changes.
+    std::chrono::milliseconds confirm_delay{0};
+    bool operator==(const PrintOffer &) const = default;
 };
 
 /// What a running session shows. The box adds the session list and the camera health around it.
@@ -49,6 +64,8 @@ struct SessionView
     std::optional<std::uint64_t> preview_id{};
     /// The previews of this session's photos so far. The screen may only keep the newest ones.
     std::vector<std::uint64_t> shot_preview_ids{};
+    /// Set while guests can ask for prints, or after they did.
+    std::optional<PrintOffer> print{};
 };
 
 /// A preview is delivered once per capture and moved to its receiver, which owns it from then on.

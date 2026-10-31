@@ -23,7 +23,13 @@ target_sources(
                 Include/Pbox/Testing/Sessions.hpp
                 Include/Pbox/Testing/TempDir.hpp
                 Include/Pbox/Testing/TestCamera.hpp
-    PRIVATE Source/ManualExecutor.cpp Source/TempDir.cpp Source/TestCamera.cpp
+                Include/Pbox/Testing/TestPrinter.hpp
+    PRIVATE
+        Source/ManualExecutor.cpp
+        Source/PendingOperation.hpp
+        Source/TempDir.cpp
+        Source/TestCamera.cpp
+        Source/TestPrinter.cpp
 )
 target_link_libraries(
     PhotoboxTestSupport

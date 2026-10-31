@@ -229,7 +229,7 @@ int run(int argc, char *argv[])
     {
         LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
     }
-    photobox.emplace(runtime, *camera, std::move(prepared.config));
+    photobox.emplace(runtime, *camera, nullptr, std::move(prepared.config));
 
     int exit_code{EXIT_FAILURE};
     {

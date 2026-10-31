@@ -45,12 +45,19 @@ class CollageSession final : public Session
         runner_.start(currentSlot().size);
     }
 
-    void press() override
+    bool press() override
     {
-        if (view_.screen == GuestScreen::WaitingForPress)
+        if (view_.screen != GuestScreen::WaitingForPress)
         {
-            nextShot();
+            return false;
         }
+        nextShot();
+        return true;
+    }
+
+    bool makeWay() override
+    {
+        return false;
     }
 
     void cameraLost() override
@@ -168,7 +175,7 @@ class CollageSession final : public Session
             context_.finish();
             co_return;
         }
-        view_.screen = GuestScreen::Preview;
+        view_.screen = GuestScreen::Presentation;
         view_.preview_id = context_.deliverPreview(std::move(*preview));
         context_.publish(view_);
         context_.after(context_.timings().preview_duration, [this] { context_.finish(); });

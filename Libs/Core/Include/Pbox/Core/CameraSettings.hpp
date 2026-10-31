@@ -12,6 +12,7 @@
 #include <vector>
 #include <exec/any_sender_of.hpp>
 #include <stdexec/execution.hpp>
+#include "DeviceSenders.hpp"
 
 namespace Pbox
 {
@@ -41,9 +42,6 @@ struct CameraSetting
 /// The settings the admin menu offers. Extending it later means adding an id here and to the device's name table.
 inline constexpr std::array<std::string_view, 6> kCuratedSettings{
     "focusmode", "iso", "aperture", "shutterspeed", "exposurecompensation", "autofocus"};
-
-/// Lets type-erased senders forward a stop request to the operation they wrap.
-using StopQuery = exec::queries<stdexec::inplace_stop_token(stdexec::get_stop_token_t) noexcept>;
 
 using SettingsSender =
     exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::vector<CameraSetting>),

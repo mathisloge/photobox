@@ -54,6 +54,7 @@ struct Box
     Pbox::GPhoto2Camera camera;
     Pbox::Photobox photobox{manual.runtime(),
                             camera,
+                            nullptr,
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto"}}, .preview_size = {320, 240}})};
     std::vector<GuestScreen> screens;
@@ -84,6 +85,6 @@ TEST_CASE("a camera lost during the photo is waited for and the session goes on"
     // After the reconnect the countdown starts over, then the photo is taken.
     box.manual.executor.advanceBy(5s);
     REQUIRE(box.previews == 1);
-    REQUIRE(box.screens.back() == GuestScreen::Preview);
+    REQUIRE(box.screens.back() == GuestScreen::Presentation);
     REQUIRE(box.script->connects == 3);
 }

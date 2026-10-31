@@ -13,6 +13,7 @@
 #include <exec/task.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
+#include "Printer.hpp"
 #include "Runtime.hpp"
 
 namespace Pbox
@@ -57,6 +58,11 @@ class SessionContext
     /// Runs work that starts on the core, so it resumes there after every await. An error ends the session.
     virtual void run(exec::task<void> work) = 0;
 
+    /// True when the box has a printer, so a session can offer prints.
+    virtual bool canPrint() const = 0;
+    /// The job belongs to the box from now on, so it still prints after the session ended.
+    virtual void print(PrintJob job) = 0;
+
     virtual void publish(SessionView view) = 0;
     /// Hands a preview to the screen and returns the id a view refers to it by.
     virtual std::uint64_t deliverPreview(PixelBuffer image) = 0;
@@ -84,8 +90,21 @@ class Session
     virtual ~Session() = default;
 
     virtual void start() = 0;
-    /// A tap or a press of the session's buzzer while it runs.
-    virtual void press() = 0;
+    /**
+     * A tap or a press of the session's buzzer while it runs.
+     *
+     * Returns false when the press means nothing right now. For a press of the
+     * session's own buzzer, the box then tries to start the session anew.
+     */
+    virtual bool press() = 0;
+    /**
+     * Another session wants to start.
+     *
+     * A session that only shows its result hands off what guests asked for,
+     * finishes and returns true. A session that is still busy returns false
+     * and keeps running.
+     */
+    virtual bool makeWay() = 0;
     virtual void cameraLost() = 0;
     virtual void cameraBack() = 0;
 };

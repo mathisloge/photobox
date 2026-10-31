@@ -8,88 +8,30 @@
 #include <optional>
 #include <stdexcept>
 #include <utility>
+#include "PendingOperation.hpp"
 
 namespace Pbox::Testing
 {
 namespace Detail
 {
 template <class Receiver>
-struct TestCaptureOperation final : TestCamera::PendingCapture
+struct TestCaptureOperation final : PendingOperation<TestCamera, TestCamera::PendingCapture, Receiver>
 {
-    using operation_state_concept = stdexec::operation_state_t;
-    using StopToken = stdexec::stop_token_of_t<stdexec::env_of_t<Receiver>>;
-
-    struct OnStop
-    {
-        TestCaptureOperation *self;
-        void operator()() const noexcept
-        {
-            self->requestStop();
-        }
-    };
-
-    TestCaptureOperation(TestCamera &camera, Receiver receiver)
-        : camera{&camera}
-        , receiver{std::move(receiver)}
-    {}
-
-    TestCamera *camera;
-    Receiver receiver;
-    std::optional<stdexec::stop_callback_for_t<StopToken, OnStop>> on_stop;
-    bool starting{false};
-    bool stop_during_start{false};
-
-    void start() & noexcept
-    {
-        auto token = stdexec::get_stop_token(stdexec::get_env(receiver));
-        if (token.stop_requested())
-        {
-            stdexec::set_stopped(std::move(receiver));
-            return;
-        }
-        camera->enqueue(*this);
-        // A stop that arrives while the callback is being registered must not
-        // complete the operation inside emplace, so it is finished afterwards.
-        starting = true;
-        on_stop.emplace(std::move(token), OnStop{this});
-        starting = false;
-        if (stop_during_start)
-        {
-            on_stop.reset();
-            stdexec::set_stopped(std::move(receiver));
-        }
-    }
-
-    void requestStop() noexcept
-    {
-        if (not camera->remove(*this))
-        {
-            return;
-        }
-        if (starting)
-        {
-            stop_during_start = true;
-            return;
-        }
-        stdexec::set_stopped(std::move(receiver));
-    }
+    using PendingOperation<TestCamera, TestCamera::PendingCapture, Receiver>::PendingOperation;
 
     void complete(EncodedImage image) noexcept override
     {
-        on_stop.reset();
-        stdexec::set_value(std::move(receiver), std::move(image));
+        this->finish(stdexec::set_value, std::move(image));
     }
 
     void fail(std::exception_ptr error) noexcept override
     {
-        on_stop.reset();
-        stdexec::set_error(std::move(receiver), std::move(error));
+        this->finish(stdexec::set_error, std::move(error));
     }
 
     void abandon() noexcept override
     {
-        on_stop.reset();
-        stdexec::set_stopped(std::move(receiver));
+        this->finish(stdexec::set_stopped);
     }
 };
 } // namespace Detail

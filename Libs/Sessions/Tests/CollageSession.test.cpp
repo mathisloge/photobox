@@ -74,6 +74,7 @@ struct Fixture
     explicit Fixture(Pbox::PhotoboxConfig config)
         : photobox{Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
                    camera,
+                   nullptr,
                    std::move(config)}
     {
         photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
@@ -183,7 +184,7 @@ TEST_CASE("an automatic collage takes every shot and assembles", "[collage]")
     f.core.runReady();
     REQUIRE(f.last().screen == GuestScreen::Processing);
     f.settle();
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     REQUIRE(f.previews.size() == 3);
     const auto collage_size = f.previews.back().image.size();
     REQUIRE(collage_size.width <= 640);
@@ -204,7 +205,7 @@ TEST_CASE("each shot lands in its own slot", "[collage]")
     f.advance(2s);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     const auto &collage = f.previews.back().image;
     REQUIRE(collage.size() == Pbox::Size{1772, 1181});
     const auto first = pixelAt(collage, 472, 590);
@@ -233,7 +234,7 @@ TEST_CASE("manual mode waits for a press before each shot", "[collage]")
     REQUIRE(f.last().session.shot == 2);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
 }
 
 TEST_CASE("manual mode gives up when nobody presses", "[collage]")
@@ -276,7 +277,7 @@ TEST_CASE("a failed shot is repeated once", "[collage]")
     REQUIRE(f.last().session.countdown_remaining == 3);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
 }
 
 TEST_CASE("a second failure on the same shot ends the session", "[collage]")
@@ -321,7 +322,7 @@ TEST_CASE("the camera dropping out on the last shot is waited for", "[collage]")
     REQUIRE(f.last().session.shot_preview_ids.size() == 1);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
 }
 
 TEST_CASE("settings changed during assembly apply afterwards", "[collage]")
@@ -337,7 +338,7 @@ TEST_CASE("settings changed during assembly apply afterwards", "[collage]")
     f.photobox.configure({.sessions = {{.id = "single", .name = "Einzelfoto"}}});
     f.core.runReady();
     f.settle();
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     REQUIRE(f.last().sessions.front().id == "duo");
     f.advance(6s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
@@ -381,7 +382,7 @@ TEST_CASE("single sessions report one shot", "[collage]")
     REQUIRE(f.last().session.shot == 1);
     REQUIRE(f.last().session.shots == 1);
     f.takeShot(solid({255, 0, 0}));
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     REQUIRE(f.last().session.shot_preview_ids.empty());
 }
 
@@ -403,7 +404,7 @@ TEST_CASE("a camera lost while waiting for the next press is waited for", "[coll
     REQUIRE(f.last().screen == GuestScreen::Countdown);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
 }
 
 TEST_CASE("a camera lost while a photo is shown is waited for before the next one", "[collage]")

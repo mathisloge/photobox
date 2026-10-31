@@ -2,9 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <chrono>
+#include <format>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <vector>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
@@ -13,6 +18,7 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Testing/TestPrinter.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace std::chrono_literals;
@@ -27,6 +33,7 @@ struct Fixture
     Pbox::Testing::TestCamera camera;
     Pbox::Photobox photobox{manual.runtime(),
                             camera,
+                            nullptr,
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     std::vector<Pbox::GuestState> states;
@@ -120,7 +127,7 @@ TEST_CASE("a finished capture shows a scaled preview and then returns to idle", 
 
     REQUIRE(f.previews.size() == 1);
     REQUIRE(f.previews[0].image.size() == Pbox::Size{2250, 1500});
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     REQUIRE(f.last().session.preview_id == f.previews[0].capture_id);
 
     f.advance(6s);
@@ -214,6 +221,7 @@ TEST_CASE("shutting down mid-countdown is clean", "[photobox]")
         Pbox::Photobox photobox{
             manual.runtime(),
             camera,
+            nullptr,
             Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
         photobox.setObserver([&](const Pbox::GuestState &) {
             if (shut_down)
@@ -240,6 +248,7 @@ TEST_CASE("shutting down during a capture stops the camera", "[photobox]")
         Pbox::Photobox photobox{
             manual.runtime(),
             camera,
+            nullptr,
             Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
         photobox.startSession("single");
         manual.executor.advanceBy(3s);
@@ -354,7 +363,7 @@ TEST_CASE("losing the camera during a capture asks again after the reconnect", "
     REQUIRE(f.camera.pendingCaptures() == 1);
     f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     REQUIRE(f.previews.size() == 1);
 }
 
@@ -427,7 +436,7 @@ TEST_CASE("each shot gets the full recovery time", "[photobox][recovery]")
     f.advance(3s);
     f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     f.advance(6s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
 
@@ -465,7 +474,7 @@ TEST_CASE("losing the camera during the preview keeps the preview", "[photobox][
     f.manual.executor.runReady();
     f.camera.setHealth(Pbox::DeviceHealth::Connecting);
     f.manual.executor.runReady();
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     f.advance(6s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
 }
@@ -499,6 +508,7 @@ TEST_CASE("a photo that arrived before the camera was lost is kept", "[photobox]
     Pbox::Photobox photobox{
         Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
         camera,
+        nullptr,
         Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
     std::vector<Pbox::Preview> previews;
     std::optional<GuestScreen> screen;
@@ -515,7 +525,7 @@ TEST_CASE("a photo that arrived before the camera was lost is kept", "[photobox]
     core.runReady();
     // The photo was already taken, so losing the camera now must not cost the guest that photo.
     REQUIRE(previews.size() == 1);
-    REQUIRE(screen == GuestScreen::Preview);
+    REQUIRE(screen == GuestScreen::Presentation);
     Pbox::Testing::drive(core, photobox.shutdown());
 }
 
@@ -545,6 +555,7 @@ TEST_CASE("the capture attempt resumes on the core after decoding on the workers
     Pbox::Photobox photobox{
         Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
         camera,
+        nullptr,
         Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
     std::vector<Pbox::Preview> previews;
     photobox.setPreviewObserver([&](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
@@ -593,7 +604,7 @@ TEST_CASE("a running session keeps its settings", "[photobox][configure]")
     REQUIRE(f.last().screen == GuestScreen::Capturing);
     f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();
-    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
     f.advance(6s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
     REQUIRE(f.last().sessions.size() == 1);
@@ -649,6 +660,13 @@ struct ProbeLog
 {
     std::vector<std::string> calls;
     bool destroyed{false};
+    /// What press() returns. A press that means something also ends the session.
+    bool press_means_something{true};
+    /// A presenting session makes way for another one.
+    bool presenting{false};
+    /// Copies the session orders when a press ends it.
+    std::optional<int> print_copies{};
+    bool could_print{false};
 };
 
 struct Nothing
@@ -660,9 +678,10 @@ struct Nothing
 class ProbeSession final : public Pbox::Session
 {
   public:
-    ProbeSession(Pbox::SessionContext &context, ProbeLog &log)
+    ProbeSession(Pbox::SessionContext &context, ProbeLog &log, std::string id)
         : context_{context}
         , log_{log}
+        , id_{std::move(id)}
     {}
     ~ProbeSession() override
     {
@@ -671,22 +690,43 @@ class ProbeSession final : public Pbox::Session
 
     void start() override
     {
-        log_.calls.emplace_back("start");
+        record("start");
+        log_.could_print = context_.canPrint();
         context_.publish({.screen = GuestScreen::WaitingForPress});
         context_.run(longWork());
     }
-    void press() override
+    bool press() override
     {
-        log_.calls.emplace_back("press");
+        record("press");
+        if (not log_.press_means_something)
+        {
+            return false;
+        }
+        if (log_.print_copies.has_value())
+        {
+            context_.print({.image = Pbox::EncodedImage{std::vector<std::byte>(3, std::byte{0x42})},
+                            .copies = *log_.print_copies});
+        }
         context_.finish();
+        return true;
+    }
+    bool makeWay() override
+    {
+        record("makeWay");
+        if (not log_.presenting)
+        {
+            return false;
+        }
+        context_.finish();
+        return true;
     }
     void cameraLost() override
     {
-        log_.calls.emplace_back("lost");
+        record("lost");
     }
     void cameraBack() override
     {
-        log_.calls.emplace_back("back");
+        record("back");
     }
 
   private:
@@ -700,18 +740,75 @@ class ProbeSession final : public Pbox::Session
         co_await context_.runtime().core.schedule_after(std::chrono::hours{1});
     }
 
+    void record(std::string_view call)
+    {
+        log_.calls.push_back(std::format("{}:{}", id_, call));
+    }
+
     Pbox::SessionContext &context_;
     ProbeLog &log_;
+    std::string id_;
 };
 
-Pbox::PhotoboxConfig probeConfig(ProbeLog &log)
+Pbox::PhotoboxConfig probeConfig(ProbeLog &log, const std::vector<std::string> &ids = {"probe"})
 {
-    Pbox::PhotoboxConfig config{.sessions = {{.id = "probe", .name = "Probe"}}};
-    config.session_types.emplace("probe", [&log](Pbox::SessionContext &context) -> std::unique_ptr<Pbox::Session> {
-        return std::make_unique<ProbeSession>(context, log);
-    });
+    Pbox::PhotoboxConfig config;
+    for (const auto &id : ids)
+    {
+        config.sessions.push_back({.id = id, .name = id});
+        config.session_types.emplace(id, [&log, id](Pbox::SessionContext &context) -> std::unique_ptr<Pbox::Session> {
+            return std::make_unique<ProbeSession>(context, log, id);
+        });
+    }
     return config;
 }
+
+// Two probe sessions, "a" and "b", and a printer the test answers by hand.
+struct ProbeBox
+{
+    explicit ProbeBox(bool with_printer = true)
+        : photobox{manual.runtime(), camera, with_printer ? &printer : nullptr, probeConfig(log, {"a", "b"})}
+    {
+        photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        manual.executor.runReady();
+    }
+    ProbeBox(const ProbeBox &) = delete;
+    ProbeBox &operator=(const ProbeBox &) = delete;
+    ProbeBox(ProbeBox &&) = delete;
+    ProbeBox &operator=(ProbeBox &&) = delete;
+    ~ProbeBox()
+    {
+        shutDown();
+    }
+
+    void shutDown()
+    {
+        if (not std::exchange(shut_down, true))
+        {
+            Pbox::Testing::drive(manual.executor, photobox.shutdown());
+        }
+    }
+
+    void run(auto command)
+    {
+        command(photobox);
+        manual.executor.runReady();
+    }
+
+    bool sawIdleSince(std::size_t first_state) const
+    {
+        return std::ranges::any_of(states | std::views::drop(first_state),
+                                   [](const Pbox::GuestState &state) { return state.screen == GuestScreen::Idle; });
+    }
+
+    ProbeLog log;
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
+    Pbox::Photobox photobox;
+    std::vector<Pbox::GuestState> states;
+    bool shut_down{false};
+};
 } // namespace
 
 TEST_CASE("presses and camera health reach the running session", "[photobox][session]")
@@ -719,7 +816,7 @@ TEST_CASE("presses and camera health reach the running session", "[photobox][ses
     ProbeLog log;
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{manual.runtime(), camera, probeConfig(log)};
+    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, probeConfig(log)};
     std::vector<Pbox::GuestState> states;
     photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     manual.executor.runReady();
@@ -736,7 +833,7 @@ TEST_CASE("presses and camera health reach the running session", "[photobox][ses
     manual.executor.runReady();
     photobox.press();
     manual.executor.runReady();
-    REQUIRE(log.calls == std::vector<std::string>{"start", "lost", "back", "press"});
+    REQUIRE(log.calls == std::vector<std::string>{"probe:start", "probe:lost", "probe:back", "probe:press"});
     REQUIRE(states.back().screen == GuestScreen::Idle);
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }
@@ -746,7 +843,7 @@ TEST_CASE("a finished session lives until its work is done", "[photobox][session
     ProbeLog log;
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{manual.runtime(), camera, probeConfig(log)};
+    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, probeConfig(log)};
     manual.executor.runReady();
     photobox.startSession("probe");
     manual.executor.runReady();
@@ -763,7 +860,7 @@ TEST_CASE("shutting down stops a running session's work", "[photobox][session]")
     ProbeLog log;
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{manual.runtime(), camera, probeConfig(log)};
+    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, probeConfig(log)};
     manual.executor.runReady();
     photobox.startSession("probe");
     manual.executor.runReady();
@@ -779,7 +876,7 @@ TEST_CASE("a session that cannot start leaves the box idle", "[photobox][session
     config.session_types.emplace("broken", [](Pbox::SessionContext &) -> std::unique_ptr<Pbox::Session> {
         throw std::runtime_error{"no template"};
     });
-    Pbox::Photobox photobox{manual.runtime(), camera, std::move(config)};
+    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, std::move(config)};
     std::vector<Pbox::GuestState> states;
     photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     manual.executor.runReady();
@@ -796,7 +893,7 @@ TEST_CASE("a session without a type cannot start", "[photobox][session]")
 {
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{manual.runtime(), camera, {.sessions = {{.id = "nothing", .name = "Nothing"}}}};
+    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, {.sessions = {{.id = "nothing", .name = "Nothing"}}}};
     std::vector<Pbox::GuestState> states;
     photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     manual.executor.runReady();
@@ -804,4 +901,118 @@ TEST_CASE("a session without a type cannot start", "[photobox][session]")
     manual.executor.runReady();
     REQUIRE(states.back().screen == GuestScreen::Idle);
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("a start makes way for a presenting session", "[photobox][input]")
+{
+    ProbeBox box;
+    box.log.presenting = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    const auto before = box.states.size();
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:makeWay", "b:start"});
+    REQUIRE(box.states.back().active_session == "b");
+    REQUIRE_FALSE(box.sawIdleSince(before));
+}
+
+TEST_CASE("a busy session is not interrupted", "[photobox][input]")
+{
+    ProbeBox box;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    box.run([](auto &photobox) { photobox.trigger("b"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:makeWay", "a:makeWay"});
+    REQUIRE(box.states.back().active_session == "a");
+}
+
+TEST_CASE("the own buzzer presses first", "[photobox][input]")
+{
+    ProbeBox box;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.trigger("a"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:press"});
+}
+
+TEST_CASE("the own buzzer starts again when the press means nothing", "[photobox][input]")
+{
+    ProbeBox box;
+    box.log.press_means_something = false;
+    box.log.presenting = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    const auto before = box.states.size();
+    box.run([](auto &photobox) { photobox.trigger("a"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:press", "a:makeWay", "a:start"});
+    REQUIRE(box.states.back().active_session == "a");
+    REQUIRE_FALSE(box.sawIdleSince(before));
+}
+
+TEST_CASE("a buzzer starts its session while idle", "[photobox][input]")
+{
+    ProbeBox box;
+    box.run([](auto &photobox) { photobox.trigger("b"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"b:start"});
+}
+
+TEST_CASE("no start while the camera is away, not even through a buzzer", "[photobox][input]")
+{
+    ProbeBox box;
+    box.log.presenting = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.camera.setHealth(Pbox::DeviceHealth::Error);
+    box.manual.executor.runReady();
+    box.run([](auto &photobox) { photobox.trigger("b"); });
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:lost"});
+}
+
+TEST_CASE("print jobs outlive their session", "[photobox][print]")
+{
+    ProbeBox box;
+    box.log.print_copies = 2;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.log.could_print);
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    REQUIRE(box.log.destroyed);
+    REQUIRE(box.printer.pendingJobs() == 1);
+    REQUIRE(box.printer.oldestJob().copies == 2);
+    REQUIRE(box.printer.oldestJob().image.bytes().size() == 3);
+    const auto states = box.states.size();
+    box.printer.completeJob();
+    box.manual.executor.runReady();
+    REQUIRE(box.states.size() == states);
+}
+
+TEST_CASE("a failed print job leaves the box running", "[photobox][print]")
+{
+    ProbeBox box;
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    box.printer.failJob(std::make_exception_ptr(std::runtime_error{"out of paper"}));
+    box.manual.executor.runReady();
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.states.back().active_session == "b");
+}
+
+TEST_CASE("shutdown stops a job that is still being sent", "[photobox][print]")
+{
+    ProbeBox box;
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.printer.pendingJobs() == 1);
+    box.shutDown();
+    REQUIRE(box.printer.pendingJobs() == 0);
+}
+
+TEST_CASE("without a printer nothing can print", "[photobox][print]")
+{
+    ProbeBox box{false};
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE_FALSE(box.log.could_print);
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    REQUIRE(box.printer.pendingJobs() == 0);
 }

@@ -22,7 +22,7 @@ ApplicationWindow {
         anchors.fill: parent
         sessions: window.guest.sessions
         acceptsInput: window.guest.screen === GuestViewModel.Idle && window.guest.cameraReady
-        visible: window.guest.screen !== GuestViewModel.Preview && window.guest.screen !== GuestViewModel.ShotPreview
+        visible: window.guest.screen !== GuestViewModel.Presentation && window.guest.screen !== GuestViewModel.ShotPreview
         onSessionRequested: sessionId => window.guest.startSession(sessionId)
     }
 
@@ -41,7 +41,7 @@ ApplicationWindow {
     PreviewScreen {
         anchors.fill: parent
         source: window.guest.previewSource
-        visible: window.guest.screen === GuestViewModel.Preview || window.guest.screen === GuestViewModel.ShotPreview
+        visible: window.guest.screen === GuestViewModel.Presentation || window.guest.screen === GuestViewModel.ShotPreview
     }
 
     ShotStatus {

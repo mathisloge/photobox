@@ -17,11 +17,13 @@ target_sources(
                 Include/Pbox/Core/Camera.hpp
                 Include/Pbox/Core/CameraSettings.hpp
                 Include/Pbox/Core/CaptureMode.hpp
-                Include/Pbox/Core/PrintMode.hpp
                 Include/Pbox/Core/DeviceHealth.hpp
+                Include/Pbox/Core/DeviceSenders.hpp
                 Include/Pbox/Core/Executor.hpp
                 Include/Pbox/Core/GuestState.hpp
                 Include/Pbox/Core/Photobox.hpp
+                Include/Pbox/Core/Printer.hpp
+                Include/Pbox/Core/PrintMode.hpp
                 Include/Pbox/Core/Runtime.hpp
                 Include/Pbox/Core/Scheduler.hpp
                 Include/Pbox/Core/Session.hpp

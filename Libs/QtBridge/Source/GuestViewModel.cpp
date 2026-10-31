@@ -20,8 +20,8 @@ GuestViewModel::Screen toScreen(GuestScreen screen)
         return GuestViewModel::Screen::Countdown;
     case GuestScreen::Capturing:
         return GuestViewModel::Screen::Capturing;
-    case GuestScreen::Preview:
-        return GuestViewModel::Screen::Preview;
+    case GuestScreen::Presentation:
+        return GuestViewModel::Screen::Presentation;
     case GuestScreen::WaitingForCamera:
         return GuestViewModel::Screen::WaitingForCamera;
     case GuestScreen::ShotPreview:

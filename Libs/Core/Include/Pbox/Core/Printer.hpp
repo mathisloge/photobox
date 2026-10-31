@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <exception>
+#include <Pbox/Imaging/Image.hpp>
+#include <exec/any_sender_of.hpp>
+#include <stdexec/execution.hpp>
+#include "DeviceHealth.hpp"
+#include "DeviceSenders.hpp"
+
+namespace Pbox
+{
+/// One print order. The image moves into the job, so it is never copied.
+struct PrintJob
+{
+    EncodedImage image;
+    int copies{1};
+};
+
+using PrintCompletions = stdexec::
+    completion_signatures<stdexec::set_value_t(), stdexec::set_error_t(std::exception_ptr), stdexec::set_stopped_t()>;
+using PrintSender = exec::any_sender<exec::any_receiver<PrintCompletions, StopQuery>>;
+
+/**
+ * What the core needs from any printer.
+ *
+ * Device libraries implement it, so the core never depends on CUPS.
+ * Implementations must keep these promises, because shutdown relies on them:
+ * - A stop request completes the job promptly with set_stopped. A printer call
+ *   that is already running is left to finish inside the printer's own async
+ *   scope.
+ * - print() may throw instead of returning a sender. The caller treats that
+ *   like a failed job.
+ */
+class Printer
+{
+  public:
+    Printer() = default;
+    Printer(const Printer &) = delete;
+    Printer &operator=(const Printer &) = delete;
+    Printer(Printer &&) = delete;
+    Printer &operator=(Printer &&) = delete;
+    virtual ~Printer() = default;
+
+    /// Sends the job to the printer. It completes once the printer accepted the job, not once the paper is out.
+    virtual PrintSender print(PrintJob job) = 0;
+
+    /// Reports the printer's health, with the same rules as Camera::setHealthObserver().
+    virtual void setHealthObserver(HealthObserver observer) = 0;
+
+    /**
+     * Stops all printer work.
+     *
+     * It must complete before the printer is destroyed, because printer work
+     * would otherwise outlive the printer. No other call is allowed afterwards.
+     */
+    virtual ShutdownSender shutdown() = 0;
+};
+} // namespace Pbox

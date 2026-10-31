@@ -87,6 +87,16 @@ class Photobox::SessionHost final : public SessionContext
         return timings_;
     }
 
+    bool canPrint() const override
+    {
+        return box_.printer_ != nullptr;
+    }
+
+    void print(PrintJob job) override
+    {
+        box_.handlePrint(std::move(job));
+    }
+
     void after(std::chrono::milliseconds delay, std::move_only_function<void()> action) override
     {
         spawn(box_.runtime_.core.schedule_after(delay) | stdexec::then([this, action = std::move(action)]() mutable {
@@ -183,9 +193,10 @@ class Photobox::SessionHost final : public SessionContext
     std::size_t pending_{0};
 };
 
-Photobox::Photobox(Runtime runtime, Camera &camera, PhotoboxConfig config)
+Photobox::Photobox(Runtime runtime, Camera &camera, Printer *printer, PhotoboxConfig config)
     : runtime_{runtime}
     , camera_{camera}
+    , printer_{printer}
     , config_{std::move(config)}
 {
     state_.sessions = config_.sessions;
@@ -216,7 +227,16 @@ void Photobox::onCore(Function function)
 
 void Photobox::startSession(std::string session_id)
 {
-    onCore([this, id = std::move(session_id)] { handleStart(id); });
+    onCore([this, id = std::move(session_id)] {
+        if (current_ == nullptr)
+        {
+            handleStart(id);
+        }
+        else if (canStart(id))
+        {
+            handOver(id);
+        }
+    });
 }
 
 void Photobox::press()
@@ -225,6 +245,27 @@ void Photobox::press()
         if (current_ != nullptr)
         {
             current_->session->press();
+        }
+    });
+}
+
+void Photobox::trigger(std::string session_id)
+{
+    onCore([this, id = std::move(session_id)] {
+        if (current_ == nullptr)
+        {
+            handleStart(id);
+        }
+        else if (state_.active_session == id)
+        {
+            if (not current_->session->press() and canStart(id))
+            {
+                handOver(id);
+            }
+        }
+        else if (canStart(id))
+        {
+            handOver(id);
         }
     });
 }
@@ -273,6 +314,58 @@ SessionTimings Photobox::timings() const
             .capture_timeout = config_.capture_timeout,
             .camera_recovery_timeout = config_.camera_recovery_timeout,
             .preview_size = config_.preview_size};
+}
+
+bool Photobox::canStart(const std::string &session_id) const
+{
+    const bool known =
+        std::ranges::any_of(config_.sessions, [&](const SessionDescription &s) { return s.id == session_id; });
+    return state_.camera_health == DeviceHealth::Ok and known and config_.session_types.contains(session_id);
+}
+
+void Photobox::handOver(const std::string &session_id)
+{
+    handing_over_ = true;
+    const bool made_way = current_->session->makeWay();
+    handing_over_ = false;
+    if (not made_way)
+    {
+        return;
+    }
+    if (current_ != nullptr)
+    {
+        LOG_ERROR(logger_photobox(), "A session made way but kept running, so '{}' does not start", session_id);
+        return;
+    }
+    handleStart(session_id);
+    // Idle was held back for the next session. If that one shows nothing yet, guests see Idle now.
+    if (state_.screen == GuestScreen::Idle)
+    {
+        publish();
+    }
+}
+
+void Photobox::handlePrint(PrintJob job)
+{
+    if (printer_ == nullptr)
+    {
+        LOG_WARNING(logger_photobox(), "A session asked for prints, but no printer is set up");
+        return;
+    }
+    try
+    {
+        // The job runs in the box's scope, so ending the session does not stop it. Shutting down does.
+        scope_.spawn(printer_->print(std::move(job)) | stdexec::upon_error([](std::exception_ptr error) noexcept {
+                         LOG_ERROR(logger_photobox(), "A print job failed: {}", describe(error));
+                     }) |
+                     stdexec::upon_stopped([]() noexcept {
+                         LOG_WARNING(logger_photobox(), "A print job was stopped before it reached the printer");
+                     }));
+    }
+    catch (...)
+    {
+        LOG_ERROR(logger_photobox(), "A print job failed: {}", describe(std::current_exception()));
+    }
 }
 
 void Photobox::handleStart(const std::string &session_id)
@@ -395,7 +488,10 @@ void Photobox::returnToIdle()
     {
         applyConfig(*std::exchange(pending_config_, std::nullopt));
     }
-    publish();
+    if (not handing_over_)
+    {
+        publish();
+    }
 }
 
 void Photobox::publish()
