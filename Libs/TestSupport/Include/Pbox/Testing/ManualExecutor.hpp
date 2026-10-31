@@ -4,6 +4,7 @@
 
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -32,6 +33,7 @@ class ManualExecutor final : public Executor
      *
      * Time jumps from one deadline to the next, so a timer sees the time it
      * asked for and timers posted along the way still fire inside the window.
+     * Time never moves backwards, so a negative duration only runs ready work.
      */
     std::size_t advanceBy(Clock::duration duration);
 

@@ -99,3 +99,24 @@ TEST_CASE("a stopped timer sender completes stopped and leaves no timer behind",
     REQUIRE(stopped);
     REQUIRE(executor.pendingTimers() == 0);
 }
+
+TEST_CASE("timers with the same deadline run in posting order", "[manual]")
+{
+    ManualExecutor executor;
+    std::vector<int> order;
+    for (int i = 1; i <= 3; ++i)
+    {
+        executor.postAt(executor.now() + 1s, [&order, i] { order.push_back(i); });
+    }
+    executor.advanceBy(1s);
+    REQUIRE(order == std::vector{1, 2, 3});
+}
+
+TEST_CASE("virtual time never moves backwards", "[manual]")
+{
+    ManualExecutor executor;
+    executor.advanceBy(5s);
+    const auto before = executor.now();
+    executor.advanceBy(-1s);
+    REQUIRE(executor.now() == before);
+}

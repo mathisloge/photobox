@@ -20,7 +20,7 @@ std::size_t ManualExecutor::runReady()
 
 std::size_t ManualExecutor::advanceBy(Clock::duration duration)
 {
-    const auto target = now() + duration;
+    const auto target = now() + std::max(duration, Clock::duration::zero());
     std::size_t count{runReady()};
     while (true)
     {
