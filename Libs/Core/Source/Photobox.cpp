@@ -341,11 +341,7 @@ void Photobox::sessionPublished(SessionView view)
         return;
     }
     state_.screen = view.screen;
-    state_.countdown_remaining = view.countdown_remaining;
-    state_.shot = view.shot;
-    state_.shots = view.shots;
-    state_.preview_id = view.preview_id;
-    state_.shot_preview_ids = std::move(view.shot_preview_ids);
+    state_.session = std::move(view);
     publish();
 }
 
@@ -394,11 +390,7 @@ void Photobox::returnToIdle()
 {
     state_.screen = GuestScreen::Idle;
     state_.active_session.reset();
-    state_.countdown_remaining = 0;
-    state_.preview_id.reset();
-    state_.shot = 0;
-    state_.shots = 0;
-    state_.shot_preview_ids.clear();
+    state_.session = {};
     if (pending_config_.has_value())
     {
         applyConfig(*std::exchange(pending_config_, std::nullopt));

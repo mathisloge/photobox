@@ -67,6 +67,8 @@ class ShotRunner
     std::optional<Size> slot_;
     // True from start() until the shot is taken, failed or given up.
     bool active_{false};
+    // True while the photo is decoded on the workers, when a camera loss no longer matters.
+    bool decoding_{false};
     // Bumped whenever the shot moves on in a way that makes pending ticks and timers meaningless.
     std::uint64_t phase_{0};
     Clock::time_point next_tick_;

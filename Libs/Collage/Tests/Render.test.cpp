@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -210,6 +211,32 @@ TEST_CASE("rendering matches the golden image", "[collage][render][golden]")
     }
     const double mean = total / (static_cast<double>(a.size()) * 3.0 / 4.0);
     REQUIRE(mean < 3.0);
+
+    // A small broken area would hide in the whole-image mean, so every tile is checked on its own too.
+    constexpr int kTile = 64;
+    const auto size = actual.size();
+    double worst{0};
+    for (int top = 0; top + kTile <= size.height; top += kTile)
+    {
+        for (int left = 0; left + kTile <= size.width; left += kTile)
+        {
+            double tile_total{0};
+            for (int y = top; y < top + kTile; ++y)
+            {
+                for (int x = left; x < left + kTile; ++x)
+                {
+                    const auto at = (static_cast<std::size_t>(y) * size.width + x) * 4;
+                    for (std::size_t channel = 0; channel < 3; ++channel)
+                    {
+                        tile_total += std::abs(int{a[at + channel]} - int{g[at + channel]});
+                    }
+                }
+            }
+            worst = std::max(worst, tile_total / (kTile * kTile * 3.0));
+        }
+    }
+    INFO("worst tile difference " << worst);
+    REQUIRE(worst < 12.0);
 }
 
 TEST_CASE("an unknown slot id fails the render", "[collage][render]")

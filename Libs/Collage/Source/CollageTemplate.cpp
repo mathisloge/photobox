@@ -26,10 +26,14 @@ int rounded(double value)
 }
 } // namespace
 
-CollageTemplate::CollageTemplate(std::string svg, Size print_size, std::vector<CollageSlot> slots)
+CollageTemplate::CollageTemplate(std::string svg,
+                                 Size print_size,
+                                 std::vector<CollageSlot> slots,
+                                 std::vector<std::string> linked_images)
     : svg_{std::move(svg)}
     , print_size_{print_size}
     , slots_{std::move(slots)}
+    , linked_images_{std::move(linked_images)}
 {}
 
 std::expected<CollageTemplate, std::string> CollageTemplate::load(const std::filesystem::path &file)
@@ -90,7 +94,18 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
         }
         slots.push_back({.id = element.getAttribute("id"), .size = size});
     }
-    return CollageTemplate{std::move(svg), print_size, std::move(slots)};
+    // Only embedded images travel with the template. A linked file would be
+    // looked up next to the running box and silently vanish from prints.
+    std::vector<std::string> linked_images;
+    for (const auto &element : document->querySelectorAll("image"))
+    {
+        const auto href = element.getAttribute("href");
+        if (not href.empty() and not href.starts_with("data:"))
+        {
+            linked_images.push_back(element.getAttribute("id"));
+        }
+    }
+    return CollageTemplate{std::move(svg), print_size, std::move(slots), std::move(linked_images)};
 }
 
 Size CollageTemplate::printSize() const noexcept
@@ -118,6 +133,19 @@ std::expected<std::vector<CollageSlot>, std::string> CollageTemplate::slots(std:
             return std::unexpected(std::format("the template has no photo slot '{}'", id));
         }
         result.push_back(*it);
+    }
+    for (const auto &image : linked_images_)
+    {
+        if (image.empty())
+        {
+            return std::unexpected(std::string{
+                "an image without an id is linked to a file, embed it in Inkscape so it appears in prints"});
+        }
+        if (not std::ranges::contains(ids, image))
+        {
+            return std::unexpected(
+                std::format("the image '{}' is linked to a file, embed it in Inkscape so it appears in prints", image));
+        }
     }
     return result;
 }

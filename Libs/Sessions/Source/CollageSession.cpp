@@ -36,6 +36,7 @@ class CollageSession final : public Session
                            context_.finish();
                        }}}
     {
+        view_.shot = 1;
         view_.shots = static_cast<int>(plan_.slots.size());
     }
 

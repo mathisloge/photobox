@@ -28,20 +28,6 @@ struct SessionTimings
     Size preview_size{1920, 1080};
 };
 
-/// What a running session shows. The box adds the session list and the camera health around it.
-struct SessionView
-{
-    /// Never Idle, because a session that has nothing to show has ended.
-    GuestScreen screen{GuestScreen::Countdown};
-    int countdown_remaining{0};
-    /// The photo being taken, counted from 1.
-    int shot{1};
-    int shots{1};
-    std::optional<std::uint64_t> preview_id{};
-    /// The previews of this session's photos so far, so the screen can stack them.
-    std::vector<std::uint64_t> shot_preview_ids{};
-};
-
 /**
  * What the box offers a running session.
  *

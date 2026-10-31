@@ -127,13 +127,16 @@ void ShotRunner::end()
 {
     ++phase_;
     active_ = false;
+    decoding_ = false;
     recovery_deadline_.reset();
     stopAttempt();
 }
 
 void ShotRunner::cameraLost()
 {
-    const bool needs_camera = view_.screen == GuestScreen::Countdown or view_.screen == GuestScreen::Capturing;
+    // Once the photo has arrived, the camera is no longer needed for this shot.
+    const bool needs_camera =
+        view_.screen == GuestScreen::Countdown or (view_.screen == GuestScreen::Capturing and not decoding_);
     if (not active_ or not needs_camera)
     {
         return;
@@ -227,6 +230,7 @@ exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stde
         co_return;
     }
 
+    decoding_ = true;
     // Only a screen-sized preview and, for a slot, a slot-sized photo are kept.
     // The camera original is dropped right after decoding until storage takes it over.
     std::optional<EncodedImage> original{std::move(*photo)};

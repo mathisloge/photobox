@@ -49,7 +49,9 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 48
         shot: window.guest.shot
-        shots: window.guest.shots
+        // The counter belongs to taking photos, not to the finished result.
+        shots: window.guest.screen === GuestViewModel.Countdown || window.guest.screen === GuestViewModel.Capturing
+               || window.guest.screen === GuestViewModel.ShotPreview ? window.guest.shots : 0
         waiting: window.guest.screen === GuestViewModel.WaitingForPress
     }
 

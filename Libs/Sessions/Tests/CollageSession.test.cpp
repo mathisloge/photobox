@@ -161,22 +161,22 @@ TEST_CASE("an automatic collage takes every shot and assembles", "[collage]")
     Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
     f.start();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().shot == 1);
-    REQUIRE(f.last().shots == 2);
+    REQUIRE(f.last().session.shot == 1);
+    REQUIRE(f.last().session.shots == 2);
 
     f.takeShot(solid({255, 0, 0}));
     REQUIRE(f.last().screen == GuestScreen::ShotPreview);
-    REQUIRE(f.last().shot == 1);
-    REQUIRE(f.last().shot_preview_ids.size() == 1);
-    REQUIRE(f.last().preview_id == f.last().shot_preview_ids.front());
+    REQUIRE(f.last().session.shot == 1);
+    REQUIRE(f.last().session.shot_preview_ids.size() == 1);
+    REQUIRE(f.last().session.preview_id == f.last().session.shot_preview_ids.front());
 
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().shot == 2);
+    REQUIRE(f.last().session.shot == 2);
 
     f.takeShot(solid({0, 255, 0}));
     REQUIRE(f.last().screen == GuestScreen::ShotPreview);
-    REQUIRE(f.last().shot_preview_ids.size() == 2);
+    REQUIRE(f.last().session.shot_preview_ids.size() == 2);
 
     // The render waits on the workers while the guests already see that the collage is coming.
     f.core.advanceBy(2s);
@@ -191,9 +191,9 @@ TEST_CASE("an automatic collage takes every shot and assembles", "[collage]")
 
     f.advance(6s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
-    REQUIRE(f.last().shot == 0);
-    REQUIRE(f.last().shots == 0);
-    REQUIRE(f.last().shot_preview_ids.empty());
+    REQUIRE(f.last().session.shot == 0);
+    REQUIRE(f.last().session.shots == 0);
+    REQUIRE(f.last().session.shot_preview_ids.empty());
 }
 
 TEST_CASE("each shot lands in its own slot", "[collage]")
@@ -222,7 +222,7 @@ TEST_CASE("manual mode waits for a press before each shot", "[collage]")
     f.takeShot(solid({255, 0, 0}));
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::WaitingForPress);
-    REQUIRE(f.last().countdown_remaining == 0);
+    REQUIRE(f.last().session.countdown_remaining == 0);
     f.advance(20s);
     REQUIRE(f.last().screen == GuestScreen::WaitingForPress);
     REQUIRE(f.camera.pendingCaptures() == 0);
@@ -230,7 +230,7 @@ TEST_CASE("manual mode waits for a press before each shot", "[collage]")
     f.photobox.press();
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().shot == 2);
+    REQUIRE(f.last().session.shot == 2);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::Preview);
@@ -259,7 +259,7 @@ TEST_CASE("a press is ignored outside the waiting screen", "[collage]")
     f.photobox.press();
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().countdown_remaining == 3);
+    REQUIRE(f.last().session.countdown_remaining == 3);
 }
 
 TEST_CASE("a failed shot is repeated once", "[collage]")
@@ -272,8 +272,8 @@ TEST_CASE("a failed shot is repeated once", "[collage]")
     f.camera.failCapture(std::make_exception_ptr(std::runtime_error{"autofocus failed"}));
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().shot == 2);
-    REQUIRE(f.last().countdown_remaining == 3);
+    REQUIRE(f.last().session.shot == 2);
+    REQUIRE(f.last().session.countdown_remaining == 3);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::Preview);
@@ -299,7 +299,7 @@ TEST_CASE("a camera that does not answer counts as a failed shot", "[collage]")
     f.advance(3s);
     f.advance(10s);
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().shot == 1);
+    REQUIRE(f.last().session.shot == 1);
 }
 
 TEST_CASE("the camera dropping out on the last shot is waited for", "[collage]")
@@ -313,12 +313,12 @@ TEST_CASE("the camera dropping out on the last shot is waited for", "[collage]")
     f.camera.setHealth(Pbox::DeviceHealth::Connecting);
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
-    REQUIRE(f.last().shot_preview_ids.size() == 1);
+    REQUIRE(f.last().session.shot_preview_ids.size() == 1);
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().shot == 2);
-    REQUIRE(f.last().shot_preview_ids.size() == 1);
+    REQUIRE(f.last().session.shot == 2);
+    REQUIRE(f.last().session.shot_preview_ids.size() == 1);
     f.takeShot(solid({0, 255, 0}));
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::Preview);
@@ -378,11 +378,11 @@ TEST_CASE("single sessions report one shot", "[collage]")
 {
     Fixture f{Pbox::Testing::withSingleSessions({.sessions = {{.id = "duo", .name = "Einzelfoto"}}})};
     f.start();
-    REQUIRE(f.last().shot == 1);
-    REQUIRE(f.last().shots == 1);
+    REQUIRE(f.last().session.shot == 1);
+    REQUIRE(f.last().session.shots == 1);
     f.takeShot(solid({255, 0, 0}));
     REQUIRE(f.last().screen == GuestScreen::Preview);
-    REQUIRE(f.last().shot_preview_ids.empty());
+    REQUIRE(f.last().session.shot_preview_ids.empty());
 }
 
 TEST_CASE("a camera lost while waiting for the next press is waited for", "[collage]")
@@ -397,7 +397,7 @@ TEST_CASE("a camera lost while waiting for the next press is waited for", "[coll
     f.photobox.press();
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
-    REQUIRE(f.last().shot == 2);
+    REQUIRE(f.last().session.shot == 2);
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.settle();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
@@ -415,9 +415,25 @@ TEST_CASE("a camera lost while a photo is shown is waited for before the next on
     f.camera.setHealth(Pbox::DeviceHealth::Connecting);
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
-    REQUIRE_FALSE(f.last().preview_id.has_value());
+    REQUIRE_FALSE(f.last().session.preview_id.has_value());
     REQUIRE(f.camera.pendingCaptures() == 0);
     // It is not the camera's fault if it stays away, so the wait has a deadline like any other.
     f.advance(30s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("a camera lost while the photo is decoded keeps the photo", "[collage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(solid({255, 0, 0}));
+    // The photo has reached the core and waits on the workers to be decoded.
+    f.core.runReady();
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.core.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+    f.settle();
+    REQUIRE(f.last().screen == GuestScreen::ShotPreview);
+    REQUIRE(f.last().session.shot_preview_ids.size() == 1);
 }

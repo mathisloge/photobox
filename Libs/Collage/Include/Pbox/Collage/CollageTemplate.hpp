@@ -54,16 +54,26 @@ class CollageTemplate
     Size printSize() const noexcept;
     /// Every slot in document order, for the admin to choose from.
     std::vector<std::string> slotIds() const;
-    /// The slots for these ids in the same order, or the first id the template does not have.
+    /**
+     * The slots for these ids in the same order.
+     *
+     * @returns a message for the admin when an id is missing, or when an image
+     * that is not filled with a photo is linked to a file instead of embedded.
+     */
     std::expected<std::vector<CollageSlot>, std::string> slots(std::span<const std::string> ids) const;
     /// The template text. Every render parses its own copy, so templates can be rendered on any thread.
     const std::string &svg() const noexcept;
 
   private:
-    CollageTemplate(std::string svg, Size print_size, std::vector<CollageSlot> slots);
+    CollageTemplate(std::string svg,
+                    Size print_size,
+                    std::vector<CollageSlot> slots,
+                    std::vector<std::string> linked_images);
 
     std::string svg_;
     Size print_size_;
     std::vector<CollageSlot> slots_;
+    // Images that point at a file, by id, or empty for an image without one.
+    std::vector<std::string> linked_images_;
 };
 } // namespace Pbox

@@ -60,7 +60,7 @@ class SingleSession final : public Session
     }
 
     SessionContext &context_;
-    SessionView view_;
+    SessionView view_{.shot = 1, .shots = 1};
     ShotRunner runner_;
 };
 } // namespace

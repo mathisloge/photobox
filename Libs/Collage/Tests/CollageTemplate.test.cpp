@@ -95,3 +95,35 @@ TEST_CASE("huge templates are capped", "[collage][template]")
     REQUIRE(collage->printSize().width == 4000);
     REQUIRE(collage->printSize().height == 2000);
 }
+
+TEST_CASE("linked images that are not filled with photos are reported", "[collage][template]")
+{
+    // Linked files would be looked up next to the running box, not next to the
+    // template, and silently vanish from every print.
+    const auto collage = Pbox::CollageTemplate::fromSvg(
+        R"(<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100mm" height="50mm" viewBox="0 0 100 50">)"
+        R"(<image id="photo1" x="0" y="0" width="40" height="40" xlink:href="placeholder.jpg"/>)"
+        R"(<image id="logo" x="50" y="0" width="20" height="20" xlink:href="logo.png"/>)"
+        R"(<image x="80" y="0" width="10" height="10" href="star.png"/></svg>)");
+    REQUIRE(collage.has_value());
+
+    const auto only_photo = collage->slots(std::vector<std::string>{"photo1"});
+    REQUIRE_FALSE(only_photo.has_value());
+    REQUIRE(only_photo.error() == "the image 'logo' is linked to a file, embed it in Inkscape so it appears in prints");
+
+    // A linked image that is filled with a photo does no harm, but the one without an id still does.
+    const auto with_logo = collage->slots(std::vector<std::string>{"photo1", "logo"});
+    REQUIRE_FALSE(with_logo.has_value());
+    REQUIRE(with_logo.error() ==
+            "an image without an id is linked to a file, embed it in Inkscape so it appears in prints");
+}
+
+TEST_CASE("embedded images are fine", "[collage][template]")
+{
+    const auto collage = Pbox::CollageTemplate::fromSvg(
+        R"(<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50">)"
+        R"(<image id="photo1" x="0" y="0" width="40" height="40"/>)"
+        R"(<image id="logo" x="50" y="0" width="20" height="20" href="data:image/png;base64,AAAA"/></svg>)");
+    REQUIRE(collage.has_value());
+    REQUIRE(collage->slots(std::vector<std::string>{"photo1"}).has_value());
+}

@@ -20,7 +20,7 @@ struct SessionDescription
     std::uint32_t color_rgb{};
 };
 
-/// Which screen guests see. Each session moves through them in this order.
+/// Which screen guests see. A session picks the screens that fit its own flow.
 enum class GuestScreen : std::uint8_t
 {
     Idle,
@@ -35,6 +35,20 @@ enum class GuestScreen : std::uint8_t
     WaitingForPress,
     /// The session works on its result, for example renders a collage.
     Processing,
+};
+
+/// What a running session shows. The box adds the session list and the camera health around it.
+struct SessionView
+{
+    /// Never Idle, because a session that has nothing to show has ended.
+    GuestScreen screen{GuestScreen::Countdown};
+    int countdown_remaining{0};
+    /// The photo being taken, counted from 1. 0 when the session takes no photos.
+    int shot{0};
+    int shots{0};
+    std::optional<std::uint64_t> preview_id{};
+    /// The previews of this session's photos so far. The screen may only keep the newest ones.
+    std::vector<std::uint64_t> shot_preview_ids{};
 };
 
 /// A preview is delivered once per capture and moved to its receiver, which owns it from then on.
@@ -55,14 +69,8 @@ struct GuestState
     GuestScreen screen{GuestScreen::Idle};
     std::vector<SessionDescription> sessions;
     std::optional<std::string> active_session;
-    int countdown_remaining{0};
-    std::optional<std::uint64_t> preview_id;
-    /// The photo being taken, counted from 1. 0 while idle.
-    int shot{0};
-    /// How many photos the running session takes. 0 while idle.
-    int shots{0};
-    /// The previews of this session's photos so far, so the screen can stack them.
-    std::vector<std::uint64_t> shot_preview_ids;
+    /// What the running session shows, passed on as it is. Empty while idle.
+    SessionView session{};
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
     std::uint64_t revision{0};

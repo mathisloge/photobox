@@ -118,15 +118,16 @@ void GuestViewModel::apply(const GuestState &state)
         screen_ = screen;
         Q_EMIT screenChanged();
     }
-    if (state.countdown_remaining != countdown_)
+    if (state.session.countdown_remaining != countdown_)
     {
-        countdown_ = state.countdown_remaining;
+        countdown_ = state.session.countdown_remaining;
         Q_EMIT countdownChanged();
     }
-    const auto source = state.preview_id.has_value() ? QStringLiteral("image://%1/%2")
-                                                           .arg(QLatin1StringView{PreviewImageProvider::kProviderId})
-                                                           .arg(*state.preview_id)
-                                                     : QString{};
+    const auto source = state.session.preview_id.has_value()
+                            ? QStringLiteral("image://%1/%2")
+                                  .arg(QLatin1StringView{PreviewImageProvider::kProviderId})
+                                  .arg(*state.session.preview_id)
+                            : QString{};
     if (source != preview_source_)
     {
         preview_source_ = source;
@@ -137,14 +138,14 @@ void GuestViewModel::apply(const GuestState &state)
         camera_ready_ = ready;
         Q_EMIT cameraReadyChanged();
     }
-    if (state.shot != shot_)
+    if (state.session.shot != shot_)
     {
-        shot_ = state.shot;
+        shot_ = state.session.shot;
         Q_EMIT shotChanged();
     }
-    if (state.shots != shots_)
+    if (state.session.shots != shots_)
     {
-        shots_ = state.shots;
+        shots_ = state.session.shots;
         Q_EMIT shotsChanged();
     }
 }

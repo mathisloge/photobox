@@ -99,11 +99,11 @@ TEST_CASE("a session counts down once per second and then captures", "[photobox]
     f.start();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
     REQUIRE(f.last().active_session == "single");
-    REQUIRE(f.last().countdown_remaining == 3);
+    REQUIRE(f.last().session.countdown_remaining == 3);
     f.advance(1s);
-    REQUIRE(f.last().countdown_remaining == 2);
+    REQUIRE(f.last().session.countdown_remaining == 2);
     f.advance(1s);
-    REQUIRE(f.last().countdown_remaining == 1);
+    REQUIRE(f.last().session.countdown_remaining == 1);
     REQUIRE(f.camera.pendingCaptures() == 0);
     f.advance(1s);
     REQUIRE(f.last().screen == GuestScreen::Capturing);
@@ -121,11 +121,11 @@ TEST_CASE("a finished capture shows a scaled preview and then returns to idle", 
     REQUIRE(f.previews.size() == 1);
     REQUIRE(f.previews[0].image.size() == Pbox::Size{2250, 1500});
     REQUIRE(f.last().screen == GuestScreen::Preview);
-    REQUIRE(f.last().preview_id == f.previews[0].capture_id);
+    REQUIRE(f.last().session.preview_id == f.previews[0].capture_id);
 
     f.advance(6s);
     REQUIRE(f.last().screen == GuestScreen::Idle);
-    REQUIRE_FALSE(f.last().preview_id.has_value());
+    REQUIRE_FALSE(f.last().session.preview_id.has_value());
     REQUIRE_FALSE(f.last().active_session.has_value());
 }
 
@@ -134,10 +134,10 @@ TEST_CASE("the preview arrives before the state that names it", "[photobox]")
     Fixture f;
     std::vector<bool> preview_known_when_named;
     f.photobox.setObserver([&](const Pbox::GuestState &state) {
-        if (state.preview_id.has_value())
+        if (state.session.preview_id.has_value())
         {
             preview_known_when_named.push_back(not f.previews.empty() and
-                                               f.previews.back().capture_id == *state.preview_id);
+                                               f.previews.back().capture_id == *state.session.preview_id);
         }
     });
     f.start();
@@ -155,9 +155,9 @@ TEST_CASE("a second start request during a countdown is ignored", "[photobox]")
     const auto revision = f.last().revision;
     f.start();
     REQUIRE(f.last().revision == revision);
-    REQUIRE(f.last().countdown_remaining == 2);
+    REQUIRE(f.last().session.countdown_remaining == 2);
     f.advance(1s);
-    REQUIRE(f.last().countdown_remaining == 1);
+    REQUIRE(f.last().session.countdown_remaining == 1);
     f.advance(1s);
     REQUIRE(f.camera.pendingCaptures() == 1);
 }
@@ -319,19 +319,19 @@ TEST_CASE("losing the camera during the countdown waits and then counts down aga
     Fixture f;
     f.start();
     f.advance(1s);
-    REQUIRE(f.last().countdown_remaining == 2);
+    REQUIRE(f.last().session.countdown_remaining == 2);
     f.camera.setHealth(Pbox::DeviceHealth::Connecting);
     f.manual.executor.runReady();
     REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
-    REQUIRE(f.last().countdown_remaining == 2);
+    REQUIRE(f.last().session.countdown_remaining == 2);
     f.advance(5s);
-    REQUIRE(f.last().countdown_remaining == 2);
+    REQUIRE(f.last().session.countdown_remaining == 2);
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.manual.executor.runReady();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().countdown_remaining == 3);
+    REQUIRE(f.last().session.countdown_remaining == 3);
     f.advance(2s);
-    REQUIRE(f.last().countdown_remaining == 1);
+    REQUIRE(f.last().session.countdown_remaining == 1);
     f.advance(1s);
     REQUIRE(f.last().screen == GuestScreen::Capturing);
 }
@@ -491,7 +491,7 @@ TEST_CASE("a late photo from a stopped capture attempt is ignored", "[photobox][
     REQUIRE(f.previews.size() == 1);
 }
 
-TEST_CASE("a photo decoded after the camera was lost is ignored", "[photobox][recovery]")
+TEST_CASE("a photo that arrived before the camera was lost is kept", "[photobox][recovery]")
 {
     Pbox::Testing::ManualExecutor core;
     Pbox::Testing::ManualExecutor workers;
@@ -513,8 +513,9 @@ TEST_CASE("a photo decoded after the camera was lost is ignored", "[photobox][re
     core.runReady();
     workers.runReady();
     core.runReady();
-    REQUIRE(previews.empty());
-    REQUIRE(screen == GuestScreen::WaitingForCamera);
+    // The photo was already taken, so losing the camera now must not cost the guest that photo.
+    REQUIRE(previews.size() == 1);
+    REQUIRE(screen == GuestScreen::Preview);
     Pbox::Testing::drive(core, photobox.shutdown());
 }
 
@@ -587,7 +588,7 @@ TEST_CASE("a running session keeps its settings", "[photobox][configure]")
     f.manual.executor.runReady();
     // The guest still sees the session they started, with its old countdown.
     REQUIRE(f.last().sessions.front().id == "single");
-    REQUIRE(f.last().countdown_remaining == 2);
+    REQUIRE(f.last().session.countdown_remaining == 2);
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::Capturing);
     f.camera.completeCapture(cameraPhoto());
@@ -600,7 +601,7 @@ TEST_CASE("a running session keeps its settings", "[photobox][configure]")
 
     f.photobox.startSession("other");
     f.manual.executor.runReady();
-    REQUIRE(f.last().countdown_remaining == 10);
+    REQUIRE(f.last().session.countdown_remaining == 10);
 }
 
 TEST_CASE("only the newest pending settings apply", "[photobox][configure]")

@@ -35,11 +35,48 @@ from the admin menu.
 | `preview_duration`        | Seconds the photo stays on screen, 1 to 3600.                  |
 | `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600.            |
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
+| `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
+| `next_shot_timeout`       | Seconds a manual collage waits for the next press before it ends, 1 to 3600. |
 | `sessions`                | The buttons guests can press, see below.                       |
 | `camera`                  | Camera values applied every time the camera connects, see below. |
 
 Each session has an `id` that never changes, a `name` shown to guests and a
 `color` written as `"#RRGGBB"`. Ids must be unique.
+
+A session takes a single photo unless it has a `collage`:
+
+```json
+{"id": "duo", "name": "Collage", "color": "#00897B",
+ "collage": {"template_file": "templates/wedding.svg",
+             "slots": ["photo1", "photo2"],
+             "capture": "manual"}}
+```
+
+| Field           | Meaning                                                              |
+|-----------------|----------------------------------------------------------------------|
+| `template_file` | The template, relative to the event folder, for example `templates/wedding.svg`. |
+| `slots`         | The photo slots to fill, in the order the photos are taken.          |
+| `capture`       | `"automatic"` counts down to each photo on its own. `"manual"` waits for a tap or a buzzer press. |
+
+A collage whose template is missing, or lacks one of its slots, is left out
+and named in the log. The other sessions keep working.
+
+## Collage templates
+
+Templates are drawn in Inkscape.
+
+- **Photo slots:** each photo slot is an image. Place any image, then give it
+  an id in Object Properties, for example `photo1`. The photo fills the slot
+  and is cropped in the middle, so it is never stretched. Anything drawn above
+  a slot, such as a frame, stays on top of the photo.
+- **Print size:** the page size sets the print size, at 300 dots per inch. A
+  15 × 10 cm page prints at 1772 × 1181 pixels. Larger pages are capped at
+  4000 pixels on the longer side.
+- **Embedded images:** embed every image, including the slot placeholders and
+  any logo. A linked image is looked up next to the running box, not next to
+  the template, so the box reports it and leaves the collage out.
+- **Small placeholders:** the box decodes every image in the template each
+  time it renders, so a small placeholder keeps that fast.
 
 The camera values use these ids, whatever the camera calls them:
 `focusmode`, `iso`, `aperture`, `shutterspeed` and `exposurecompensation`.
