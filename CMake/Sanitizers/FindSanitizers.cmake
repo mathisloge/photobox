@@ -92,7 +92,13 @@ endfunction()
 
 _sanitizers_enable(ADDRESS address FLAGS -fsanitize=address -fno-omit-frame-pointer STATIC -static-libasan)
 _sanitizers_enable(UNDEFINED undefined FLAGS -fsanitize=undefined STATIC -static-libubsan)
-_sanitizers_enable(THREAD thread FLAGS -fsanitize=thread STATIC -static-libtsan)
+# GCC warns that ThreadSanitizer cannot model atomic_thread_fence. The warning
+# fires in library headers we do not control, so it is silenced here.
+set(_tsan_flags -fsanitize=thread)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND _tsan_flags -Wno-tsan)
+endif()
+_sanitizers_enable(THREAD thread FLAGS ${_tsan_flags} STATIC -static-libtsan)
 _sanitizers_enable(MEMORY memory FLAGS -fsanitize=memory -fno-omit-frame-pointer)
 list(REMOVE_DUPLICATES _sanitizer_flags)
 

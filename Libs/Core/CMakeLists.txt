@@ -21,7 +21,8 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxCore2
-    PUBLIC STDEXEC::stdexec Boost::headers Photobox::Logging2
+    PUBLIC STDEXEC::stdexec
+    PRIVATE Boost::headers
 )
 
 photobox_add_tests(

@@ -56,3 +56,50 @@ TEST_CASE("schedule_at in the past completes right away", "[scheduler]")
     stdexec::sync_wait(scheduler.schedule_at(scheduler.now() - 1s));
     REQUIRE(Pbox::Clock::now() - start < 100ms);
 }
+
+TEST_CASE("the race in when_any is won by the earlier timer", "[scheduler]")
+{
+    Pbox::AsioExecutor executor{"test-core"};
+    const Pbox::ExecutorScheduler scheduler{executor};
+    auto [winner] = stdexec::sync_wait(exec::when_any(scheduler.schedule_after(10s) | stdexec::then([] { return 1; }),
+                                                      scheduler.schedule_after(20ms) | stdexec::then([] { return 2; })))
+                        .value();
+    REQUIRE(winner == 2);
+}
+
+TEST_CASE("schedule_after measures its delay from when it starts", "[scheduler]")
+{
+    Pbox::AsioExecutor executor{"test-core"};
+    const Pbox::ExecutorScheduler scheduler{executor};
+    auto sender = scheduler.schedule_after(100ms);
+    std::this_thread::sleep_for(100ms);
+    const auto start = Pbox::Clock::now();
+    stdexec::sync_wait(std::move(sender));
+    REQUIRE(Pbox::Clock::now() - start >= 100ms);
+}
+
+TEST_CASE("timers are safe on an executor with many threads", "[scheduler]")
+{
+    Pbox::AsioExecutor executor{"test-workers", 8};
+    const Pbox::ExecutorScheduler scheduler{executor};
+    for (int i = 0; i < 2000; ++i)
+    {
+        stdexec::sync_wait(scheduler.schedule_at(scheduler.now() - 1s));
+        stdexec::sync_wait(scheduler.schedule_after(0s));
+        stdexec::sync_wait(exec::when_any(scheduler.schedule_after(1h), scheduler.schedule_after(0s)));
+    }
+    SUCCEED("no crash and no sanitizer report");
+}
+
+TEST_CASE("a stop requested before the timer starts completes stopped", "[scheduler]")
+{
+    Pbox::AsioExecutor executor{"test-core"};
+    const Pbox::ExecutorScheduler scheduler{executor};
+    stdexec::inplace_stop_source source;
+    source.request_stop();
+    const auto start = Pbox::Clock::now();
+    auto result = stdexec::sync_wait(
+        stdexec::write_env(scheduler.schedule_after(1h), stdexec::prop{stdexec::get_stop_token, source.get_token()}));
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(Pbox::Clock::now() - start < 1s);
+}

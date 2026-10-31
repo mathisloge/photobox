@@ -26,6 +26,8 @@ class AsioExecutor final : public Executor
      *
      * Anything waiting on this executor never completes afterwards, so owners
      * must drain their async work before stopping it. Calling it twice is fine.
+     * It must not be called from one of the executor's own threads, because it
+     * joins them.
      */
     void stop();
 

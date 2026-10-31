@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Core/AsioExecutor.hpp"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <optional>
@@ -24,6 +25,7 @@ struct AsioExecutor::Impl
         context.get_executor()};
     std::vector<std::thread> threads;
     std::atomic_bool stopped{false};
+    std::once_flag stop_once;
 
     std::mutex timers_mutex;
     TimerId next_timer{1};
@@ -43,12 +45,21 @@ AsioExecutor::AsioExecutor(std::string thread_name, std::size_t thread_count)
 {
     // Linux limits thread names to 15 characters plus the terminator.
     thread_name.resize(std::min<std::size_t>(thread_name.size(), 15));
-    for (std::size_t i = 0; i < thread_count; ++i)
+    try
     {
-        impl_->threads.emplace_back([this, thread_name] {
-            pthread_setname_np(pthread_self(), thread_name.c_str());
-            impl_->context.run();
-        });
+        for (std::size_t i = 0; i < thread_count; ++i)
+        {
+            impl_->threads.emplace_back([this, thread_name] {
+                pthread_setname_np(pthread_self(), thread_name.c_str());
+                impl_->context.run();
+            });
+        }
+    }
+    catch (...)
+    {
+        // Threads that already started must be joined before they are destroyed.
+        stop();
+        throw;
     }
 }
 
@@ -59,20 +70,20 @@ AsioExecutor::~AsioExecutor()
 
 void AsioExecutor::stop()
 {
-    if (impl_->stopped.exchange(true))
-    {
-        return;
-    }
-    {
-        const std::scoped_lock lock{impl_->timers_mutex};
-        impl_->timers.clear();
-    }
-    impl_->work_guard.reset();
-    impl_->context.stop();
-    for (auto &thread : impl_->threads)
-    {
-        thread.join();
-    }
+    // call_once makes a second caller wait until the threads are joined.
+    std::call_once(impl_->stop_once, [this] {
+        impl_->stopped = true;
+        {
+            const std::scoped_lock lock{impl_->timers_mutex};
+            impl_->timers.clear();
+        }
+        impl_->work_guard.reset();
+        impl_->context.stop();
+        for (auto &thread : impl_->threads)
+        {
+            thread.join();
+        }
+    });
 }
 
 void AsioExecutor::post(Task task)

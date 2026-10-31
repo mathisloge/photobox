@@ -4,8 +4,10 @@
 
 #pragma once
 #include <atomic>
+#include <cstdint>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <stdexec/execution.hpp>
 #include "Executor.hpp"
 
@@ -36,12 +38,12 @@ class ExecutorScheduler
 
     auto schedule_at(Clock::time_point when) const noexcept
     {
-        return TimerSender{executor_, when};
+        return TimerSender{executor_, Deadline{when}};
     }
 
     auto schedule_after(Clock::duration delay) const noexcept
     {
-        return TimerSender{executor_, executor_->now() + delay};
+        return TimerSender{executor_, Deadline{delay}};
     }
 
     bool operator==(const ExecutorScheduler &) const noexcept = default;
@@ -100,10 +102,16 @@ class ExecutorScheduler
         }
     };
 
-    // Arming and every completion happen on the executor thread. A stop request
-    // may arrive from any thread, so Executor::cancel decides the outcome. If
-    // the cancel succeeds the timer never fires and the operation completes
-    // stopped. Otherwise the timer fires and completes with a value.
+    // A relative delay is turned into a deadline only when the operation
+    // starts. That keeps stored and repeated timers from firing early.
+    using Deadline = std::variant<Clock::time_point, Clock::duration>;
+
+    // Three parties touch a timer operation: arm() on the executor, the timer
+    // firing on any executor thread, and a stop request from any thread.
+    // Executor::cancel decides whether the outcome is "fired" or "stopped".
+    // The operation completes only after both the outcome is known and arm()
+    // has finished touching it, whichever happens last. Otherwise a timer that
+    // fires on another thread could free the operation while arm() still runs.
     template <class Receiver>
     struct TimerOperation
     {
@@ -120,18 +128,27 @@ class ExecutorScheduler
         };
         using StopCallback = stdexec::stop_callback_for_t<StopToken, OnStop>;
 
-        TimerOperation(Executor *executor, Clock::time_point when, Receiver receiver) noexcept
+        enum class Outcome : std::uint8_t
+        {
+            Fired,
+            Stopped,
+        };
+
+        TimerOperation(Executor *executor, Deadline deadline, Receiver receiver) noexcept
             : executor{executor}
-            , when{when}
+            , deadline{deadline}
             , receiver{std::move(receiver)}
         {}
 
         Executor *executor;
-        Clock::time_point when;
+        Deadline deadline;
         Receiver receiver;
         TimerId timer{};
+        Outcome outcome{Outcome::Fired};
         std::atomic_bool armed{false};
         std::atomic_bool stop_requested{false};
+        // One share for arm() and one for the outcome.
+        std::atomic_int shares{2};
         std::optional<StopCallback> on_stop;
 
         void start() & noexcept
@@ -142,18 +159,22 @@ class ExecutorScheduler
         void arm() noexcept
         {
             on_stop.emplace(stdexec::get_stop_token(stdexec::get_env(receiver)), OnStop{this});
-            timer = executor->postAt(when, [this] { fire(); });
+            if (stop_requested.load())
+            {
+                decide(Outcome::Stopped);
+                release();
+                return;
+            }
+            const auto when = std::holds_alternative<Clock::time_point>(deadline)
+                                  ? std::get<Clock::time_point>(deadline)
+                                  : executor->now() + std::get<Clock::duration>(deadline);
+            timer = executor->postAt(when, [this] { decide(Outcome::Fired); });
             armed.store(true);
             if (stop_requested.load() and executor->cancel(timer))
             {
-                completeStopped();
+                decide(Outcome::Stopped);
             }
-        }
-
-        void fire() noexcept
-        {
-            on_stop.reset();
-            stdexec::set_value(std::move(receiver));
+            release();
         }
 
         void requestStop() noexcept
@@ -161,16 +182,33 @@ class ExecutorScheduler
             stop_requested.store(true);
             if (armed.load() and executor->cancel(timer))
             {
-                // Completing from inside the stop callback would destroy the
-                // callback while it runs, so the completion is posted instead.
-                executor->post([this] { completeStopped(); });
+                // The completion must happen on the executor, as the
+                // completion scheduler promises, not on the stopping thread.
+                executor->post([this] { decide(Outcome::Stopped); });
             }
         }
 
-        void completeStopped() noexcept
+        void decide(Outcome result) noexcept
         {
+            outcome = result;
+            release();
+        }
+
+        void release() noexcept
+        {
+            if (shares.fetch_sub(1, std::memory_order_acq_rel) != 1)
+            {
+                return;
+            }
             on_stop.reset();
-            stdexec::set_stopped(std::move(receiver));
+            if (outcome == Outcome::Fired)
+            {
+                stdexec::set_value(std::move(receiver));
+            }
+            else
+            {
+                stdexec::set_stopped(std::move(receiver));
+            }
         }
     };
 
@@ -180,12 +218,12 @@ class ExecutorScheduler
         using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(), stdexec::set_stopped_t()>;
 
         Executor *executor;
-        Clock::time_point when;
+        Deadline deadline;
 
         template <stdexec::receiver Receiver>
         TimerOperation<Receiver> connect(Receiver receiver) const noexcept
         {
-            return TimerOperation<Receiver>{executor, when, std::move(receiver)};
+            return TimerOperation<Receiver>{executor, deadline, std::move(receiver)};
         }
 
         Env get_env() const noexcept
