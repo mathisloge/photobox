@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <chrono>
+#include <format>
 #include <string>
 #include <Pbox/Settings/Json.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -225,4 +226,47 @@ TEST_CASE("old files without collage fields still load", "[settings][json][colla
     REQUIRE_FALSE(event->sessions.front().collage.has_value());
     REQUIRE(event->shot_preview_duration == 2s);
     REQUIRE(event->next_shot_timeout == 60s);
+}
+
+TEST_CASE("print settings round-trip", "[settings][json][print]")
+{
+    Pbox::EventSettings event;
+    event.sessions.front().print = Pbox::PrintMode::Always;
+    event.sessions.front().max_copies = 5;
+    const auto json = toJson(event);
+    REQUIRE(json.contains("\"print\": \"always\""));
+    REQUIRE(json.contains("\"max_copies\": 5"));
+    const auto back = parseEventSettings(json);
+    REQUIRE(back.has_value());
+    REQUIRE(*back == event);
+
+    const Pbox::BoxSettings box{
+        .current_event = "x",
+        .printer = Pbox::PrinterSettings{.destination = "Canon_SELPHY", .options = {{"media", "4x6.Borderless"}}}};
+    const auto box_back = parseBoxSettings(toJson(box));
+    REQUIRE(box_back.has_value());
+    REQUIRE(*box_back == box);
+}
+
+TEST_CASE("whole numbers are checked", "[settings][json][print]")
+{
+    for (const auto *copies : {"2.5", "99999999999", "\"2\""})
+    {
+        const auto problem =
+            eventProblem(std::format(R"({{"sessions":[{{"id":"a","name":"A","max_copies":{}}}]}})", copies));
+        REQUIRE(problem.field == "sessions[0].max_copies");
+        REQUIRE(problem.message == "expected a whole number");
+    }
+}
+
+TEST_CASE("old files without print fields still load", "[settings][json][print]")
+{
+    const auto event = parseEventSettings(R"({"sessions":[{"id":"a","name":"A"}],"countdown":4})");
+    REQUIRE(event.has_value());
+    REQUIRE(event->sessions.front().print == Pbox::PrintMode::OnRequest);
+    REQUIRE(event->sessions.front().max_copies == 3);
+    REQUIRE(event->print_confirm_delay == 4s);
+    const auto box = parseBoxSettings(R"({"current_event":"x"})");
+    REQUIRE(box.has_value());
+    REQUIRE_FALSE(box->printer.has_value());
 }

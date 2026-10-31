@@ -14,10 +14,11 @@ using namespace std::chrono_literals;
 namespace
 {
 // The field and message of every problem, so a test can compare them at once.
-std::vector<std::pair<std::string, std::string>> problemsOf(const Pbox::EventSettings &event)
+template <class Settings>
+std::vector<std::pair<std::string, std::string>> problemsOf(const Settings &settings)
 {
     std::vector<std::pair<std::string, std::string>> result;
-    for (const auto &problem : Pbox::validate(event))
+    for (const auto &problem : Pbox::validate(settings))
     {
         result.emplace_back(problem.field, problem.message);
     }
@@ -183,4 +184,35 @@ TEST_CASE("collage text must be UTF-8 so it can be saved", "[settings][validatio
             std::vector<std::pair<std::string, std::string>>{
                 {"sessions[0].collage.template_file", "must be valid UTF-8 text"},
                 {"sessions[0].collage.slots[1]", "must be valid UTF-8 text"}});
+}
+
+TEST_CASE("copies are limited", "[settings][validation][print]")
+{
+    for (const int copies : {0, 11})
+    {
+        Pbox::EventSettings event;
+        event.sessions.front().max_copies = copies;
+        REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
+                                         {"sessions[0].max_copies", "must be between 1 and 10"}});
+    }
+}
+
+TEST_CASE("the print confirm delay is checked", "[settings][validation][print]")
+{
+    Pbox::EventSettings event;
+    event.print_confirm_delay = 0s;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"print_confirm_delay", "must be at least 1 second"}});
+    event.print_confirm_delay = 61s;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"print_confirm_delay", "must be at most 60 seconds"}});
+}
+
+TEST_CASE("a printer needs a destination", "[settings][validation][print]")
+{
+    REQUIRE(Pbox::validate(Pbox::BoxSettings{}).empty());
+    const Pbox::BoxSettings box{.printer = Pbox::PrinterSettings{.destination = "", .options = {{"", "x"}}}};
+    REQUIRE(problemsOf(box) ==
+            std::vector<std::pair<std::string, std::string>>{{"printer.destination", "must not be empty"},
+                                                             {"printer.options", "option names must not be empty"}});
 }

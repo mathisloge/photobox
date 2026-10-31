@@ -212,15 +212,19 @@ void SettingsStore::open()
     {
         const auto text = readText(boxFile());
         auto box = text ? parseBoxSettings(*text) : std::unexpected(problemIn({}, text.error()));
-        if (box)
+        auto box_problems = box ? validate(*box) : std::vector{std::move(box.error())};
+        if (box_problems.empty())
         {
             box_ = std::move(*box);
         }
         else
         {
-            auto problem = std::move(box.error());
-            problem.file = kBoxFile;
-            problems_.push_back(std::move(problem));
+            // A box file with mistakes runs on defaults, like an event file with mistakes.
+            for (auto &problem : box_problems)
+            {
+                problem.file = kBoxFile;
+                problems_.push_back(std::move(problem));
+            }
             box_writable = false;
         }
     }

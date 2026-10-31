@@ -16,4 +16,7 @@ namespace Pbox
  * one go. An empty result means the box can run with this event.
  */
 std::vector<SettingsProblem> validate(const EventSettings &event);
+
+/// The same for the box settings.
+std::vector<SettingsProblem> validate(const BoxSettings &box);
 } // namespace Pbox

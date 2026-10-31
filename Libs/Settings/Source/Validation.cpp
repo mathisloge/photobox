@@ -111,6 +111,15 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
     requireTimeout(problems, "camera_recovery_timeout", event.camera_recovery_timeout);
     requireTimeout(problems, "shot_preview_duration", event.shot_preview_duration);
     requireTimeout(problems, "next_shot_timeout", event.next_shot_timeout);
+    if (event.print_confirm_delay < std::chrono::seconds{1})
+    {
+        add(problems, "print_confirm_delay", "must be at least 1 second");
+    }
+    // Guests standing at the box would not wait any longer for their prints.
+    else if (event.print_confirm_delay > std::chrono::seconds{60})
+    {
+        add(problems, "print_confirm_delay", "must be at most 60 seconds");
+    }
 
     if (event.sessions.empty())
     {
@@ -134,6 +143,11 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         }
         requireText(problems, std::format("sessions[{}].id", i), session.id);
         requireText(problems, std::format("sessions[{}].name", i), session.name);
+        // A few copies are a souvenir. More would empty the paper tray for one guest.
+        if (session.max_copies < 1 or session.max_copies > 10)
+        {
+            add(problems, std::format("sessions[{}].max_copies", i), "must be between 1 and 10");
+        }
         if (session.collage.has_value())
         {
             validateCollage(problems, std::format("sessions[{}].collage", i), *session.collage);
@@ -150,6 +164,30 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         else if (not std::ranges::contains(kCuratedSettings, id))
         {
             add(problems, std::format("camera.{}", id), "not a camera setting the box knows");
+        }
+    }
+    return problems;
+}
+
+std::vector<SettingsProblem> validate(const BoxSettings &box)
+{
+    std::vector<SettingsProblem> problems;
+    requireText(problems, "current_event", box.current_event);
+    if (box.printer.has_value())
+    {
+        requireText(problems, "printer.destination", box.printer->destination);
+        if (box.printer->destination.empty())
+        {
+            add(problems, "printer.destination", "must not be empty");
+        }
+        for (const auto &[name, value] : box.printer->options)
+        {
+            requireText(problems, std::format("printer.options.{}", name), name);
+            requireText(problems, std::format("printer.options.{}", name), value);
+        }
+        if (box.printer->options.contains(""))
+        {
+            add(problems, "printer.options", "option names must not be empty");
         }
     }
     return problems;

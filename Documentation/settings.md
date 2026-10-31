@@ -24,6 +24,25 @@ from the admin menu.
 |------------------|----------------------------------------------------------|
 | `current_event`  | The folder name of the event guests see.                 |
 | `developer_mode` | `true` runs the fake camera, so the box works without one. `--camera` overrides it. |
+| `printer`        | The printer for prints, see [Printer](#printer). Left out or `null`, no session offers prints. |
+
+### Printer
+
+The printer is set up once with CUPS's own tools. box.json only names it:
+
+```json
+"printer": {"destination": "Canon_SELPHY_CP1500",
+            "options": {"media": "4x6.Borderless"}}
+```
+
+| Field         | Meaning                                                            |
+|---------------|--------------------------------------------------------------------|
+| `destination` | A CUPS queue name, as `lpstat -e` lists it. An address such as `"ipp://drucker.local/ipp/print"` prints to a network printer that CUPS does not know. |
+| `options`     | CUPS options sent with every print. `lpoptions -p <name> -l` lists what the printer offers, such as paper sizes. |
+
+A printer that is off, out of paper or unreachable never stops the box.
+CUPS keeps the prints until the printer is ready, and the problem goes to
+the log.
 
 ## event.json
 
@@ -37,11 +56,16 @@ from the admin menu.
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
 | `next_shot_timeout`       | Seconds a manual collage waits for the next press before it ends, 1 to 3600. |
+| `print_confirm_delay`     | Seconds after the last added copy before the copies print, 1 to 60. |
 | `sessions`                | The buttons guests can press, see below.                       |
 | `camera`                  | Camera values applied every time the camera connects, see below. |
 
 Each session has an `id` that never changes, a `name` shown to guests and a
 `color` written as `"#RRGGBB"`. Ids must be unique.
+
+`print` says whether the finished photo or collage can be printed:
+`"off"`, `"on_request"` (the default) or `"always"`. `max_copies` caps the
+copies guests can ask for in one session, 1 to 10, and defaults to 3.
 
 A session takes a single photo unless it has a `collage`:
 

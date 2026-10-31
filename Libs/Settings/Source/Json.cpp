@@ -241,6 +241,19 @@ Result read(od::value value, T &out, const std::string &path)
         }
         out = std::string{text};
     }
+    else if constexpr (std::is_same_v<T, int>)
+    {
+        if (auto failure = expectType(value, od::json_type::number, path, kWholeNumber))
+        {
+            return failure;
+        }
+        std::int64_t number{};
+        if (value.get_int64().get(number) or not std::in_range<int>(number))
+        {
+            return wrong(path, kWholeNumber);
+        }
+        out = static_cast<int>(number);
+    }
     else if constexpr (kIsDuration<T>)
     {
         if (auto failure = expectType(value, od::json_type::number, path, kWholeNumber))
@@ -428,6 +441,10 @@ void write(Builder &out, const T &value)
     else if constexpr (std::is_same_v<T, std::string>)
     {
         out.escape_and_append_with_quotes(value);
+    }
+    else if constexpr (std::is_same_v<T, int>)
+    {
+        out.append(static_cast<std::int64_t>(value));
     }
     else if constexpr (kIsDuration<T>)
     {

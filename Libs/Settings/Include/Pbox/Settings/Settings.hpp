@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <Pbox/Core/CaptureMode.hpp>
+#include <Pbox/Core/PrintMode.hpp>
 
 /**
  * @file
@@ -46,6 +47,9 @@ struct SessionSettings
     std::string id;
     std::string name;
     Color color{0xC2185B};
+    PrintMode print{PrintMode::OnRequest};
+    /// The most copies guests can ask for in one session.
+    int max_copies{3};
     /// Set for a collage. A session without it takes a single photo.
     std::optional<CollageSettings> collage{};
     bool operator==(const SessionSettings &) const = default;
@@ -65,10 +69,22 @@ struct EventSettings
     std::chrono::seconds shot_preview_duration{2};
     /// How long a manual collage waits for the next press before it ends.
     std::chrono::seconds next_shot_timeout{60};
+    /// How long after the last added copy the copies print.
+    std::chrono::seconds print_confirm_delay{4};
     std::vector<SessionSettings> sessions{{.id = "single", .name = "Einzelfoto", .color = {0xC2185B}}};
     /// Camera values by curated setting id, applied every time the camera connects.
     std::map<std::string, std::string> camera;
     bool operator==(const EventSettings &) const = default;
+};
+
+/// The printer the box sends its prints to. It is set up beforehand with CUPS's own tools.
+struct PrinterSettings
+{
+    /// A CUPS queue name, or an IPP address for a printer CUPS does not know.
+    std::string destination;
+    /// CUPS options sent with every job, such as "media".
+    std::map<std::string, std::string> options;
+    bool operator==(const PrinterSettings &) const = default;
 };
 
 /// Everything that belongs to the hardware and travels with the box.
@@ -78,6 +94,8 @@ struct BoxSettings
     std::string current_event;
     /// Runs the fake camera, so the box can be tried without one.
     bool developer_mode{false};
+    /// Without a printer, no session offers prints.
+    std::optional<PrinterSettings> printer{};
     bool operator==(const BoxSettings &) const = default;
 };
 } // namespace Pbox

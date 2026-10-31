@@ -95,6 +95,23 @@ TEST_CASE("a broken box file is reported and kept", "[settings][store]")
     REQUIRE(store.event().countdown == 5s);
 }
 
+TEST_CASE("an invalid box file is reported and kept", "[settings][store][print]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    const std::string invalid = R"({"current_event": "mein-event", "printer": {"destination": "", "options": {}}})";
+    writeText(dir.path() / "box.json", invalid);
+
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.problems().size() == 1);
+    REQUIRE(store.problems().front().file == "box.json");
+    REQUIRE(store.problems().front().field == "printer.destination");
+    REQUIRE_FALSE(store.box().printer.has_value());
+    REQUIRE(contentOf(dir.path() / "box.json") == invalid);
+}
+
 TEST_CASE("a broken event file is reported, kept and replaced by defaults", "[settings][store]")
 {
     const Pbox::Testing::TempDir dir;
