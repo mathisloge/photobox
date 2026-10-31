@@ -17,13 +17,16 @@ target_sources(
         FILE_SET headers
             TYPE HEADERS
             BASE_DIRS Include
-            FILES Include/Pbox/Testing/ManualExecutor.hpp
-    PRIVATE Source/ManualExecutor.cpp
+            FILES
+                Include/Pbox/Testing/Drive.hpp
+                Include/Pbox/Testing/ManualExecutor.hpp
+                Include/Pbox/Testing/TestCamera.hpp
+    PRIVATE Source/ManualExecutor.cpp Source/TestCamera.cpp
 )
 target_link_libraries(PhotoboxTestSupport PUBLIC Photobox::Core2)
 
 photobox_add_tests(
     TestSupportTests
-    SOURCES Tests/ManualExecutor.test.cpp
+    SOURCES Tests/ManualExecutor.test.cpp Tests/TestCamera.test.cpp
     LIBS Photobox::TestSupport
 )

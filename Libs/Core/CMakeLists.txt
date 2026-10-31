@@ -14,6 +14,7 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Core/AsioExecutor.hpp
+                Include/Pbox/Core/Camera.hpp
                 Include/Pbox/Core/Executor.hpp
                 Include/Pbox/Core/Runtime.hpp
                 Include/Pbox/Core/Scheduler.hpp
@@ -21,7 +22,7 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxCore2
-    PUBLIC STDEXEC::stdexec
+    PUBLIC STDEXEC::stdexec Photobox::Imaging
     PRIVATE Boost::headers
 )
 
