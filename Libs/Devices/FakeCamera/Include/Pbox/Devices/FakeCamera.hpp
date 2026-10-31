@@ -7,8 +7,12 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
+#include <vector>
 #include <Pbox/Core/Camera.hpp>
+#include <Pbox/Core/CameraSettings.hpp>
 #include <Pbox/Core/Runtime.hpp>
 #include <Pbox/Imaging/FramePool.hpp>
 #include <exec/async_scope.hpp>
@@ -30,7 +34,7 @@ struct FakeCameraOptions
  * Live view is a moving test pattern. The sink is only ever called on the
  * core executor, so it may replace or clear itself.
  */
-class FakeCamera final : public Camera
+class FakeCamera final : public Camera, public CameraSettings
 {
   public:
     explicit FakeCamera(Runtime runtime, FakeCameraOptions options = {});
@@ -40,6 +44,13 @@ class FakeCamera final : public Camera
     CaptureSender capture() override;
     /// Takes effect on the core executor, so one more frame may still reach the old sink.
     void setLiveViewSink(LiveViewSink sink) override;
+    /// The fake camera is always ready, so the observer hears Ok once.
+    void setHealthObserver(HealthObserver observer) override;
+
+    SettingsSender readSettings() override;
+    DoneSender applySetting(std::string id, std::string value) override;
+    DoneSender focusNow() override;
+    void setDesiredSettings(std::map<std::string, std::string> settings) override;
 
     /// Stops the frame loop. Completes once no frame work is left. No other call is allowed afterwards.
     auto shutdown()
@@ -57,6 +68,8 @@ class FakeCamera final : public Camera
     FakeCameraOptions options_;
     FramePool pool_;
     LiveViewSink sink_;
+    // Only touched on the core executor.
+    std::vector<CameraSetting> settings_;
     Clock::time_point next_frame_;
     std::uint32_t frame_counter_{0};
     std::atomic_uint32_t capture_counter_{0};

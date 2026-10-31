@@ -106,3 +106,14 @@ TEST_CASE("a sink may clear itself while it runs", "[testcamera]")
     camera.pushFrame(*pool.acquire({4, 4}));
     REQUIRE(frames == 1);
 }
+
+TEST_CASE("health changes reach the observer", "[testcamera]")
+{
+    TestCamera camera;
+    std::vector<Pbox::DeviceHealth> seen;
+    camera.setHealthObserver([&](Pbox::DeviceHealth health) { seen.push_back(health); });
+    camera.setHealth(Pbox::DeviceHealth::Connecting);
+    camera.setHealth(Pbox::DeviceHealth::Connecting);
+    REQUIRE(seen == std::vector{Pbox::DeviceHealth::Ok, Pbox::DeviceHealth::Connecting});
+    REQUIRE(camera.health() == Pbox::DeviceHealth::Connecting);
+}

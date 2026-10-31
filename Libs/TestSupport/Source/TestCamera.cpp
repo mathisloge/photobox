@@ -129,6 +129,28 @@ CaptureSender TestCamera::capture()
     return TestCaptureSender{this};
 }
 
+void TestCamera::setHealthObserver(HealthObserver observer)
+{
+    health_observer_ = std::move(observer);
+    if (health_observer_)
+    {
+        health_observer_(health_);
+    }
+}
+
+void TestCamera::setHealth(DeviceHealth health)
+{
+    if (std::exchange(health_, health) != health and health_observer_)
+    {
+        health_observer_(health_);
+    }
+}
+
+DeviceHealth TestCamera::health() const
+{
+    return health_;
+}
+
 void TestCamera::setLiveViewSink(LiveViewSink sink)
 {
     sink_ = std::move(sink);

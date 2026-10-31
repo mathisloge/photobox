@@ -110,3 +110,71 @@ TEST_CASE("frames keep their interval even when drawing takes time", "[fakecamer
     }
     Pbox::Testing::drive(manual.executor, camera.shutdown());
 }
+
+namespace
+{
+std::vector<Pbox::CameraSetting> readAll(Pbox::Testing::ManualExecutor &executor, Pbox::FakeCamera &camera)
+{
+    std::vector<Pbox::CameraSetting> settings;
+    Pbox::Testing::drive(executor, camera.readSettings() | stdexec::then([&](std::vector<Pbox::CameraSetting> read) {
+                                       settings = std::move(read);
+                                   }));
+    return settings;
+}
+
+std::string valueOf(const std::vector<Pbox::CameraSetting> &settings, std::string_view id)
+{
+    const auto it = std::ranges::find(settings, id, &Pbox::CameraSetting::id);
+    return it == settings.end() ? std::string{} : it->value;
+}
+} // namespace
+
+TEST_CASE("the fake camera reports itself healthy", "[fakecamera]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::FakeCamera camera{manual.runtime()};
+    std::vector<Pbox::DeviceHealth> seen;
+    camera.setHealthObserver([&](Pbox::DeviceHealth health) { seen.push_back(health); });
+    manual.executor.runReady();
+    REQUIRE(seen == std::vector{Pbox::DeviceHealth::Ok});
+    Pbox::Testing::drive(manual.executor, camera.shutdown());
+}
+
+TEST_CASE("fake settings can be read and changed", "[fakecamera]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::FakeCamera camera{manual.runtime()};
+    const auto before = readAll(manual.executor, camera);
+    REQUIRE(before.size() == 6);
+    for (std::size_t i = 0; i < before.size(); ++i)
+    {
+        REQUIRE(before[i].id == Pbox::kCuratedSettings[i]);
+    }
+    REQUIRE(valueOf(before, "iso") == "Auto");
+    REQUIRE(std::ranges::find(before, std::string_view{"autofocus"}, &Pbox::CameraSetting::id)->kind ==
+            Pbox::SettingKind::Action);
+
+    Pbox::Testing::drive(manual.executor, camera.applySetting("iso", "400"));
+    REQUIRE(valueOf(readAll(manual.executor, camera), "iso") == "400");
+    Pbox::Testing::drive(manual.executor, camera.focusNow());
+    Pbox::Testing::drive(manual.executor, camera.shutdown());
+}
+
+TEST_CASE("invalid fake settings are rejected", "[fakecamera]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::FakeCamera camera{manual.runtime()};
+    REQUIRE_THROWS_AS(Pbox::Testing::drive(manual.executor, camera.applySetting("iso", "123")), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::Testing::drive(manual.executor, camera.applySetting("nope", "1")), std::invalid_argument);
+    REQUIRE(valueOf(readAll(manual.executor, camera), "iso") == "Auto");
+    Pbox::Testing::drive(manual.executor, camera.shutdown());
+}
+
+TEST_CASE("desired settings apply to the fake camera", "[fakecamera]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::FakeCamera camera{manual.runtime()};
+    camera.setDesiredSettings({{"aperture", "8"}, {"nope", "1"}});
+    REQUIRE(valueOf(readAll(manual.executor, camera), "aperture") == "8");
+    Pbox::Testing::drive(manual.executor, camera.shutdown());
+}

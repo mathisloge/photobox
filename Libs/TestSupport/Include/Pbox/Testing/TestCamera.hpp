@@ -34,6 +34,11 @@ class TestCamera final : public Camera
 
     CaptureSender capture() override;
     void setLiveViewSink(LiveViewSink sink) override;
+    void setHealthObserver(HealthObserver observer) override;
+
+    /// Starts as Ok. The observer only hears about real changes.
+    void setHealth(DeviceHealth health);
+    DeviceHealth health() const;
 
     std::size_t pendingCaptures() const;
 
@@ -75,5 +80,7 @@ class TestCamera final : public Camera
     LiveViewSink sink_;
     std::uint64_t sink_generation_{0};
     bool refuse_next_capture_{false};
+    DeviceHealth health_{DeviceHealth::Ok};
+    HealthObserver health_observer_;
 };
 } // namespace Pbox::Testing

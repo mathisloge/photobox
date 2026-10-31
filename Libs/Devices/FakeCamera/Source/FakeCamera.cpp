@@ -6,16 +6,57 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <utility>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
 
 namespace Pbox
 {
+namespace
+{
+// A plausible Canon-like set, so the admin pages have something real to show in developer mode.
+std::vector<CameraSetting> initialSettings()
+{
+    return {
+        {.id = "focusmode",
+         .label = "Focus Mode",
+         .value = "One Shot",
+         .choices = {"AI Focus", "One Shot", "AI Servo", "Manual"}},
+        {.id = "iso", .label = "ISO Speed", .value = "Auto", .choices = {"Auto", "100", "200", "400", "800", "1600"}},
+        {.id = "aperture", .label = "Aperture", .value = "5.6", .choices = {"4", "5.6", "8", "11"}},
+        {.id = "shutterspeed",
+         .label = "Shutter Speed",
+         .value = "1/125",
+         .choices = {"1/30", "1/60", "1/125", "1/250"}},
+        {.id = "exposurecompensation",
+         .label = "Exposure Compensation",
+         .value = "0",
+         .choices = {"-1", "-0.5", "0", "0.5", "1"}},
+        {.id = "autofocus", .label = "Autofocus", .kind = SettingKind::Action, .value = {}, .choices = {}},
+    };
+}
+
+void apply(std::vector<CameraSetting> &settings, const std::string &id, const std::string &value)
+{
+    const auto it = std::ranges::find(settings, id, &CameraSetting::id);
+    if (it == settings.end() or it->kind != SettingKind::Choice)
+    {
+        throw std::invalid_argument{"The fake camera has no setting '" + id + "'"};
+    }
+    if (std::ranges::find(it->choices, value) == it->choices.end())
+    {
+        throw std::invalid_argument{"'" + value + "' is not a choice of '" + id + "'"};
+    }
+    it->value = value;
+}
+} // namespace
+
 FakeCamera::FakeCamera(Runtime runtime, FakeCameraOptions options)
     : runtime_{runtime}
     , options_{options}
     , pool_{options.live_view_size, options.live_view_buffers}
+    , settings_{initialSettings()}
     , next_frame_{runtime.core.now() + options.frame_interval}
 {
     scheduleNextFrame();
@@ -42,6 +83,46 @@ void FakeCamera::setLiveViewSink(LiveViewSink sink)
 {
     scope_.spawn(stdexec::schedule(runtime_.core) |
                  stdexec::then([this, sink = std::move(sink)]() mutable noexcept { sink_ = std::move(sink); }));
+}
+
+void FakeCamera::setHealthObserver(HealthObserver observer)
+{
+    if (observer)
+    {
+        observer(DeviceHealth::Ok);
+    }
+}
+
+SettingsSender FakeCamera::readSettings()
+{
+    return stdexec::schedule(runtime_.core) | stdexec::then([this] { return settings_; });
+}
+
+DoneSender FakeCamera::applySetting(std::string id, std::string value)
+{
+    return stdexec::schedule(runtime_.core) |
+           stdexec::then([this, id = std::move(id), value = std::move(value)] { apply(settings_, id, value); });
+}
+
+DoneSender FakeCamera::focusNow()
+{
+    return stdexec::schedule(runtime_.core);
+}
+
+void FakeCamera::setDesiredSettings(std::map<std::string, std::string> settings)
+{
+    scope_.spawn(stdexec::schedule(runtime_.core) | stdexec::then([this, settings = std::move(settings)]() noexcept {
+                     for (const auto &[id, value] : settings)
+                     {
+                         // Like a real camera, entries this one cannot take are skipped.
+                         try
+                         {
+                             apply(settings_, id, value);
+                         }
+                         catch (const std::invalid_argument &)
+                         {}
+                     }
+                 }));
 }
 
 void FakeCamera::scheduleNextFrame()

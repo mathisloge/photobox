@@ -9,6 +9,8 @@
 #include <Pbox/Imaging/Image.hpp>
 #include <exec/any_sender_of.hpp>
 #include <stdexec/execution.hpp>
+#include "CameraSettings.hpp"
+#include "DeviceHealth.hpp"
 
 namespace Pbox
 {
@@ -18,9 +20,7 @@ using CaptureCompletions = stdexec::completion_signatures<stdexec::set_value_t(E
 
 /// The receiver forwards its stop token, so a capture that takes too long can be
 /// cancelled through the erased sender.
-using CaptureReceiver =
-    exec::any_receiver<CaptureCompletions,
-                       exec::queries<stdexec::inplace_stop_token(stdexec::get_stop_token_t) noexcept>>;
+using CaptureReceiver = exec::any_receiver<CaptureCompletions, StopQuery>;
 using CaptureSender = exec::any_sender<CaptureReceiver>;
 
 using LiveViewSink = std::move_only_function<void(PooledFrame)>;
@@ -55,5 +55,8 @@ class Camera
 
     /// Frames arrive on any thread. An empty sink stops the delivery. A sink may replace or clear itself.
     virtual void setLiveViewSink(LiveViewSink sink) = 0;
+
+    /// Called right away with the current health and on every change, from any thread.
+    virtual void setHealthObserver(HealthObserver observer) = 0;
 };
 } // namespace Pbox
