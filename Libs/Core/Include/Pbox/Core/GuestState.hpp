@@ -1,0 +1,51 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+#include <Pbox/Imaging/Image.hpp>
+
+namespace Pbox
+{
+struct SessionDescription
+{
+    std::string id;
+    std::string name;
+    std::uint32_t color_rgb{};
+};
+
+enum class GuestScreen : std::uint8_t
+{
+    Idle,
+    Countdown,
+    Capturing,
+    Preview,
+};
+
+/// A preview is delivered once per capture and moved to its receiver, which owns it from then on.
+struct Preview
+{
+    std::uint64_t capture_id{};
+    PixelBuffer image;
+};
+
+/**
+ * What guests should see right now.
+ *
+ * It is published after every change and copied to observers, so it stays
+ * small. Images are delivered separately and only referred to by id.
+ */
+struct GuestState
+{
+    GuestScreen screen{GuestScreen::Idle};
+    std::vector<SessionDescription> sessions;
+    std::optional<std::string> active_session;
+    int countdown_remaining{0};
+    std::optional<std::uint64_t> preview_id;
+    std::uint64_t revision{0};
+};
+} // namespace Pbox

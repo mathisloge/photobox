@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <chrono>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+#include <Pbox/Core/Photobox.hpp>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
+#include <Pbox/Testing/Drive.hpp>
+#include <Pbox/Testing/ManualExecutor.hpp>
+#include <Pbox/Testing/TestCamera.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace std::chrono_literals;
+using Pbox::GuestScreen;
+
+namespace
+{
+// Owns everything a session needs and records what guests would have seen.
+struct Fixture
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Photobox photobox{
+        manual.runtime(), camera, {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}}};
+    std::vector<Pbox::GuestState> states;
+    std::vector<Pbox::Preview> previews;
+
+    Fixture()
+    {
+        photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.setPreviewObserver([this](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
+        manual.executor.runReady();
+    }
+
+    Fixture(const Fixture &) = delete;
+    Fixture &operator=(const Fixture &) = delete;
+    Fixture(Fixture &&) = delete;
+    Fixture &operator=(Fixture &&) = delete;
+
+    ~Fixture()
+    {
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+    }
+
+    const Pbox::GuestState &last() const
+    {
+        return states.back();
+    }
+
+    void start()
+    {
+        photobox.startSession("single");
+        manual.executor.runReady();
+    }
+
+    void advance(std::chrono::milliseconds duration)
+    {
+        manual.executor.advanceBy(duration);
+    }
+};
+
+Pbox::EncodedImage cameraPhoto()
+{
+    return Pbox::encodeJpeg(Pbox::makeTestPattern({3000, 2000}, 1).view());
+}
+} // namespace
+
+TEST_CASE("starts idle and lists the sessions", "[photobox]")
+{
+    Fixture f;
+    REQUIRE(f.states.size() == 1);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.last().sessions.size() == 1);
+    REQUIRE(f.last().revision == 0);
+
+    f.start();
+    f.advance(1s);
+    for (std::size_t i = 1; i < f.states.size(); ++i)
+    {
+        REQUIRE(f.states[i].revision == f.states[i - 1].revision + 1);
+    }
+}
+
+TEST_CASE("a session counts down once per second and then captures", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    REQUIRE(f.last().active_session == "single");
+    REQUIRE(f.last().countdown_remaining == 3);
+    f.advance(1s);
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.advance(1s);
+    REQUIRE(f.last().countdown_remaining == 1);
+    REQUIRE(f.camera.pendingCaptures() == 0);
+    f.advance(1s);
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+}
+
+TEST_CASE("a finished capture shows a scaled preview and then returns to idle", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+
+    REQUIRE(f.previews.size() == 1);
+    REQUIRE(f.previews[0].image.size() == Pbox::Size{2250, 1500});
+    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.last().preview_id == f.previews[0].capture_id);
+
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE_FALSE(f.last().preview_id.has_value());
+    REQUIRE_FALSE(f.last().active_session.has_value());
+}
+
+TEST_CASE("the preview arrives before the state that names it", "[photobox]")
+{
+    Fixture f;
+    std::vector<bool> preview_known_when_named;
+    f.photobox.setObserver([&](const Pbox::GuestState &state) {
+        if (state.preview_id.has_value())
+        {
+            preview_known_when_named.push_back(not f.previews.empty() and
+                                               f.previews.back().capture_id == *state.preview_id);
+        }
+    });
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    REQUIRE(preview_known_when_named == std::vector{true});
+}
+
+TEST_CASE("a second start request during a countdown is ignored", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(1s);
+    const auto revision = f.last().revision;
+    f.start();
+    REQUIRE(f.last().revision == revision);
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.advance(2s);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+}
+
+TEST_CASE("an unknown session id is ignored", "[photobox]")
+{
+    Fixture f;
+    f.photobox.startSession("nope");
+    f.manual.executor.runReady();
+    REQUIRE(f.states.size() == 1);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("a camera that never answers times out back to idle", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+    f.advance(10s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.camera.pendingCaptures() == 0);
+}
+
+TEST_CASE("a capture error returns to idle", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.failCapture(std::make_exception_ptr(std::runtime_error{"lens cap"}));
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.previews.empty());
+}
+
+TEST_CASE("invalid JPEG bytes return to idle", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::EncodedImage{std::vector<std::byte>(100, std::byte{0x42})});
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.previews.empty());
+}
+
+TEST_CASE("shutting down mid-countdown is clean", "[photobox]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    int calls_after_shutdown{0};
+    bool shut_down{false};
+    {
+        Pbox::Photobox photobox{manual.runtime(), camera, {.sessions = {{.id = "single", .name = "Einzelfoto"}}}};
+        photobox.setObserver([&](const Pbox::GuestState &) {
+            if (shut_down)
+            {
+                ++calls_after_shutdown;
+            }
+        });
+        photobox.startSession("single");
+        manual.executor.advanceBy(1s);
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+        shut_down = true;
+    }
+    manual.executor.advanceBy(10s);
+    REQUIRE(manual.executor.pendingTimers() == 0);
+    REQUIRE(calls_after_shutdown == 0);
+}
+
+TEST_CASE("shutting down during a capture stops the camera", "[photobox]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    {
+        Pbox::Photobox photobox{manual.runtime(), camera, {.sessions = {{.id = "single", .name = "Einzelfoto"}}}};
+        photobox.startSession("single");
+        manual.executor.advanceBy(3s);
+        REQUIRE(camera.pendingCaptures() == 1);
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+    }
+    REQUIRE(camera.pendingCaptures() == 0);
+    REQUIRE(manual.executor.pendingTimers() == 0);
+}

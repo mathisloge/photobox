@@ -16,18 +16,23 @@ target_sources(
                 Include/Pbox/Core/AsioExecutor.hpp
                 Include/Pbox/Core/Camera.hpp
                 Include/Pbox/Core/Executor.hpp
+                Include/Pbox/Core/GuestState.hpp
+                Include/Pbox/Core/Photobox.hpp
                 Include/Pbox/Core/Runtime.hpp
                 Include/Pbox/Core/Scheduler.hpp
-    PRIVATE Source/AsioExecutor.cpp
+    PRIVATE Source/AsioExecutor.cpp Source/Photobox.cpp
 )
 target_link_libraries(
     PhotoboxCore2
     PUBLIC STDEXEC::stdexec Photobox::Imaging
-    PRIVATE Boost::headers
+    PRIVATE Boost::headers Photobox::Logging2
 )
 
 photobox_add_tests(
     CoreTests
-    SOURCES Tests/AsioExecutor.test.cpp Tests/Scheduler.test.cpp
-    LIBS Photobox::Core2
+    SOURCES
+        Tests/AsioExecutor.test.cpp
+        Tests/Photobox.test.cpp
+        Tests/Scheduler.test.cpp
+    LIBS Photobox::Core2 Photobox::TestSupport
 )
