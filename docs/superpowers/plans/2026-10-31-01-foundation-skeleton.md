@@ -32,6 +32,8 @@ This is plan 1 of 10. Each plan ends with working, tested software.
 - One thread owns core state. Core code never locks. Heavy or blocking work runs on the worker executor and reports back to the core executor.
 - All async work is owned by an async scope and is stopped and drained on shutdown. No detached work.
 - Never decode a camera JPEG at full size when a smaller size is enough. Decoding uses TurboJPEG DCT scaling.
+- Every piece of data has one owner. Image data is move-only and is passed by move or borrowed as a view (`std::span`, `ImageView`). No `std::shared_ptr` for data ownership in public interfaces. Reference counting hidden inside one class is allowed only with a comment saying why the lifetime cannot be expressed otherwise.
+- After the preview is decoded, the camera JPEG is handed on by move (to local storage from plan 6 on). Everything that needs the photo later reads the stored file, so no one keeps the bytes in memory.
 - Comments explain intent, are real and easy sentences, are short, and never join sentences with `;`. No comment is better than one that restates the code. Doc comments use Doxygen syntax.
 - Commit messages follow Conventional Commits and carry no Claude co-author or attribution line.
 - Every new library has its tests in `Tests/` next to it, run through CTest and `nix flake check`. No test depends on a path outside the build or source tree.
@@ -59,7 +61,7 @@ This is plan 1 of 10. Each plan ends with working, tested software.
 - Create: `Libs/CMakeLists.txt`, `Apps/CMakeLists.txt`
 - Create: `Libs/Logging/CMakeLists.txt`, `Libs/Logging/Include/Pbox/Logging/Logger.hpp`, `Libs/Logging/Source/Logger.cpp`
 - Create: `Documentation/Doxyfile.in`
-- Test: `Libs/Logging/Tests/TestLogger.cpp`
+- Test: `Libs/Logging/Tests/Logger.test.cpp`
 
 **Interfaces:**
 - Produces:
@@ -69,7 +71,7 @@ This is plan 1 of 10. Each plan ends with working, tested software.
   - Target `Photobox::Logging2` (library target `PhotoboxLogging2`, renamed to `Photobox::Logging` in plan 10). Header `Pbox/Logging/Logger.hpp` with `void Pbox::setupLogging()`, `quill::Logger *Pbox::createLogger(std::string_view name)` and the `DEFINE_LOGGER(name)` macro with the same shape as the old one. Qt-free. The Qt message handler moves to the Qt bridge in Task 7.
   - Target `photobox_docs`, only if Doxygen is found, generating HTML from `Libs/` into `${CMAKE_BINARY_DIR}/docs`.
 
-- [ ] **Step 1: Write the failing test** `Libs/Logging/Tests/TestLogger.cpp`
+- [ ] **Step 1: Write the failing test** `Libs/Logging/Tests/Logger.test.cpp`
 
 ```cpp
 TEST_CASE("Loggers are shared by name", "[logging]")
@@ -133,7 +135,7 @@ git commit -m "build: add new library tree with test helper, logging and doxygen
 - Create: `Libs/Core/Include/Pbox/Core/Scheduler.hpp`
 - Create: `Libs/Core/Include/Pbox/Core/AsioExecutor.hpp`, `Libs/Core/Source/AsioExecutor.cpp`
 - Create: `Libs/Core/Include/Pbox/Core/Runtime.hpp`
-- Test: `Libs/Core/Tests/TestAsioExecutor.cpp`, `Libs/Core/Tests/TestScheduler.cpp`
+- Test: `Libs/Core/Tests/AsioExecutor.test.cpp`, `Libs/Core/Tests/Scheduler.test.cpp`
 
 **Interfaces:**
 - Consumes: `photobox_library`, `photobox_add_tests` (Task 1).
@@ -184,13 +186,13 @@ Timed senders complete with `set_stopped()` when the receiver's stop token fires
 
 - [ ] **Step 1: Write the failing tests**
 
-`TestAsioExecutor.cpp`:
+`AsioExecutor.test.cpp`:
 - `"post runs the task on the executor thread"`: record `std::this_thread::get_id()` inside a posted task, wait with a `std::latch`, `REQUIRE(id != std::this_thread::get_id())`.
 - `"postAt does not run before its deadline"`: post at `now() + 50ms`, `REQUIRE(elapsed >= 50ms)`.
 - `"cancel prevents a pending timer"`: `postAt(now()+200ms)`, `REQUIRE(cancel(id))`, sleep 300 ms, `REQUIRE(ran == false)`. Then `REQUIRE_FALSE(cancel(id))`.
 - `"stop with pending timers returns promptly"`: schedule 10 timers 10 s out, `stop()` must return in under 500 ms, and none of them ran.
 
-`TestScheduler.cpp`:
+`Scheduler.test.cpp`:
 - `"schedule_after completes after the delay on the executor"`: `stdexec::sync_wait(stdexec::starts_on(sched, ...) )` style: `sync_wait(sched.schedule_after(30ms) | then(get thread id))` returns after at least 30 ms on the executor thread.
 - `"schedule_after completes stopped when stop is requested"`: use `exec::when_any(sched.schedule_after(10s), sched.schedule_after(20ms))`. Must finish in under 1 s, proving the losing timer was cancelled.
 - `"ExecutorScheduler satisfies exec::timed_scheduler"`: `STATIC_REQUIRE(exec::timed_scheduler<Pbox::ExecutorScheduler>)`.
@@ -223,7 +225,7 @@ git commit -m "feat(core): add executor interface, timed scheduler and asio exec
 **Files:**
 - Create: `Libs/TestSupport/CMakeLists.txt`
 - Create: `Libs/TestSupport/Include/Pbox/Testing/ManualExecutor.hpp`, `Libs/TestSupport/Source/ManualExecutor.cpp`
-- Test: `Libs/TestSupport/Tests/TestManualExecutor.cpp`
+- Test: `Libs/TestSupport/Tests/ManualExecutor.test.cpp`
 
 **Interfaces:**
 - Consumes: `Pbox::Executor`, `Pbox::ExecutorScheduler`, `Pbox::Runtime` (Task 2).
@@ -288,7 +290,8 @@ git commit -m "test: add manual executor with virtual time"
 - Create: `Libs/Imaging/Include/Pbox/Imaging/Jpeg.hpp`, `Libs/Imaging/Source/Jpeg.cpp`
 - Create: `Libs/Imaging/Include/Pbox/Imaging/TestPattern.hpp`, `Libs/Imaging/Source/TestPattern.cpp`
 - Modify: `Nix/photobox.nix` (add `libjpeg_turbo` to `buildInputs`)
-- Test: `Libs/Imaging/Tests/TestJpeg.cpp`
+- Create: `Libs/Imaging/Include/Pbox/Imaging/FramePool.hpp`, `Libs/Imaging/Source/FramePool.cpp`
+- Test: `Libs/Imaging/Tests/Jpeg.test.cpp`, `Libs/Imaging/Tests/FramePool.test.cpp`
 
 **Interfaces:**
 - Consumes: `photobox_library`, `photobox_add_tests` (Task 1).
@@ -298,60 +301,96 @@ git commit -m "test: add manual executor with virtual time"
 namespace Pbox {
 struct Size { int width{}; int height{}; bool operator==(const Size &) const = default; };
 
-// Original camera bytes. Shared so storage, upload and printing never copy them.
-struct EncodedImage { std::shared_ptr<const std::vector<std::byte>> bytes; };
+// Borrowed, tightly packed RGBA8888 pixels. Row stride is width * 4.
+struct ImageView { Size size; std::span<const std::uint8_t> rgba; };
 
-// Tightly packed RGBA8888, row stride is width * 4.
-struct PixelBuffer {
-    Size size;
-    std::shared_ptr<const std::vector<std::uint8_t>> rgba;
+// Original camera bytes. Move-only, exactly one owner at a time.
+class EncodedImage {
+  public:
+    EncodedImage() = default;
+    explicit EncodedImage(std::vector<std::byte> bytes);
+    EncodedImage(EncodedImage &&) noexcept = default;
+    EncodedImage &operator=(EncodedImage &&) noexcept = default;
+    EncodedImage(const EncodedImage &) = delete;
+    EncodedImage &operator=(const EncodedImage &) = delete;
+    std::span<const std::byte> bytes() const noexcept;
+    std::vector<std::byte> release() && noexcept;   // hands the bytes on, for example to storage
+};
+
+// Owned RGBA8888 pixels. Move-only.
+class PixelBuffer {
+  public:
+    PixelBuffer() = default;
+    explicit PixelBuffer(Size size);                 // zero-filled
+    PixelBuffer(PixelBuffer &&) noexcept = default;
+    PixelBuffer &operator=(PixelBuffer &&) noexcept = default;
+    PixelBuffer(const PixelBuffer &) = delete;
+    PixelBuffer &operator=(const PixelBuffer &) = delete;
+    Size size() const noexcept;
+    std::span<std::uint8_t> rgba() noexcept;
+    ImageView view() const noexcept;
 };
 
 class ImagingError : public std::runtime_error { using std::runtime_error::runtime_error; };
 
-Size readJpegSize(const EncodedImage &jpeg);                       // header only, throws ImagingError
-PixelBuffer decodeJpegScaled(const EncodedImage &jpeg, Size target); // throws ImagingError
-EncodedImage encodeJpeg(const PixelBuffer &pixels, int quality = 90);
-PixelBuffer makeTestPattern(Size size, std::uint32_t seed);        // deterministic gradient, seed shifts it
+Size readJpegSize(std::span<const std::byte> jpeg);                          // header only, throws ImagingError
+PixelBuffer decodeJpegScaled(std::span<const std::byte> jpeg, Size target);  // throws ImagingError
+EncodedImage encodeJpeg(ImageView pixels, int quality = 90);                 // throws ImagingError on a size mismatch
+void drawTestPattern(std::span<std::uint8_t> rgba, Size size, std::uint32_t seed); // deterministic gradient, seed shifts it
+PixelBuffer makeTestPattern(Size size, std::uint32_t seed);
+
+// A fixed set of reusable frame buffers for live view, so streaming at 30 fps
+// allocates nothing per frame and memory stays bounded.
+class FramePool {
+  public:
+    FramePool(Size max_size, std::size_t capacity);
+    std::optional<PooledFrame> acquire(Size size);   // nullopt when all frames are in use or size exceeds max_size
+    std::size_t available() const;                   // thread-safe
+};
+
+// Move-only. Returns its buffer to the pool when destroyed, from any thread.
+// It stays valid even if the pool object is destroyed first.
+class PooledFrame {
+  public:
+    Size size() const noexcept;
+    std::span<std::uint8_t> rgba() noexcept;
+    ImageView view() const noexcept;
+};
 }
 ```
+
+`FramePool`'s buffer storage is the one place where hidden reference counting is allowed: frames travel to the GUI thread and may outlive the camera that owns the pool. The comment on it must say so.
 
 `decodeJpegScaled` picks the smallest TurboJPEG scaling factor of at most 1 whose output is at least `target` in both dimensions. If none reaches that, it decodes at full size. It never upscales, so factors above 1 are skipped.
 
 - [ ] **Step 1: Write the failing tests**
 
+`Jpeg.test.cpp`:
+
 ```cpp
 TEST_CASE("Scaled decoding picks the smallest size that still covers the target", "[imaging]")
 {
-    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1));
-    REQUIRE(Pbox::readJpegSize(jpeg) == Pbox::Size{1600, 1200});
-    REQUIRE(Pbox::decodeJpegScaled(jpeg, {400, 300}).size == Pbox::Size{400, 300});
-    REQUIRE(Pbox::decodeJpegScaled(jpeg, {390, 290}).size == Pbox::Size{400, 300});
-    REQUIRE(Pbox::decodeJpegScaled(jpeg, {401, 300}).size == Pbox::Size{600, 450});
-    REQUIRE(Pbox::decodeJpegScaled(jpeg, {4000, 4000}).size == Pbox::Size{1600, 1200});
-}
-
-TEST_CASE("Decoded buffers are tightly packed RGBA", "[imaging]")
-{
-    const auto pixels = Pbox::decodeJpegScaled(Pbox::encodeJpeg(Pbox::makeTestPattern({64, 32}, 7)), {64, 32});
-    REQUIRE(pixels.rgba->size() == 64u * 32u * 4u);
-}
-
-TEST_CASE("Invalid JPEG bytes are reported as ImagingError", "[imaging]")
-{
-    auto bytes = std::make_shared<std::vector<std::byte>>(100, std::byte{0x42});
-    const Pbox::EncodedImage garbage{bytes};
-    REQUIRE_THROWS_AS(Pbox::readJpegSize(garbage), Pbox::ImagingError);
-    REQUIRE_THROWS_AS(Pbox::decodeJpegScaled(garbage, {10, 10}), Pbox::ImagingError);
-    REQUIRE_THROWS_AS(Pbox::readJpegSize(Pbox::EncodedImage{std::make_shared<std::vector<std::byte>>()}), Pbox::ImagingError);
-}
-
-TEST_CASE("Test patterns are deterministic per seed", "[imaging]")
-{
-    REQUIRE(*Pbox::makeTestPattern({8, 8}, 3).rgba == *Pbox::makeTestPattern({8, 8}, 3).rgba);
-    REQUIRE(*Pbox::makeTestPattern({8, 8}, 3).rgba != *Pbox::makeTestPattern({8, 8}, 4).rgba);
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1).view());
+    REQUIRE(Pbox::readJpegSize(jpeg.bytes()) == Pbox::Size{1600, 1200});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {400, 300}).size() == Pbox::Size{400, 300});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {390, 290}).size() == Pbox::Size{400, 300});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {401, 300}).size() == Pbox::Size{600, 450});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {4000, 4000}).size() == Pbox::Size{1600, 1200});
 }
 ```
+
+- `"Decoded buffers are tightly packed RGBA"`: a 64×32 round trip has `view().rgba.size() == 64 * 32 * 4`.
+- `"Invalid JPEG bytes are reported as ImagingError"`: 100 bytes of `0x42` and an empty span both throw `ImagingError` from `readJpegSize` and `decodeJpegScaled`.
+- `"Test patterns are deterministic per seed"`: same seed gives equal pixels, a different seed differs.
+- `"Encoding a view whose size does not match its pixels is an error"`: `ImageView{{10, 10}, 12 bytes}` throws `ImagingError`.
+- `"Releasing an encoded image hands over its bytes"`: `std::move(image).release()` returns the original bytes and leaves `bytes()` empty.
+
+`FramePool.test.cpp`:
+- `"acquire hands out at most capacity frames"`: capacity 2 → two frames, the third `acquire` is `nullopt`, `available() == 0`.
+- `"a destroyed frame returns to the pool"`: drop one frame → `available() == 1` and `acquire` succeeds again, reusing the same buffer address.
+- `"frames larger than the pool size are refused"`: `acquire({max.width + 1, max.height})` is `nullopt`.
+- `"a frame outlives its pool"`: destroy the `FramePool` while holding a frame, write to the frame, then destroy it. No crash, clean under ASan.
+- `"frames return from another thread"`: move a frame into a `std::jthread` that destroys it → `available()` is back to capacity after join.
 
 The 401×300 case expects 600×450 because TurboJPEG offers a 3/8 factor (1600 × 3/8 = 600).
 
@@ -364,14 +403,14 @@ Expected: compile errors.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `ctest --preset developer -R imaging`
-Expected: PASS, 4 tests.
+Run: `ctest --preset developer -R ImagingTests`
+Expected: PASS, 11 tests, also under the `asan` and `tsan` presets.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Libs/Imaging Nix/photobox.nix
-git commit -m "feat(imaging): add scaled jpeg decoding and test patterns"
+git add Libs/Imaging Nix/photobox.nix CMakeLists.txt Libs/CMakeLists.txt
+git commit -m "feat(imaging): add move-only images, scaled jpeg decoding and a frame pool"
 ```
 
 ---
@@ -384,17 +423,17 @@ git commit -m "feat(imaging): add scaled jpeg decoding and test patterns"
 - Create: `Libs/Devices/CMakeLists.txt`, `Libs/Devices/FakeCamera/CMakeLists.txt`
 - Create: `Libs/Devices/FakeCamera/Include/Pbox/Devices/FakeCamera.hpp`, `Libs/Devices/FakeCamera/Source/FakeCamera.cpp`
 - Modify: `Libs/CMakeLists.txt`, `Libs/Core/CMakeLists.txt` (link `Photobox::Imaging`)
-- Test: `Libs/TestSupport/Tests/TestTestCamera.cpp`, `Libs/Devices/FakeCamera/Tests/TestFakeCamera.cpp`
+- Test: `Libs/TestSupport/Tests/TestCamera.test.cpp`, `Libs/Devices/FakeCamera/Tests/FakeCamera.test.cpp`
 
 **Interfaces:**
-- Consumes: `Runtime`, `ExecutorScheduler` (Task 2), `ManualRuntime` (Task 3), `EncodedImage`, `PixelBuffer`, `makeTestPattern`, `encodeJpeg` (Task 4).
+- Consumes: `Runtime`, `ExecutorScheduler` (Task 2), `ManualRuntime` (Task 3), `EncodedImage`, `FramePool`, `PooledFrame`, `drawTestPattern`, `makeTestPattern`, `encodeJpeg` (Task 4).
 - Produces:
 
 ```cpp
 namespace Pbox {
 using CaptureSender = exec::any_sender<exec::any_receiver<stdexec::completion_signatures<
     stdexec::set_value_t(EncodedImage), stdexec::set_error_t(std::exception_ptr), stdexec::set_stopped_t()>>>;
-using LiveViewSink = std::function<void(PixelBuffer)>;
+using LiveViewSink = std::move_only_function<void(PooledFrame)>;
 
 // What the core needs from any camera. Device libraries implement it.
 class Camera {
@@ -412,7 +451,7 @@ class TestCamera final : public Camera {
     std::size_t pendingCaptures() const;
     void completeCapture(EncodedImage image);   // completes the oldest pending capture
     void failCapture(std::exception_ptr error);
-    void pushFrame(PixelBuffer frame);          // calls the sink if one is set
+    void pushFrame(PooledFrame frame);          // calls the sink if one is set
     // Camera overrides. Stop requests complete a pending capture with set_stopped.
 };
 }
@@ -422,6 +461,7 @@ struct FakeCameraOptions {
     Size live_view_size{1280, 720};
     std::chrono::milliseconds frame_interval{33};
     Size capture_size{3000, 2000};
+    std::size_t live_view_buffers{3};   // FramePool capacity. A frame is skipped when none is free.
 };
 // Stands in for a real camera in developer mode. Live view is a moving test pattern.
 class FakeCamera final : public Camera {
@@ -436,13 +476,14 @@ The exact `exec::any_sender` / `exec::any_receiver` spelling follows the pinned 
 
 - [ ] **Step 1: Write the failing tests**
 
-`TestTestCamera.cpp`:
-- `"a capture waits until the test completes it"`: spawn `camera.capture()` into an async scope storing the result, `REQUIRE(pendingCaptures() == 1)`, `completeCapture(img)`, result holds `img.bytes` (same pointer).
+`TestCamera.test.cpp`:
+- `"a capture waits until the test completes it"`: spawn `camera.capture()` into an async scope storing the result, `REQUIRE(pendingCaptures() == 1)`, `completeCapture(img)`, the result's bytes start at the same address as the bytes passed in (moved, not copied).
 - `"a stopped capture completes with set_stopped"`: request stop on the scope, `REQUIRE(pendingCaptures() == 0)` and a stopped flag set.
 - `"frames reach the sink until it is cleared"`: count frames across `pushFrame` before and after `setLiveViewSink({})`.
 
-`TestFakeCamera.cpp` (with `ManualRuntime`):
-- `"live view delivers frames at the configured interval"`: interval 100 ms, set sink, `advanceBy(1s)`, between 9 and 11 frames, each of size `{1280,720}`.
+`FakeCamera.test.cpp` (with `ManualRuntime`):
+- `"live view delivers frames at the configured interval"`: interval 100 ms, set sink that drops each frame right away, `advanceBy(1s)`, between 9 and 11 frames, each of size `{1280,720}`.
+- `"a slow consumer makes the camera skip frames instead of allocating"`: a sink that keeps every frame. After `advanceBy(1s)` exactly `live_view_buffers` frames were delivered.
 - `"captures produce a JPEG of the configured size"`: `sync`-style via scope + `runReady()`, `readJpegSize(result) == Size{3000, 2000}`.
 - `"destroying the camera stops its frame loop"`: destroy, then `REQUIRE(executor.pendingTimers() == 0)`.
 
@@ -455,8 +496,8 @@ Expected: compile errors.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `ctest --preset developer -R "camera"`
-Expected: PASS, 6 tests.
+Run: `ctest --preset developer -R "TestSupportTests|FakeCameraTests"`
+Expected: PASS, the 3 new test camera tests, the 4 fake camera tests and the existing manual executor tests.
 
 - [ ] **Step 5: Commit**
 
@@ -472,7 +513,7 @@ git commit -m "feat(core): add camera interface with test and fake cameras"
 **Files:**
 - Create: `Libs/Core/Include/Pbox/Core/GuestState.hpp`
 - Create: `Libs/Core/Include/Pbox/Core/Photobox.hpp`, `Libs/Core/Source/Photobox.cpp`
-- Test: `Libs/Core/Tests/TestPhotobox.cpp`
+- Test: `Libs/Core/Tests/Photobox.test.cpp`
 
 **Interfaces:**
 - Consumes: `Runtime` (Task 2), `ManualRuntime` (Task 3), `decodeJpegScaled`, `PixelBuffer`, `ImagingError` (Task 4), `Camera`, `TestCamera` (Task 5).
@@ -484,15 +525,16 @@ struct SessionDescription { std::string id; std::string name; std::uint32_t colo
 
 enum class GuestScreen { Idle, Countdown, Capturing, Preview };
 
+// Delivered once per capture and moved to the receiver, which owns it from then on.
 struct Preview { std::uint64_t capture_id{}; PixelBuffer image; };
 
-// An immutable picture of what guests should see. Published after every change.
+// An immutable, cheap-to-copy picture of what guests should see. Published after every change.
 struct GuestState {
     GuestScreen screen{GuestScreen::Idle};
     std::vector<SessionDescription> sessions;
     std::optional<std::string> active_session;
     int countdown_remaining{0};
-    std::optional<Preview> preview;
+    std::optional<std::uint64_t> preview_id;   // refers to a Preview delivered earlier
     std::uint64_t revision{0};
 };
 
@@ -505,6 +547,7 @@ struct PhotoboxConfig {
 };
 
 using StateObserver = std::function<void(const GuestState &)>;
+using PreviewObserver = std::move_only_function<void(Preview)>;
 
 class Photobox {
   public:
@@ -512,22 +555,23 @@ class Photobox {
     ~Photobox();   // requests stop and waits until all session work has drained
     void startSession(std::string session_id);       // thread-safe, hops to the core executor
     void setObserver(StateObserver observer);        // thread-safe. Called on the core executor, once right away with the current state.
+    void setPreviewObserver(PreviewObserver observer); // thread-safe. Called on the core executor before the state that names the preview.
 };
 }
 ```
 
-Flow: `Idle` → `startSession(id)` for a known id → `Countdown` with `countdown_remaining = countdown` → one publish per second down to 1 → `Capturing` and `camera.capture()` → on success, decode on workers to `preview_size` → `Preview` with a new `capture_id` → after `preview_duration` → `Idle`. On capture error, decode error or `capture_timeout`, log it and go back to `Idle`. Unknown ids and requests outside `Idle` are ignored. `revision` increases by one per publish.
+Flow: `Idle` → `startSession(id)` for a known id → `Countdown` with `countdown_remaining = countdown` → one publish per second down to 1 → `Capturing` and `camera.capture()` → on success, decode on workers to `preview_size`, then drop the JPEG (storage takes it from plan 6 on) → move the `Preview` to the preview observer, then publish `Preview` with `preview_id` set → after `preview_duration` → `Idle`. On capture error, decode error or `capture_timeout`, log it and go back to `Idle`. Unknown ids and requests outside `Idle` are ignored. `revision` increases by one per publish.
 
 - [ ] **Step 1: Write the failing tests** (all with `ManualRuntime` and `TestCamera`, a config with session `{"single", "Einzelfoto", 0xC2185B}` and the defaults above)
 
 - `"starts idle and lists the sessions"`: the first observed state has `screen == Idle`, `sessions.size() == 1` and `revision == 0`. Every later publish has a `revision` exactly one higher than the one before.
 - `"a session counts down once per second and then captures"`: observed `countdown_remaining` sequence is `3, 2, 1` at `t = 0s, 1s, 2s`, and at `t = 3s` the screen is `Capturing` with `camera.pendingCaptures() == 1`.
-- `"a finished capture shows a scaled preview and then returns to idle"`: complete with a 3000×2000 JPEG. The screen becomes `Preview` with a preview of 2250×1500 (the 3/4 factor is the smallest that covers 1920×1080), and after `advanceBy(6s)` the screen is `Idle`.
+- `"a finished capture shows a scaled preview and then returns to idle"`: complete with a 3000×2000 JPEG. The preview observer receives a 2250×1500 image (the 3/4 factor is the smallest that covers 1920×1080) before the state with `screen == Preview` and the matching `preview_id` is published. After `advanceBy(6s)` the screen is `Idle` and `preview_id` is empty.
 - `"a second start request during a countdown is ignored"`: `startSession` at 0 s and again at 1 s. Exactly one capture is pending at 3 s, and the countdown sequence is unchanged.
 - `"an unknown session id is ignored"`: `startSession("nope")` → still `Idle`, no new revision.
 - `"a camera that never answers times out back to idle"`: never complete. At `t = 3s + 10s` the screen is `Idle` and `pendingCaptures() == 0` (the capture was stopped).
 - `"a capture error returns to idle"`: `failCapture(...)` → `Idle`.
-- `"invalid JPEG bytes return to idle"`: complete with 100 bytes of `0x42` → `Idle`, no preview.
+- `"invalid JPEG bytes return to idle"`: complete with 100 bytes of `0x42` → `Idle`, the preview observer is never called.
 - `"destroying the photobox mid-countdown is clean"`: start, `advanceBy(1s)`, destroy `Photobox`, `runReady()`, `REQUIRE(executor.pendingTimers() == 0)`, and the observer is not called after destruction.
 
 - [ ] **Step 2: Run them to verify they fail**
@@ -539,8 +583,8 @@ Expected: compile errors.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `ctest --preset developer -R "photobox|session|countdown|capture|idle"`
-Expected: PASS, 9 tests.
+Run: `ctest --preset developer -R CoreTests`
+Expected: PASS, the 9 new session tests and the earlier executor and scheduler tests.
 
 - [ ] **Step 5: Commit**
 
@@ -562,29 +606,29 @@ git commit -m "feat(core): add single photo session engine"
 - Create: `Libs/QtBridge/Include/Pbox/Ui/GuestViewModel.hpp`, `Libs/QtBridge/Source/GuestViewModel.cpp`
 - Create: `Libs/QtBridge/Include/Pbox/Ui/Backend.hpp`, `Libs/QtBridge/Source/Backend.cpp`
 - Create: `Libs/QtBridge/Include/Pbox/Ui/QtLogging.hpp`, `Libs/QtBridge/Source/QtLogging.cpp`
-- Test: `Libs/QtBridge/Tests/TestGuestViewModel.cpp`, `Libs/QtBridge/Tests/TestLiveViewBridge.cpp`, `Libs/QtBridge/Tests/QtTestMain.cpp`
+- Test: `Libs/QtBridge/Tests/GuestViewModel.test.cpp`, `Libs/QtBridge/Tests/LiveViewBridge.test.cpp`, `Libs/QtBridge/Tests/QtTestMain.cpp`
 
 **Interfaces:**
-- Consumes: `Photobox`, `GuestState`, `GuestScreen`, `SessionDescription` (Task 6), `Camera`, `LiveViewSink` (Task 5), `PixelBuffer` (Task 4), `Pbox::setupLogging` (Task 1).
+- Consumes: `Photobox`, `GuestState`, `GuestScreen`, `SessionDescription`, `Preview`, `PreviewObserver` (Task 6), `Camera`, `LiveViewSink` (Task 5), `PixelBuffer`, `PooledFrame`, `FramePool` (Task 4), `Pbox::setupLogging` (Task 1).
 - Produces (namespace `Pbox::Ui`, `photobox_library(... QT)`):
   - `class GuiDispatcher`: `explicit GuiDispatcher(QObject *context)`, `void post(std::move_only_function<void()>)` thread-safe, runs on the context's thread, drops tasks after the context is destroyed.
   - `class SessionListModel : public QAbstractListModel` with roles `sessionId` (QString), `name` (QString), `color` (QColor). `void setSessions(const std::vector<SessionDescription> &)` resets only if the list changed.
-  - `class PreviewImageProvider : public QQuickImageProvider` (Image type). `void store(std::uint64_t id, PixelBuffer)` keeps the two newest ids. `requestImage` for `"<id>"` wraps the buffer in a QImage (`Format_RGBA8888`) that shares the buffer. Mutex-guarded because Qt may call it from a loader thread.
-  - `class LiveViewBridge : public QObject`, property `QVideoSink *videoSink` (read/write). `LiveViewSink sink()` returns a callable for the camera. Frames arriving from any thread are coalesced: only the newest pending frame is kept, and it is delivered on the GUI thread.
+  - `class PreviewImageProvider : public QQuickImageProvider` (Image type). `void store(std::uint64_t id, PixelBuffer image)` takes ownership by moving the buffer into a `QImage` (`Format_RGBA8888`) whose cleanup function frees it, so no pixels are copied. From then on Qt's own implicit sharing handles the image's lifetime. It keeps the two newest ids. `requestImage` for `"<id>"` returns that `QImage`. Mutex-guarded because Qt may call it from a loader thread.
+  - `class LiveViewBridge : public QObject`, property `QVideoSink *videoSink` (read/write). `LiveViewSink sink()` returns a callable for the camera. Frames arriving from any thread are coalesced: only the newest pending frame is kept, an older pending one is dropped (and returns to its pool), and the newest is delivered on the GUI thread. The `QVideoFrame` wraps the `PooledFrame` through a `QAbstractVideoBuffer` subclass (public API since Qt 6.8), so pixels are not copied and the frame returns to the pool when Qt releases it.
   - `class GuestViewModel : public QObject`, `QML_ELEMENT`, `QML_UNCREATABLE`. Properties: `screen` (enum `Screen { Idle, Countdown, Capturing, Preview }` mirroring `GuestScreen`, `Q_ENUM`), `countdown` (int), `sessions` (`SessionListModel *`, CONSTANT), `previewSource` (QString, `"image://pbox-preview/<id>"` or empty), `liveView` (`LiveViewBridge *`, CONSTANT). `Q_INVOKABLE void startSession(const QString &id)`. Constructor `GuestViewModel(Photobox &, PreviewImageProvider &, QObject *parent = nullptr)` registers the observer and hops to the GUI thread with `GuiDispatcher`.
   - `class Backend : public QObject`, `QML_ELEMENT`, `QML_SINGLETON`, property `guest` (`GuestViewModel *`, CONSTANT). `static void setInstance(Backend *)` before loading QML, and `static Backend *create(QQmlEngine *, QJSEngine *)` returns that instance with C++ ownership.
   - `void Pbox::Ui::installQtMessageHandler()` forwarding Qt messages to quill (ported from the old logging lib).
 
 - [ ] **Step 1: Write the failing tests** (Catch2 with a custom `QtTestMain.cpp` creating a `QGuiApplication`, run with `QT_QPA_PLATFORM=offscreen`)
 
-`TestGuestViewModel.cpp` (with `ManualRuntime`, `TestCamera` and a real `Photobox`):
+`GuestViewModel.test.cpp` (with `ManualRuntime`, `TestCamera` and a real `Photobox`):
 - `"the view model mirrors the countdown"`: `startSession("single")`, `runReady()`, `processEvents()` → `screen == Countdown` and `countdown == 3`. Then a `QSignalSpy` on `countdownChanged`, and twice `advanceBy(1s)` followed by `processEvents()` → `countdown == 1` and `spy.count() == 2`.
 - `"sessions are exposed as a list model"`: `rowCount() == 1`, `data(index(0), sessionIdRole) == "single"`, color equals `QColor(0xC2185B)`.
 - `"a preview becomes an image source"`: drive a capture to `Preview`, `previewSource` starts with `"image://pbox-preview/"`, and `provider.requestImage(id, ...)` returns a non-null image of 2250×1500.
 - `"startSession from QML reaches the core"`: call `startSession("single")` on the view model, `runReady()`, `screen == Countdown`.
 
-`TestLiveViewBridge.cpp`:
-- `"bursts of frames keep only the newest"`: from a second `std::thread`, call the sink 100 times with frames tagged by seed, then `processEvents()`. The video sink received at most 2 frames and the last delivered one matches the last pushed seed.
+`LiveViewBridge.test.cpp`:
+- `"bursts of frames keep only the newest"`: from a second `std::thread`, call the sink 100 times with pool frames tagged by seed (pool capacity 4), then `processEvents()`. The video sink received at most 2 frames, the last delivered one matches the last pushed seed, and after the sink drops its frame the pool is full again.
 - `"no sink set means frames are dropped"`: pushing frames with `videoSink == nullptr` does not crash and allocates nothing pending (`hasPendingFrame() == false` helper, exposed for tests).
 
 - [ ] **Step 2: Run them to verify they fail**
@@ -594,11 +638,11 @@ Expected: compile errors.
 
 - [ ] **Step 3: Implement the bridge classes**
 
-`LiveViewBridge` stores the pending frame in an atomic shared slot and posts one GUI task only when the slot goes from empty to full. The GUI task builds a `QVideoFrame` (`Format_RGBA8888`) and calls `setVideoFrame`.
+`LiveViewBridge` keeps the pending frame in a mutex-guarded `std::optional<PooledFrame>` slot and posts one GUI task only when the slot goes from empty to full. The GUI task takes the frame, wraps it in a `QVideoFrame` (`Format_RGBA8888`) and calls `setVideoFrame`. `GuestViewModel` registers itself as the preview observer and hands each `Preview` to `PreviewImageProvider::store` on the GUI thread.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `QT_QPA_PLATFORM=offscreen ctest --preset developer -R "view model|live view|sessions|preview"`
+Run: `QT_QPA_PLATFORM=offscreen ctest --preset developer -R QtBridgeTests`
 Expected: PASS, 6 tests.
 
 - [ ] **Step 5: Commit**
