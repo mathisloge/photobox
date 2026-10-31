@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[codespell]
+# "ue" is how event folder names spell out the German "ü".
+ignore-words-list = ue
