@@ -66,13 +66,17 @@ Size readHeader(void *handle, std::span<const unsigned char> bytes)
 }
 
 // Picks the smallest factor of at most 1 that still covers the target, so the
-// result can be shown at the target size without visible upscaling.
-tjscalingfactor chooseScalingFactor(Size full, Size target)
+// result can be shown at the target size without visible upscaling. With a
+// bound, only factors whose output fits it count, and if none of those covers
+// the target the largest fitting one wins. Returns nothing if nothing fits.
+std::optional<tjscalingfactor> chooseScalingFactor(Size full, Size target, std::optional<Size> bound = std::nullopt)
 {
     int count{};
     const tjscalingfactor *factors = tj3GetScalingFactors(&count);
-    tjscalingfactor best = TJUNSCALED;
-    Size best_size = full;
+    std::optional<tjscalingfactor> smallest_covering;
+    std::optional<tjscalingfactor> largest_fitting;
+    int smallest_covering_width{std::numeric_limits<int>::max()};
+    int largest_fitting_width{0};
     for (const auto &factor : std::span{factors, static_cast<std::size_t>(count)})
     {
         if (factor.num > factor.denom)
@@ -80,14 +84,45 @@ tjscalingfactor chooseScalingFactor(Size full, Size target)
             continue;
         }
         const Size scaled{TJSCALED(full.width, factor), TJSCALED(full.height, factor)};
-        const bool covers = scaled.width >= target.width and scaled.height >= target.height;
-        if (covers and scaled.width < best_size.width)
+        if (bound.has_value() and (scaled.width > bound->width or scaled.height > bound->height))
         {
-            best = factor;
-            best_size = scaled;
+            continue;
+        }
+        if (scaled.width > largest_fitting_width)
+        {
+            largest_fitting = factor;
+            largest_fitting_width = scaled.width;
+        }
+        const bool covers = scaled.width >= target.width and scaled.height >= target.height;
+        if (covers and scaled.width < smallest_covering_width)
+        {
+            smallest_covering = factor;
+            smallest_covering_width = scaled.width;
         }
     }
-    return best;
+    return smallest_covering.has_value() ? smallest_covering : largest_fitting;
+}
+
+Handle makeDecoder()
+{
+    auto handle = makeHandle(TJINIT_DECOMPRESS);
+    // A photo cut short during transfer would otherwise decode with a grey
+    // bottom half and only a warning.
+    tj3Set(handle.get(), TJPARAM_STOPONWARNING, 1);
+    return handle;
+}
+
+void decodeTo(
+    void *handle, std::span<const unsigned char> bytes, tjscalingfactor factor, Size size, std::span<std::uint8_t> out)
+{
+    if (tj3SetScalingFactor(handle, factor) != 0)
+    {
+        fail(handle, "Could not set the JPEG scaling factor");
+    }
+    if (tj3Decompress8(handle, bytes.data(), bytes.size(), out.data(), size.width * 4, TJPF_RGBA) != 0)
+    {
+        fail(handle, "Could not decode the JPEG");
+    }
 }
 } // namespace
 
@@ -101,25 +136,34 @@ Size readJpegSize(std::span<const std::byte> jpeg)
 PixelBuffer decodeJpegScaled(std::span<const std::byte> jpeg, Size target)
 {
     const auto bytes = bytesOf(jpeg);
-    const auto handle = makeHandle(TJINIT_DECOMPRESS);
-    // A photo cut short during transfer would otherwise decode with a grey
-    // bottom half and only a warning.
-    tj3Set(handle.get(), TJPARAM_STOPONWARNING, 1);
+    const auto handle = makeDecoder();
     const Size full = readHeader(handle.get(), bytes);
-
-    const auto factor = chooseScalingFactor(full, target);
-    if (tj3SetScalingFactor(handle.get(), factor) != 0)
-    {
-        fail(handle.get(), "Could not set the JPEG scaling factor");
-    }
+    const auto factor = chooseScalingFactor(full, target).value_or(TJUNSCALED);
     const Size size{TJSCALED(full.width, factor), TJSCALED(full.height, factor)};
-
     PixelBuffer pixels{size};
-    if (tj3Decompress8(handle.get(), bytes.data(), bytes.size(), pixels.rgba().data(), size.width * 4, TJPF_RGBA) != 0)
-    {
-        fail(handle.get(), "Could not decode the JPEG");
-    }
+    decodeTo(handle.get(), bytes, factor, size, pixels.rgba());
     return pixels;
+}
+
+std::optional<PooledFrame> decodeJpegInto(std::span<const std::byte> jpeg, Size target, FramePool &pool)
+{
+    const auto bytes = bytesOf(jpeg);
+    const auto handle = makeDecoder();
+    const Size full = readHeader(handle.get(), bytes);
+    const auto chosen = chooseScalingFactor(full, target, pool.maxSize());
+    if (not chosen.has_value())
+    {
+        throw ImagingError{"The live view frame is too large for the frame pool"};
+    }
+    const tjscalingfactor factor = *chosen;
+    const Size size{TJSCALED(full.width, factor), TJSCALED(full.height, factor)};
+    // The frame is taken only now, so a bad header never ties up a buffer.
+    auto frame = pool.acquire(size);
+    if (frame.has_value())
+    {
+        decodeTo(handle.get(), bytes, factor, size, frame->rgba());
+    }
+    return frame;
 }
 
 EncodedImage encodeJpeg(ImageView pixels, int quality)

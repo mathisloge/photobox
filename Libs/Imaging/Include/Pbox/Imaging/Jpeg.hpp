@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <optional>
 #include <span>
+#include "FramePool.hpp"
 #include "Image.hpp"
 
 namespace Pbox
@@ -20,6 +22,16 @@ Size readJpegSize(std::span<const std::byte> jpeg);
  * never upscaled. Throws ImagingError.
  */
 PixelBuffer decodeJpegScaled(std::span<const std::byte> jpeg, Size target);
+
+/**
+ * Decodes a live view JPEG straight into a pool frame, so streaming allocates nothing.
+ *
+ * It picks the smallest scaling that covers the target and still fits the
+ * pool. If nothing covers the target, the largest size that fits wins.
+ * Returns nothing when the pool has no free frame. Throws ImagingError for bad
+ * data or when even the smallest scaling does not fit the pool.
+ */
+std::optional<PooledFrame> decodeJpegInto(std::span<const std::byte> jpeg, Size target, FramePool &pool);
 
 /// Throws ImagingError if the view does not hold width * height * 4 bytes.
 EncodedImage encodeJpeg(ImageView pixels, int quality = 90);

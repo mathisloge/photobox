@@ -114,6 +114,11 @@ std::optional<PooledFrame> FramePool::acquire(Size size)
     return PooledFrame{storage_, std::move(buffer), size};
 }
 
+Size FramePool::maxSize() const noexcept
+{
+    return max_size_;
+}
+
 std::size_t FramePool::available() const
 {
     const std::scoped_lock lock{storage_->mutex};

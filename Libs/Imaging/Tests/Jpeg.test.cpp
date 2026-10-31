@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <vector>
+#include <Pbox/Imaging/FramePool.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -92,4 +93,46 @@ TEST_CASE("A truncated JPEG is an error instead of a half grey image", "[imaging
 TEST_CASE("A negative image size is rejected", "[imaging]")
 {
     REQUIRE_THROWS_AS(Pbox::PixelBuffer({-1, 10}), Pbox::ImagingError);
+}
+
+TEST_CASE("decoding into a pool frame covers the target within the pool size", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1).view());
+    Pbox::FramePool pool{{1280, 960}, 1};
+    const auto frame = Pbox::decodeJpegInto(jpeg.bytes(), {640, 360}, pool);
+    REQUIRE(frame.has_value());
+    REQUIRE(frame->size() == Pbox::Size{800, 600});
+}
+
+TEST_CASE("the largest fitting size wins when nothing covers the target", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1).view());
+    Pbox::FramePool pool{{1280, 720}, 1};
+    const auto frame = Pbox::decodeJpegInto(jpeg.bytes(), {1280, 720}, pool);
+    REQUIRE(frame.has_value());
+    REQUIRE(frame->size() == Pbox::Size{800, 600});
+}
+
+TEST_CASE("an empty pool skips the frame", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1).view());
+    Pbox::FramePool pool{{1280, 960}, 1};
+    const auto held = pool.acquire({16, 16});
+    REQUIRE_FALSE(Pbox::decodeJpegInto(jpeg.bytes(), {640, 360}, pool).has_value());
+}
+
+TEST_CASE("a preview too large for the pool is an error", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1).view());
+    Pbox::FramePool pool{{64, 48}, 1};
+    REQUIRE_THROWS_AS(Pbox::decodeJpegInto(jpeg.bytes(), {64, 48}, pool), Pbox::ImagingError);
+    REQUIRE(pool.available() == 1);
+}
+
+TEST_CASE("corrupt bytes are an error when decoding into the pool", "[imaging]")
+{
+    const std::vector<std::byte> garbage(100, std::byte{0x42});
+    Pbox::FramePool pool{{1280, 960}, 1};
+    REQUIRE_THROWS_AS(Pbox::decodeJpegInto(garbage, {640, 360}, pool), Pbox::ImagingError);
+    REQUIRE(pool.available() == 1);
 }

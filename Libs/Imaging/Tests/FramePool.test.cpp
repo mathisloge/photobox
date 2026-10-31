@@ -62,3 +62,9 @@ TEST_CASE("frames return from another thread", "[framepool]")
     frame.reset();
     REQUIRE(pool.available() == 2);
 }
+
+TEST_CASE("the pool reports its max size", "[framepool]")
+{
+    const Pbox::FramePool pool{{640, 480}, 1};
+    REQUIRE(pool.maxSize() == Pbox::Size{640, 480});
+}

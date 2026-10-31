@@ -64,6 +64,7 @@ class FramePool
     std::optional<PooledFrame> acquire(Size size);
 
     std::size_t available() const;
+    Size maxSize() const noexcept;
 
   private:
     // Frames travel to the GUI thread and may outlive the camera that owns this
