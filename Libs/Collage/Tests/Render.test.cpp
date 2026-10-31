@@ -4,10 +4,14 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <Pbox/Collage/CollageTemplate.hpp>
 #include <Pbox/Collage/Render.hpp>
@@ -131,16 +135,37 @@ TEST_CASE("a wide photo fills a tall slot without stretching", "[collage][render
 {
     const auto collage = twoSlots();
     const auto print = collage.printSize();
-    auto wide = twoColours({3000, 1000}, {255, 0, 0}, {0, 0, 255});
-    const auto image = decoded(Pbox::renderCollage(collage, photos(std::move(wide), solid({0, 255, 0}))));
-    const int y = px(50, 100, print.height);
-    // The middle of the wide photo fills the slot, so both halves show and no background does.
-    const auto left_edge = pixelAt(image, px(10, 150, print.width) + 3, y);
-    const auto right_edge = pixelAt(image, px(70, 150, print.width) - 3, y);
-    REQUIRE(left_edge.r > 200);
-    REQUIRE(left_edge.b < 60);
-    REQUIRE(right_edge.b > 200);
-    REQUIRE(right_edge.r < 60);
+    // Red, green and blue thirds. A 3:1 photo in a 3:4 slot only shows its middle quarter
+    // when it is cropped, so every edge of the slot must be green.
+    Pbox::PixelBuffer bands{{3000, 1000}};
+    auto rgba = bands.rgba();
+    for (int y = 0; y < 1000; ++y)
+    {
+        for (int x = 0; x < 3000; ++x)
+        {
+            const auto at = (static_cast<std::size_t>(y) * 3000 + x) * 4;
+            rgba[at] = x < 1000 ? 255 : 0;
+            rgba[at + 1] = x >= 1000 and x < 2000 ? 255 : 0;
+            rgba[at + 2] = x >= 2000 ? 255 : 0;
+            rgba[at + 3] = 255;
+        }
+    }
+    const auto image = decoded(Pbox::renderCollage(collage, photos(Pbox::encodeJpeg(bands.view()), solid({0, 0, 0}))));
+    const int left = px(10, 150, print.width) + 4;
+    const int right = px(70, 150, print.width) - 4;
+    const int top = px(10, 100, print.height) + 4;
+    const int bottom = px(90, 100, print.height) - 4;
+    const int middle_x = px(40, 150, print.width);
+    const int middle_y = px(50, 100, print.height);
+    // Stretching would show red and blue at the sides. Letterboxing would show the background above and below.
+    for (const auto &[x, y] : {std::pair{left, middle_y}, {right, middle_y}, {middle_x, top}, {middle_x, bottom}})
+    {
+        const auto colour = pixelAt(image, x, y);
+        INFO("pixel " << x << "," << y << " is " << colour.r << "," << colour.g << "," << colour.b);
+        REQUIRE(colour.g > 200);
+        REQUIRE(colour.r < 60);
+        REQUIRE(colour.b < 60);
+    }
 }
 
 TEST_CASE("rendering matches the golden image", "[collage][render][golden]")
@@ -155,7 +180,7 @@ TEST_CASE("rendering matches the golden image", "[collage][render][golden]")
                                                      Pbox::prepareSlotPhoto(camera2.bytes(), slots->at(1).size)));
 
     const auto golden_file = kTestDir / "Golden" / "two-slots.jpg";
-    if (std::getenv("PBOX_UPDATE_GOLDEN") != nullptr)
+    if (const char *update = std::getenv("PBOX_UPDATE_GOLDEN"); update != nullptr and std::string_view{update} == "1")
     {
         std::ofstream{golden_file, std::ios::binary}.write(reinterpret_cast<const char *>(rendered.bytes().data()),
                                                            static_cast<std::streamsize>(rendered.bytes().size()));
@@ -191,6 +216,13 @@ TEST_CASE("an unknown slot id fails the render", "[collage][render]")
 {
     std::vector<Pbox::SlotPhoto> wrong;
     wrong.push_back({.slot_id = "photo9", .jpeg = solid({1, 2, 3})});
+    REQUIRE_THROWS_AS(Pbox::renderCollage(twoSlots(), wrong), Pbox::CollageError);
+}
+
+TEST_CASE("only photo slots can be filled", "[collage][render]")
+{
+    std::vector<Pbox::SlotPhoto> wrong;
+    wrong.push_back({.slot_id = "frame", .jpeg = solid({1, 2, 3})});
     REQUIRE_THROWS_AS(Pbox::renderCollage(twoSlots(), wrong), Pbox::CollageError);
 }
 

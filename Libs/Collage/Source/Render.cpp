@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Collage/Render.hpp"
+#include <algorithm>
+#include <cstdint>
 #include <format>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <lunasvg.h>
@@ -31,10 +33,12 @@ EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotP
     {
         throw CollageError{"the template is not a valid SVG"};
     }
+    const auto slot_ids = collage.slotIds();
     for (const auto &photo : photos)
     {
         auto slot = document->getElementById(photo.slot_id);
-        if (slot.isNull())
+        // Only <image> slots can take a photo. Any other element would ignore it without an error.
+        if (slot.isNull() or not std::ranges::contains(slot_ids, photo.slot_id))
         {
             throw CollageError{std::format("the template has no photo slot '{}'", photo.slot_id)};
         }

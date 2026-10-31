@@ -8,6 +8,8 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <system_error>
+#include <utility>
 #include <lunasvg.h>
 
 namespace Pbox
@@ -32,19 +34,32 @@ CollageTemplate::CollageTemplate(std::string svg, Size print_size, std::vector<C
 
 std::expected<CollageTemplate, std::string> CollageTemplate::load(const std::filesystem::path &file)
 {
+    const std::string cannot_read{"the template file cannot be read"};
+    std::error_code error;
+    if (not std::filesystem::is_regular_file(file, error))
+    {
+        return std::unexpected(cannot_read);
+    }
     std::ifstream stream{file, std::ios::binary};
     if (not stream)
     {
-        return std::unexpected(std::string{"the template file cannot be read"});
+        return std::unexpected(cannot_read);
     }
+    // A read error inside the stream buffer throws, while a short read only sets badbit.
+    std::string svg;
     try
     {
-        return fromSvg(std::string{std::istreambuf_iterator<char>{stream}, {}});
+        svg.assign(std::istreambuf_iterator<char>{stream}, {});
     }
     catch (const std::ios_base::failure &)
     {
-        return std::unexpected(std::string{"the template file cannot be read"});
+        return std::unexpected(cannot_read);
     }
+    if (stream.bad())
+    {
+        return std::unexpected(cannot_read);
+    }
+    return fromSvg(std::move(svg));
 }
 
 std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string svg)
@@ -67,7 +82,13 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
     for (const auto &element : document->querySelectorAll("image[id]"))
     {
         const auto box = element.getGlobalBoundingBox();
-        slots.push_back({.id = element.getAttribute("id"), .size = {rounded(box.w * scale), rounded(box.h * scale)}});
+        const Size size{rounded(box.w * scale), rounded(box.h * scale)};
+        // A slot without width or height can never show a photo, so the template is broken.
+        if (size.width <= 0 or size.height <= 0)
+        {
+            return std::unexpected(std::format("the photo slot '{}' has no size", element.getAttribute("id")));
+        }
+        slots.push_back({.id = element.getAttribute("id"), .size = size});
     }
     return CollageTemplate{std::move(svg), print_size, std::move(slots)};
 }

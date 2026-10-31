@@ -40,7 +40,14 @@ struct CollageSlot
 class CollageTemplate
 {
   public:
+    /**
+     * Reads and measures a template file.
+     *
+     * @returns a message for the admin when the file cannot be read, is not an
+     * SVG, has no size or has a photo slot without a size.
+     */
     static std::expected<CollageTemplate, std::string> load(const std::filesystem::path &file);
+    /// Measures a template that is already in memory. Fails like load().
     static std::expected<CollageTemplate, std::string> fromSvg(std::string svg);
 
     /// Capped at 4000 pixels on the longer side, so a mistaken template cannot exhaust memory.

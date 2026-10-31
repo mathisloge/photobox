@@ -14,7 +14,9 @@ namespace Pbox
 /// One photo for one slot, already at the slot's size.
 struct SlotPhoto
 {
+    /// The id of the slot this photo fills.
     std::string slot_id;
+    /// The photo from prepareSlotPhoto().
     EncodedImage jpeg;
 };
 
@@ -32,7 +34,9 @@ EncodedImage prepareSlotPhoto(std::span<const std::byte> camera_jpeg, Size slot)
  * Each photo fills its slot and is cropped in the middle, so it is never
  * stretched. Everything the template draws after a slot, such as a frame,
  * stays on top. A slot without a photo shows what the template has there.
- * Safe to call from several threads at once. Throws CollageError.
+ * Safe to call from several threads at once. Throws CollageError for an id
+ * that is not a photo slot or a failed render, and ImagingError when the
+ * result cannot be encoded.
  */
 EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotPhoto> photos);
 } // namespace Pbox
