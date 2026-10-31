@@ -20,7 +20,7 @@
 
 namespace Pbox::Testing
 {
-/// What the scripted camera answers next. A missing answer for a preview repeats the last good one.
+/// What the scripted camera answers next. Without a scripted answer, a preview returns steady_preview or fails.
 using Answer = std::variant<EncodedImage, std::exception_ptr>;
 
 /// Everything a test wants to script or observe, shared with the devices the factory hands out.
@@ -32,6 +32,7 @@ struct FakeCameraScript
     std::deque<Answer> captures;
     std::map<std::string, GPhoto2::Widget, std::less<>> widgets;
     std::vector<std::pair<std::string, std::string>> writes;
+    std::atomic_int connects{0};
     int preview_calls{0};
     int capture_calls{0};
     int devices_destroyed{0};
@@ -149,17 +150,14 @@ class FakeFactory final : public GPhoto2::DeviceFactory
         Fail,
     };
 
-    FakeFactory(std::shared_ptr<FakeCameraScript> script,
-                std::shared_ptr<std::atomic_int> connects,
-                std::deque<Next> plan)
+    FakeFactory(std::shared_ptr<FakeCameraScript> script, std::deque<Next> plan)
         : script_{std::move(script)}
-        , connects_{std::move(connects)}
         , plan_{std::move(plan)}
     {}
 
     std::unique_ptr<GPhoto2::Device> connect() override
     {
-        ++*connects_;
+        ++script_->connects;
         const auto next = plan_.empty() ? Next::Device : plan_.front();
         if (not plan_.empty())
         {
@@ -179,7 +177,6 @@ class FakeFactory final : public GPhoto2::DeviceFactory
 
   private:
     std::shared_ptr<FakeCameraScript> script_;
-    std::shared_ptr<std::atomic_int> connects_;
     std::deque<Next> plan_;
 };
 } // namespace Pbox::Testing

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <optional>
@@ -16,6 +17,7 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <exec/async_scope.hpp>
+#include <exec/when_any.hpp>
 #include "CameraRig.hpp"
 
 using namespace std::chrono_literals;
@@ -32,15 +34,30 @@ TEST_CASE("connecting reports Connecting and then Ok", "[gphoto2camera]")
     Rig rig;
     rig.manual.executor.runReady();
     REQUIRE(rig.health_log == std::vector{DeviceHealth::Connecting, DeviceHealth::Ok});
-    REQUIRE(*rig.connects == 1);
+    REQUIRE(rig.script->connects == 1);
 }
 
 TEST_CASE("without a camera it retries every reconnect interval", "[gphoto2camera]")
 {
     Rig rig{{Next::NoCamera, Next::NoCamera, Next::NoCamera}};
     rig.manual.executor.advanceBy(3s);
-    REQUIRE(*rig.connects == 4);
+    REQUIRE(rig.script->connects == 4);
     REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
+}
+
+TEST_CASE("a camera that keeps failing to open stays in error", "[gphoto2camera]")
+{
+    Rig rig{{Next::Fail, Next::Fail}};
+    rig.manual.executor.advanceBy(1500ms);
+    REQUIRE(rig.script->connects == 2);
+    REQUIRE(rig.health_log == std::vector{DeviceHealth::Connecting, DeviceHealth::Error});
+}
+
+TEST_CASE("an unplugged camera after an error reports connecting", "[gphoto2camera]")
+{
+    Rig rig{{Next::Fail, Next::NoCamera}};
+    rig.manual.executor.advanceBy(1500ms);
+    REQUIRE(rig.health_log == std::vector{DeviceHealth::Connecting, DeviceHealth::Error, DeviceHealth::Connecting});
 }
 
 TEST_CASE("a camera that fails to open reports an error and retries", "[gphoto2camera]")
@@ -116,7 +133,7 @@ TEST_CASE("repeated preview failures reconnect", "[gphoto2camera]")
     rig.camera.setLiveViewSink([](Pbox::PooledFrame) {});
     rig.manual.executor.advanceBy(1s);
     REQUIRE(std::ranges::count(rig.health_log, DeviceHealth::Connecting) >= 2);
-    REQUIRE(*rig.connects == 2);
+    REQUIRE(rig.script->connects == 2);
 }
 
 TEST_CASE("a failed capture reports the camera loss before the error", "[gphoto2camera]")
@@ -132,7 +149,7 @@ TEST_CASE("a failed capture reports the camera loss before the error", "[gphoto2
     REQUIRE(rig.events[0] == "lost");
     REQUIRE(rig.events[1] == "failed");
     rig.manual.executor.advanceBy(1s);
-    REQUIRE(*rig.connects == 2);
+    REQUIRE(rig.script->connects == 2);
     REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
 }
 
@@ -148,7 +165,7 @@ TEST_CASE("a busy camera is asked again until it takes the photo", "[gphoto2came
     REQUIRE(rig.photo.has_value());
     REQUIRE(rig.script->capture_calls == 3);
     REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
-    REQUIRE(*rig.connects == 1);
+    REQUIRE(rig.script->connects == 1);
 }
 
 TEST_CASE("a camera that stays busy fails the capture but stays connected", "[gphoto2camera]")
@@ -160,10 +177,13 @@ TEST_CASE("a camera that stays busy fails the capture but stays connected", "[gp
         rig.script->captures.emplace_back(busy());
     }
     rig.capture();
-    rig.manual.executor.advanceBy(4s);
+    rig.manual.executor.advanceBy(2s);
+    REQUIRE_FALSE(rig.failed);
+    REQUIRE_FALSE(rig.photo.has_value());
+    rig.manual.executor.advanceBy(2s);
     REQUIRE(rig.failed);
     REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
-    REQUIRE(*rig.connects == 1);
+    REQUIRE(rig.script->connects == 1);
 }
 
 TEST_CASE("a stopped capture leaves the queue", "[gphoto2camera]")
@@ -204,16 +224,33 @@ TEST_CASE("stopping a capture that is already running completes at once", "[gpho
     script->block_capture = true;
     script->captures.emplace_back(jpeg({300, 200}));
     script->captures.emplace_back(jpeg({300, 200}, 2));
-    Pbox::GPhoto2Camera camera{
-        Pbox::ExecutorScheduler{camera_thread},
-        {.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
-        std::make_unique<FakeFactory>(script, std::make_shared<std::atomic_int>(0), std::deque<Next>{})};
+    const Pbox::ExecutorScheduler core_scheduler{core};
+    Pbox::GPhoto2Camera camera{Pbox::ExecutorScheduler{camera_thread},
+                               {.core = core_scheduler, .workers = Pbox::ExecutorScheduler{workers}},
+                               std::make_unique<FakeFactory>(script, std::deque<Next>{})};
     camera.setHealthObserver([](DeviceHealth) {});
 
     stdexec::inplace_stop_source stop;
     std::atomic_bool done{false};
     std::atomic_bool was_stopped{false};
     exec::async_scope scope;
+    // A failed check must still release the device and shut down, or the camera's destructor ends the whole run.
+    struct CleanUp
+    {
+        Pbox::Testing::FakeCameraScript &script;
+        exec::async_scope &scope;
+        Pbox::GPhoto2Camera &camera;
+        ~CleanUp()
+        {
+            {
+                const std::scoped_lock lock{script.mutex};
+                script.block_capture = false;
+            }
+            script.capture_released.notify_all();
+            stdexec::sync_wait(scope.on_empty());
+            stdexec::sync_wait(camera.shutdown());
+        }
+    } clean_up{*script, scope, camera};
     scope.spawn(stdexec::write_env(camera.capture(), stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
                 stdexec::then([&](Pbox::EncodedImage) { done = true; }) |
                 stdexec::upon_error([&](std::exception_ptr) noexcept { done = true; }) |
@@ -238,10 +275,16 @@ TEST_CASE("stopping a capture that is already running completes at once", "[gpho
         script->block_capture = false;
     }
     script->capture_released.notify_all();
-    auto second = stdexec::sync_wait(camera.capture());
+    auto [second] = stdexec::sync_wait(exec::when_any(camera.capture() | stdexec::then([](Pbox::EncodedImage image) {
+                                                          return std::optional{std::move(image)};
+                                                      }),
+                                                      core_scheduler.schedule_after(5s) | stdexec::then([] {
+                                                          return std::optional<Pbox::EncodedImage>{};
+                                                      })))
+                        .value();
     REQUIRE(second.has_value());
-    stdexec::sync_wait(scope.on_empty());
-    stdexec::sync_wait(camera.shutdown());
+    const auto expected = jpeg({300, 200}, 2);
+    REQUIRE(std::ranges::equal(second->bytes(), expected.bytes()));
 }
 
 TEST_CASE("shutdown closes the device and stops all timers", "[gphoto2camera]")
@@ -252,7 +295,7 @@ TEST_CASE("shutdown closes the device and stops all timers", "[gphoto2camera]")
         script = rig.script;
         rig.manual.executor.runReady();
         rig.camera.setLiveViewSink([](Pbox::PooledFrame) {});
-        Pbox::Testing::drive(rig.manual.executor, rig.camera.shutdown());
+        rig.shutdown();
         REQUIRE(rig.manual.executor.pendingTimers() == 0);
     }
     REQUIRE(script->devices_destroyed == 1);
@@ -263,6 +306,32 @@ TEST_CASE("captures queued at shutdown complete stopped", "[gphoto2camera]")
     Rig rig{{Next::NoCamera, Next::NoCamera, Next::NoCamera}};
     rig.capture();
     rig.manual.executor.runReady();
-    Pbox::Testing::drive(rig.manual.executor, rig.camera.shutdown());
+    rig.shutdown();
     REQUIRE(rig.stopped);
+}
+
+TEST_CASE("the camera loop resumes on the camera thread after decoding on the workers", "[gphoto2camera][coroutine]")
+{
+    Pbox::Testing::ManualExecutor camera_thread;
+    Pbox::Testing::ManualExecutor core;
+    Pbox::Testing::ManualExecutor workers;
+    auto script = std::make_shared<Pbox::Testing::FakeCameraScript>();
+    script->steady_preview = jpeg({1024, 680});
+    Pbox::GPhoto2Camera camera{Pbox::ExecutorScheduler{camera_thread},
+                               {.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
+                               std::make_unique<FakeFactory>(script, std::deque<Next>{})};
+    camera.setHealthObserver([](DeviceHealth) {});
+    int frames{0};
+    camera.setLiveViewSink([&](Pbox::PooledFrame) { ++frames; });
+    camera_thread.advanceBy(40ms);
+    REQUIRE(script->preview_calls == 1);
+    // The preview was taken on the camera thread and its decoding waits for the workers.
+    REQUIRE(camera_thread.runReady() == 0);
+    REQUIRE(workers.runReady() > 0);
+    // The decode ran on the workers. Handing the frame to the sink belongs to the camera thread.
+    REQUIRE(frames == 0);
+    REQUIRE(camera_thread.runReady() > 0);
+    REQUIRE(frames == 1);
+    REQUIRE(core.runReady() == 0);
+    Pbox::Testing::drive(camera_thread, camera.shutdown());
 }

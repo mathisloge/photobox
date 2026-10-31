@@ -186,7 +186,7 @@ TEST_CASE("desired settings are applied after every reconnect", "[gphoto2camera]
     rig.script->captures.emplace_back(broken());
     rig.capture();
     rig.manual.executor.advanceBy(1100ms);
-    REQUIRE(*rig.connects == 2);
+    REQUIRE(rig.script->connects == 2);
     REQUIRE(std::ranges::count(rig.writes(), Write{"iso", "400"}) == 2);
 }
 
@@ -207,4 +207,16 @@ TEST_CASE("a failing desired setting does not block the connect", "[gphoto2camer
     rig.manual.executor.advanceBy(1100ms);
     REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
     REQUIRE(rig.writes() == std::vector<Write>{{"iso", "400"}});
+}
+
+TEST_CASE("settings work that has not run when shutdown begins completes stopped", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    bool was_stopped{false};
+    rig.scope.spawn(rig.camera.readSettings() | stdexec::then([](std::vector<CameraSetting>) {}) |
+                    stdexec::upon_error([](std::exception_ptr) noexcept {}) |
+                    stdexec::upon_stopped([&]() noexcept { was_stopped = true; }));
+    rig.shutdown();
+    REQUIRE(was_stopped);
 }

@@ -23,21 +23,32 @@
 
 namespace Pbox
 {
+/// Tuning for GPhoto2Camera. The defaults suit a Canon EOS on a Raspberry Pi.
 struct GPhoto2CameraOptions
 {
+    /// The size the live view is shown at. Previews are decoded to the smallest size that covers it.
     Size live_view_target{1280, 720};
     /// Big enough for common Canon and Nikon previews, small enough for a Raspberry Pi.
     Size live_view_max{1280, 960};
+    /// How many decoded frames can be on their way to the screen at once.
     std::size_t live_view_buffers{3};
+    /// The pause between two previews, which leaves the camera time for other calls.
     std::chrono::milliseconds live_view_interval{40};
+    /// How often a missing or broken camera is looked for again.
     std::chrono::milliseconds reconnect_interval{1000};
+    /// How long to wait before asking a busy camera again for the photo.
     std::chrono::milliseconds busy_retry_interval{250};
+    /// How long a camera may stay busy before the photo fails.
     std::chrono::milliseconds busy_retry_limit{3000};
+    /// Failed previews in a row after which the camera counts as gone.
     int preview_failures_before_reconnect{5};
 };
 
 namespace Detail
 {
+template <class Receiver>
+struct CaptureOperation;
+
 /// One requested photo. Whoever claims it first completes it, so a stop and a late photo never collide.
 struct CaptureRequest
 {
@@ -57,9 +68,11 @@ struct CaptureRequest
         return claimed.load();
     }
 
-    // Only called by whoever won tryClaim().
+    /// Completes the capture with its photo. Only whoever won tryClaim() calls it.
     virtual void deliver(EncodedImage photo) noexcept = 0;
+    /// Completes the capture with an error. Only whoever won tryClaim() calls it.
     virtual void fail(std::exception_ptr error) noexcept = 0;
+    /// Completes the capture as stopped. Only whoever won tryClaim() calls it.
     virtual void stop() noexcept = 0;
 
   private:
@@ -101,28 +114,39 @@ class GPhoto2Camera final : public Camera, public CameraSettings
      * Stops the camera loop and closes the device.
      *
      * Waiting captures complete stopped. A device call that is running when
-     * this is called finishes first. No other call is allowed afterwards.
+     * this is called finishes first. The core and the camera thread must keep
+     * running until this completes, because stopped captures finish on the core
+     * and the device is closed on the camera thread. Stop the captures you still
+     * wait for before calling this. No other call is allowed afterwards.
      */
     auto shutdown()
     {
         stopping_ = true;
         scope_.request_stop();
-        return scope_.on_empty() | stdexec::then([this]() noexcept { finishShutdown(); });
+        return scope_.on_empty() | stdexec::continues_on(camera_thread_) |
+               stdexec::then([this]() noexcept { finishShutdown(); });
     }
 
-    /// Used by capture operations to hand their request to the camera thread.
+  private:
+    template <class Receiver>
+    friend struct Detail::CaptureOperation;
+
+    /// Hands a capture to the camera thread.
     void enqueue(std::shared_ptr<Detail::CaptureRequest> request);
-    /// Completes a stopped request on the core, never inside a stop callback.
+    /// Completes a stopped capture on the core, never inside its stop callback.
     void completeStopped(std::shared_ptr<Detail::CaptureRequest> request);
 
-  private:
     exec::task<void> run();
     exec::task<void> connect();
     exec::task<void> captureOldest();
     exec::task<void> previewOnce();
+    /// Forgets the device and reports Connecting, so the loop looks for the camera again.
     void dropDevice();
+    /// The open device, or GPhoto2::Error when no camera is connected.
     GPhoto2::Device &connectedDevice();
+    /// Writes one curated setting under the first name the camera knows.
     void applySettingTo(GPhoto2::Device &device, std::string_view id, std::string_view value);
+    /// Applies the event's settings to a freshly opened camera and only logs what it rejects.
     void applyDesiredSettings();
     void setHealth(DeviceHealth health);
     void finishShutdown() noexcept;

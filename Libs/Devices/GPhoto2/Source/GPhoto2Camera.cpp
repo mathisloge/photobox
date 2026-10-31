@@ -34,11 +34,12 @@ std::string describe(const std::exception_ptr &error)
     }
 }
 
-template <class Receiver>
-struct CaptureOperation;
+} // namespace
 
+namespace Detail
+{
 template <class Receiver>
-struct Request final : Detail::CaptureRequest
+struct Request final : CaptureRequest
 {
     explicit Request(CaptureOperation<Receiver> *operation)
         : operation{operation}
@@ -58,14 +59,19 @@ struct CaptureOperation
     using operation_state_concept = stdexec::operation_state_t;
     using StopToken = stdexec::stop_token_of_t<stdexec::env_of_t<Receiver>>;
 
+    enum Phase : std::uint8_t
+    {
+        Starting,
+        Started,
+        StoppedWhileStarting,
+    };
+
     struct OnStop
     {
         CaptureOperation *self;
         void operator()() const noexcept
         {
-            // Completing here could destroy this callback while it runs, so the
-            // stop is completed on the core instead.
-            self->camera->completeStopped(self->request);
+            self->stopRequested();
         }
     };
 
@@ -78,6 +84,7 @@ struct CaptureOperation
     Receiver receiver;
     std::shared_ptr<Request<Receiver>> request;
     std::optional<stdexec::stop_callback_for_t<StopToken, OnStop>> on_stop;
+    std::atomic<Phase> phase{Starting};
 
     void start() & noexcept
     {
@@ -88,8 +95,28 @@ struct CaptureOperation
             return;
         }
         request = std::make_shared<Request<Receiver>>(this);
+        // Once the request is handed over, the operation can complete and be
+        // gone at any moment, so only these copies are used from then on.
+        auto *const owner = camera;
+        auto handed_over = request;
         on_stop.emplace(std::move(token), OnStop{this});
-        camera->enqueue(request);
+        if (phase.exchange(Started) == StoppedWhileStarting)
+        {
+            owner->completeStopped(std::move(handed_over));
+            return;
+        }
+        owner->enqueue(std::move(handed_over));
+    }
+
+    void stopRequested() noexcept
+    {
+        // A stop that arrives while start() still runs is left to start(), which
+        // completes it once it no longer touches the operation. Completing here
+        // could destroy this callback while it runs, so the stop goes to the core.
+        if (phase.exchange(StoppedWhileStarting) == Started)
+        {
+            camera->completeStopped(request);
+        }
     }
 };
 
@@ -113,7 +140,10 @@ void Request<Receiver>::stop() noexcept
     operation->on_stop.reset();
     stdexec::set_stopped(std::move(operation->receiver));
 }
+} // namespace Detail
 
+namespace
+{
 struct GPhoto2CaptureSender
 {
     using sender_concept = stdexec::sender_t;
@@ -122,9 +152,9 @@ struct GPhoto2CaptureSender
     GPhoto2Camera *camera;
 
     template <stdexec::receiver Receiver>
-    CaptureOperation<Receiver> connect(Receiver receiver) const
+    Detail::CaptureOperation<Receiver> connect(Receiver receiver) const
     {
-        return CaptureOperation<Receiver>{*camera, std::move(receiver)};
+        return Detail::CaptureOperation<Receiver>{*camera, std::move(receiver)};
     }
 };
 
@@ -133,6 +163,14 @@ void stopUnlessClaimed(Detail::CaptureRequest &request) noexcept
     if (request.tryClaim())
     {
         request.stop();
+    }
+}
+
+void requireKnownSetting(std::string_view id)
+{
+    if (GPhoto2::namesFor(id).empty())
+    {
+        throw std::invalid_argument{std::format("'{}' is not a camera setting", id)};
     }
 }
 
@@ -149,20 +187,18 @@ std::optional<GPhoto2::Widget> resolve(GPhoto2::Device &device, std::string_view
     return std::nullopt;
 }
 
-// Runs one piece of settings work on the camera thread. Nesting it in the
-// scope makes shutdown wait for it, and it completes stopped once shutdown began.
+/**
+ * Runs one piece of settings work on the camera thread.
+ *
+ * Nesting it in the scope makes shutdown wait for it. Work that has not run
+ * yet when shutdown begins completes stopped.
+ */
 template <class Work>
 auto onCameraThread(exec::async_scope &scope, ExecutorScheduler camera_thread, Work work)
 {
     return scope.nest(stdexec::starts_on(camera_thread, stdexec::just() | stdexec::then(std::move(work))));
 }
 
-auto logErrors()
-{
-    return stdexec::upon_error([](std::exception_ptr error) noexcept {
-        LOG_ERROR(logger_gphoto2_camera(), "A camera step failed: {}", describe(error));
-    });
-}
 } // namespace
 
 GPhoto2Camera::GPhoto2Camera(ExecutorScheduler camera_thread,
@@ -176,7 +212,13 @@ GPhoto2Camera::GPhoto2Camera(ExecutorScheduler camera_thread,
     , pool_{options.live_view_max, options.live_view_buffers}
 {
     // Started on the camera thread, so every step of the loop resumes there.
-    scope_.spawn(stdexec::starts_on(camera_thread_, run()) | logErrors());
+    // A loop that ends with an error leaves the camera unusable, which guests
+    // see as an error instead of a camera that seems to connect forever.
+    scope_.spawn(stdexec::starts_on(camera_thread_, run()) |
+                 stdexec::upon_error([this](std::exception_ptr error) noexcept {
+                     LOG_ERROR(logger_gphoto2_camera(), "The camera loop failed: {}", describe(error));
+                     setHealth(DeviceHealth::Error);
+                 }));
 }
 
 GPhoto2Camera::~GPhoto2Camera()
@@ -273,12 +315,8 @@ exec::task<void> GPhoto2Camera::run()
 
 exec::task<void> GPhoto2Camera::connect()
 {
-    // A camera that keeps failing to open stays in Error instead of flickering
-    // through Connecting on every retry. Only this thread writes the health.
-    if (health_ != DeviceHealth::Error)
-    {
-        setHealth(DeviceHealth::Connecting);
-    }
+    // The health only changes with the outcome. A camera that keeps failing to
+    // open therefore stays in Error instead of flickering on every retry.
     std::exception_ptr failure;
     try
     {
@@ -297,6 +335,7 @@ exec::task<void> GPhoto2Camera::connect()
     }
     if (device_ == nullptr)
     {
+        setHealth(DeviceHealth::Connecting);
         co_await camera_thread_.schedule_after(options_.reconnect_interval);
         co_return;
     }
@@ -393,18 +432,23 @@ exec::task<void> GPhoto2Camera::previewOnce()
         }
         co_return;
     }
-    auto frame = co_await (stdexec::schedule(runtime_.workers) |
-                           stdexec::then([this, &preview]() noexcept -> std::optional<PooledFrame> {
-                               try
-                               {
-                                   return decodeJpegInto(preview->bytes(), options_.live_view_target, pool_);
-                               }
-                               catch (const std::exception &error)
-                               {
-                                   LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame: {}", error.what());
-                                   return std::nullopt;
-                               }
-                           }));
+    auto frame = co_await (
+        stdexec::schedule(runtime_.workers) | stdexec::then([this, &preview]() noexcept -> std::optional<PooledFrame> {
+            try
+            {
+                auto decoded = decodeJpegInto(preview->bytes(), options_.live_view_target, pool_);
+                if (not decoded.has_value())
+                {
+                    LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame because every buffer is in use");
+                }
+                return decoded;
+            }
+            catch (const std::exception &error)
+            {
+                LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame: {}", error.what());
+                return std::nullopt;
+            }
+        }));
     // Back on the camera thread, where the sink lives.
     if (frame.has_value() and sink_)
     {
@@ -442,6 +486,7 @@ GPhoto2::Device &GPhoto2Camera::connectedDevice()
 
 void GPhoto2Camera::applySettingTo(GPhoto2::Device &device, std::string_view id, std::string_view value)
 {
+    requireKnownSetting(id);
     const auto widget = resolve(device, id);
     if (not widget.has_value())
     {
@@ -494,10 +539,8 @@ SettingsSender GPhoto2Camera::readSettings()
 DoneSender GPhoto2Camera::applySetting(std::string id, std::string value)
 {
     return onCameraThread(scope_, camera_thread_, [this, id = std::move(id), value = std::move(value)] {
-        if (GPhoto2::namesFor(id).empty())
-        {
-            throw std::invalid_argument{std::format("'{}' is not a camera setting", id)};
-        }
+        // An unknown id is reported as such even without a camera.
+        requireKnownSetting(id);
         applySettingTo(connectedDevice(), id, value);
     });
 }

@@ -46,7 +46,7 @@ struct Rig
         : factory_plan{std::move(plan)}
         , camera{Pbox::ExecutorScheduler{manual.executor},
                  manual.runtime(),
-                 std::make_unique<FakeFactory>(script, connects, factory_plan),
+                 std::make_unique<FakeFactory>(script, factory_plan),
                  options}
     {
         camera.setHealthObserver([this](DeviceHealth health) {
@@ -61,7 +61,17 @@ struct Rig
 
     ~Rig()
     {
-        drive(manual.executor, camera.shutdown());
+        shutdown();
+    }
+
+    /// Shuts the camera down once, so a test can check what shutdown left behind.
+    void shutdown()
+    {
+        if (not shut_down)
+        {
+            shut_down = true;
+            drive(manual.executor, camera.shutdown());
+        }
     }
 
     void capture()
@@ -78,7 +88,6 @@ struct Rig
     }
 
     std::shared_ptr<FakeCameraScript> script{std::make_shared<FakeCameraScript>()};
-    std::shared_ptr<std::atomic_int> connects{std::make_shared<std::atomic_int>(0)};
     std::deque<Next> factory_plan;
     Pbox::Testing::ManualRuntime manual;
     Pbox::GPhoto2Camera camera;
@@ -88,5 +97,6 @@ struct Rig
     std::optional<Pbox::EncodedImage> photo;
     bool failed{false};
     bool stopped{false};
+    bool shut_down{false};
 };
 } // namespace Pbox::Testing
