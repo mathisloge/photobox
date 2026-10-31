@@ -4,6 +4,9 @@
 
 #include "Pbox/Sessions/Presenter.hpp"
 #include <utility>
+#include <Pbox/Logging/Logger.hpp>
+
+DEFINE_LOGGER(presenter);
 
 namespace Pbox
 {
@@ -12,6 +15,16 @@ Presenter::Presenter(SessionContext &context, SessionView &view, PrintRules rule
     , view_{view}
     , rules_{rules}
 {}
+
+Presenter::~Presenter()
+{
+    // Only a shutdown ends a session without end(), so these copies are lost.
+    if (offerOpen() and view_.print->copies > 0)
+    {
+        LOG_WARNING(
+            logger_presenter(), "{} counted copies were not printed, because the box shut down", view_.print->copies);
+    }
+}
 
 void Presenter::show(PixelBuffer preview, EncodedImage printable)
 {
@@ -40,9 +53,15 @@ void Presenter::show(PixelBuffer preview, EncodedImage printable)
 
 bool Presenter::press()
 {
-    if (not offerOpen())
+    if (not showing_ or not view_.print.has_value())
     {
         return false;
+    }
+    // Guests often press a few more times after the copies went out. That
+    // must not start a new session, so the press is taken and ignored.
+    if (view_.print->sent)
+    {
+        return true;
     }
     ++view_.print->copies;
     // There is nothing left to wait for once guests asked for all they can get.

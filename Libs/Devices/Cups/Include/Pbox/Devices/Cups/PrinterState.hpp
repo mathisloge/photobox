@@ -23,7 +23,8 @@ struct PrinterState
  *
  * A stopped printer, or any reason other than "none", is a problem. Reasons
  * that end in "-report" or "-warning" are only hints, such as low toner, and
- * are left out.
+ * are left out, except "offline-report", which is how CUPS says a printer was
+ * unplugged. The reasons CUPS sets during every normal print are left out too.
  */
 PrinterState printerState(int ipp_state, const std::vector<std::string> &reasons);
 } // namespace Pbox

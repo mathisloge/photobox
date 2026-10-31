@@ -156,3 +156,24 @@ TEST_CASE("a stopped job completes at once while the printer thread is stuck", "
     // The health check gave up after its timeout, so shutdown did not wait forever.
     REQUIRE(std::chrono::steady_clock::now() - started < 5s);
 }
+
+TEST_CASE("shutdown does not wait for a printer that stops answering", "[cups][printer]")
+{
+    const Pbox::Testing::LocalSocket silent{true};
+    std::optional<PrinterRig> rig{
+        std::in_place,
+        Pbox::CupsPrinterOptions{.destination = std::format("ipp://127.0.0.1:{}/ipp/print", silent.port()),
+                                 .health_interval = 1h,
+                                 .timeout = 20s}};
+    exec::async_scope scope;
+    scope.spawn(rig->printer.print({.image = Pbox::EncodedImage{photo()}, .copies = 1}) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}));
+    // The health check is now waiting for an answer that never comes.
+    std::this_thread::sleep_for(200ms);
+    const auto started = std::chrono::steady_clock::now();
+    scope.request_stop();
+    stdexec::sync_wait(scope.on_empty());
+    rig.reset();
+    // Far below the 20 s timeout, so the wait was cut short and did not run out.
+    REQUIRE(std::chrono::steady_clock::now() - started < 5s);
+}

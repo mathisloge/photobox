@@ -5,8 +5,15 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
 #include <Pbox/Settings/PhotoboxConfig.hpp>
+#include <Pbox/Testing/Drive.hpp>
+#include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/TempDir.hpp>
+#include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Testing/TestPrinter.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace std::chrono_literals;
@@ -85,6 +92,28 @@ TEST_CASE("sessions carry their print rules", "[settings][config][print]")
         .id = "single", .name = "Einzelfoto", .print = Pbox::PrintMode::Always, .max_copies = 2};
     REQUIRE(Pbox::printRules(session, event) ==
             Pbox::PrintRules{.mode = Pbox::PrintMode::Always, .max_copies = 2, .confirm_delay = 7s});
+}
+
+TEST_CASE("a session with printing off offers no prints", "[settings][config][print]")
+{
+    const EventFolder folder;
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "single", .name = "Einzelfoto", .print = Pbox::PrintMode::Off}};
+    auto prepared = Pbox::toPhotoboxConfig(event, folder.path, {320, 240});
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
+    Pbox::Photobox photobox{manual.runtime(), camera, &printer, std::move(prepared.config)};
+    std::optional<Pbox::GuestState> last;
+    photobox.setObserver([&](const Pbox::GuestState &state) { last = state; });
+    photobox.startSession("single");
+    manual.executor.runReady();
+    manual.executor.advanceBy(event.countdown);
+    camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({640, 480}, 1).view()));
+    manual.executor.runReady();
+    REQUIRE(last->screen == Pbox::GuestScreen::Presentation);
+    REQUIRE_FALSE(last->session.print.has_value());
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }
 
 TEST_CASE("collage sessions get their template", "[settings][config][collage]")

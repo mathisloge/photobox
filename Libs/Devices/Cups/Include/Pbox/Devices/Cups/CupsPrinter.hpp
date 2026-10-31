@@ -32,12 +32,10 @@ struct CupsPrinterOptions
     std::map<std::string, std::string> options{};
     std::chrono::milliseconds health_interval{10'000};
     /**
-     * How long a printer may take to connect, or to answer one step of a job.
+     * How long a printer may take to connect, or to answer while a job or a check runs.
      *
-     * Long enough for a printer on the network. A printer that stops
-     * answering holds the printer thread, and the shutdown, for about twice
-     * this long, because libcups waits once for the request and once more for
-     * the answer.
+     * Long enough for a printer on the network. A shutdown or a stopped job
+     * ends the wait within about a second, whatever this is.
      */
     std::chrono::milliseconds timeout{10'000};
 };
@@ -70,8 +68,8 @@ class CupsPrinter final : public Printer
     friend struct Detail::CupsPrintOperation;
 
     void submit(std::shared_ptr<Detail::PrintRequest> request);
-    /// Blocks. Throws with the printer's own reason when the job does not get through.
-    void send(const PrintJob &job) const;
+    /// Blocks. Throws with the printer's own reason when the job does not get through or was stopped.
+    void send(const Detail::PrintRequest &request) const;
     /// Blocks. Never throws, because an unreachable printer is a state, not an error.
     PrinterState check() const;
     exec::task<void> watchHealth();
@@ -83,6 +81,10 @@ class CupsPrinter final : public Printer
     PrinterState health_;
     HealthObserver observer_;
     std::atomic_bool shut_down_{false};
+    // Read on the printer thread between and during CUPS calls, so a shutdown does not wait for a slow printer.
+    std::atomic_bool stopping_{false};
+    // The cancel flag libcups checks while it connects. It only ever changes from 0 to 1.
+    mutable int cancel_{0};
     exec::async_scope scope_;
 };
 } // namespace Pbox

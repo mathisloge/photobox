@@ -40,9 +40,11 @@ The printer is set up once with CUPS's own tools. box.json only names it:
 | `destination` | A CUPS queue name, as `lpstat -e` lists it. An address such as `"ipp://drucker.local/ipp/print"` prints to a network printer that CUPS does not know. |
 | `options`     | CUPS options sent with every print. `lpoptions -p <name> -l` lists what the printer offers, such as paper sizes. |
 
-A printer that is off, out of paper or unreachable never stops the box.
-CUPS keeps the prints until the printer is ready, and the problem goes to
-the log.
+A printer that is off, out of paper or unreachable never stops the box, and
+the problem goes to the log. Behind a CUPS queue, CUPS keeps the prints until
+the printer is ready. An `ipp://` address has nothing in between, so prints
+sent while that printer is off are lost. Set up a CUPS queue for a printer
+that may be switched off during the event.
 
 What guests see after a photo or collage depends on the session's `print`:
 
@@ -64,12 +66,12 @@ collage prints the finished collage.
 | `name`                    | The event's name.                                              |
 | `date`                    | The day, written `"2026-11-14"`, or `null`.                    |
 | `countdown`               | Seconds before a photo, 0 to 60. 0 takes it at once.           |
-| `preview_duration`        | Seconds the photo stays on screen, 1 to 3600.                  |
+| `preview_duration`        | Seconds the finished photo or collage stays on screen, 1 to 3600. Each added copy starts it over. |
 | `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600.            |
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
 | `next_shot_timeout`       | Seconds a manual collage waits for the next press before it ends, 1 to 3600. |
-| `print_confirm_delay`     | Seconds after the last added copy before the copies print, 1 to 60. |
+| `print_confirm_delay`     | Seconds after the last added copy before the copies print, 1 to 60. Keep it below `preview_duration`, or the screen moves on before the countdown ends. The copies still print. |
 | `sessions`                | The buttons guests can press, see below.                       |
 | `camera`                  | Camera values applied every time the camera connects, see below. |
 

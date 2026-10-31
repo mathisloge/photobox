@@ -39,12 +39,18 @@ class Presenter
     Presenter &operator=(const Presenter &) = delete;
     Presenter(Presenter &&) = delete;
     Presenter &operator=(Presenter &&) = delete;
-    ~Presenter() = default;
+    ~Presenter();
 
     /// Shows the result. Without a print offer, the printable image is dropped right away.
     void show(PixelBuffer preview, EncodedImage printable);
 
-    /// Adds a copy. Returns false when no offer is open, for example after the copies went to the printer.
+    /**
+     * Adds a copy while the offer is open.
+     *
+     * Returns false only when there is no offer at all, so the session's own
+     * buzzer then starts a new round. Once the copies were sent, presses are
+     * taken and ignored.
+     */
     bool press();
 
     /// Sends the counted copies and finishes the session. Returns false before show().

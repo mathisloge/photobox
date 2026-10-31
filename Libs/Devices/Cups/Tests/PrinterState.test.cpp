@@ -36,3 +36,14 @@ TEST_CASE("warnings and reports do not count", "[cups][state]")
 {
     REQUIRE(printerState(kIdle, {"toner-low-warning", "cover-open-report"}) == PrinterState{DeviceHealth::Ok, ""});
 }
+
+TEST_CASE("an unplugged printer is a problem", "[cups][state]")
+{
+    REQUIRE(printerState(kIdle, {"offline-report"}) == PrinterState{DeviceHealth::Error, "offline-report"});
+}
+
+TEST_CASE("a printer busy with a normal print is ok", "[cups][state]")
+{
+    REQUIRE(printerState(kProcessing, {"connecting-to-device", "cups-waiting-for-job-completed"}) ==
+            PrinterState{DeviceHealth::Ok, ""});
+}

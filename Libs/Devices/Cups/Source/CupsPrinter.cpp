@@ -199,7 +199,42 @@ struct Connection
     throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, cupsLastErrorString())};
 }
 
-Connection connectTo(const std::string &destination, std::chrono::milliseconds timeout)
+/**
+ * How long libcups keeps waiting on a printer that does not answer.
+ *
+ * libcups asks again after every tick, so a shutdown or a stopped job ends
+ * the wait within a second instead of after the whole timeout.
+ */
+struct Patience
+{
+    static constexpr std::chrono::milliseconds kTick{1000};
+
+    Patience(std::chrono::milliseconds timeout, const std::atomic_bool &stopping, const std::atomic_bool *job_stopped)
+        : tick{std::min(kTick, timeout)}
+        , ticks_left{static_cast<int>((timeout + tick - std::chrono::milliseconds{1}) / tick)}
+        , stopping{&stopping}
+        , job_stopped{job_stopped}
+    {}
+
+    bool givenUp() const noexcept
+    {
+        return *stopping or (job_stopped != nullptr and *job_stopped);
+    }
+
+    static int keepWaiting(http_t * /*http*/, void *data)
+    {
+        auto &patience = *static_cast<Patience *>(data);
+        return not patience.givenUp() and --patience.ticks_left > 0 ? 1 : 0;
+    }
+
+    std::chrono::milliseconds tick;
+    int ticks_left;
+    const std::atomic_bool *stopping;
+    const std::atomic_bool *job_stopped;
+};
+
+/// The patience must outlive the connection, because libcups calls back into it.
+Connection connectTo(const std::string &destination, std::chrono::milliseconds timeout, Patience &patience, int *cancel)
 {
     const bool address = isAddress(destination);
     Cups::Dest dest{address ? cupsGetDestWithURI(nullptr, destination.c_str())
@@ -214,7 +249,7 @@ Connection connectTo(const std::string &destination, std::chrono::milliseconds t
     Cups::Http http{cupsConnectDest(dest.get(),
                                     flags,
                                     static_cast<int>(timeout.count()),
-                                    nullptr,
+                                    cancel,
                                     resource.data(),
                                     resource.size(),
                                     nullptr,
@@ -224,7 +259,7 @@ Connection connectTo(const std::string &destination, std::chrono::milliseconds t
         fail(destination, "cannot be reached");
     }
     // A printer that stops answering would otherwise hold the printer thread, and with it the shutdown.
-    httpSetTimeout(http.get(), std::chrono::duration<double>{timeout}.count(), nullptr, nullptr);
+    httpSetTimeout(http.get(), std::chrono::duration<double>{patience.tick}.count(), &Patience::keepWaiting, &patience);
     return {.dest = std::move(dest), .http = std::move(http), .resource = resource.data()};
 }
 
@@ -278,6 +313,9 @@ void CupsPrinter::setHealthObserver(HealthObserver observer)
 
 ShutdownSender CupsPrinter::shutdown()
 {
+    stopping_ = true;
+    // libcups reads this plain int while it connects, so it is written atomically from here.
+    std::atomic_ref<int>{cancel_}.store(1);
     scope_.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
     return stdexec::write_env(scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; }),
@@ -295,7 +333,7 @@ void CupsPrinter::submit(std::shared_ptr<Detail::PrintRequest> request)
                      std::exception_ptr error;
                      try
                      {
-                         send(request->job);
+                         send(*request);
                      }
                      catch (...)
                      {
@@ -314,14 +352,20 @@ void CupsPrinter::submit(std::shared_ptr<Detail::PrintRequest> request)
                  }));
 }
 
-void CupsPrinter::send(const PrintJob &job) const
+void CupsPrinter::send(const Detail::PrintRequest &request) const
 {
+    const auto &job = request.job;
     const auto &destination = options_.destination;
-    auto connection = connectTo(destination, options_.timeout);
+    Patience patience{options_.timeout, stopping_, &request.claimed};
+    auto connection = connectTo(destination, options_.timeout, patience, &cancel_);
     const Cups::DestInfo info{cupsCopyDestInfo(connection.http.get(), connection.dest.get())};
     if (not info)
     {
         fail(destination, "did not say what it can print");
+    }
+    if (patience.givenUp())
+    {
+        throw std::runtime_error{"The job was stopped before it reached the printer"};
     }
     Cups::Options options;
     for (const auto &[name, value] : options_.options)
@@ -331,15 +375,19 @@ void CupsPrinter::send(const PrintJob &job) const
     options.add("copies", std::to_string(job.copies));
 
     int job_id{0};
-    if (not accepted(cupsCreateDestJob(connection.http.get(),
-                                       connection.dest.get(),
-                                       info.get(),
-                                       &job_id,
-                                       "Photobox",
-                                       options.count(),
-                                       options.get())))
+    const auto created = cupsCreateDestJob(
+        connection.http.get(), connection.dest.get(), info.get(), &job_id, "Photobox", options.count(), options.get());
+    if (not accepted(created))
     {
         fail(destination, "did not take the job");
+    }
+    if (created == IPP_STATUS_OK_IGNORED_OR_SUBSTITUTED)
+    {
+        // For example a printer that only prints one copy at a time. Guests may get fewer prints than they asked for.
+        LOG_WARNING(logger_cups_printer(),
+                    "The printer '{}' changed some options of the job: {}",
+                    destination,
+                    cupsLastErrorString());
     }
     // A job that failed halfway is cancelled, so the printer does not wait for the rest of it.
     // A printer that stopped answering would not answer the cancel either, so it is skipped then.
@@ -366,6 +414,11 @@ void CupsPrinter::send(const PrintJob &job) const
     const auto bytes = job.image.bytes();
     for (std::size_t sent = 0; sent < bytes.size(); sent += kChunkSize)
     {
+        // A stopped job or a shutdown does not wait for the rest of a large photo.
+        if (patience.givenUp())
+        {
+            fail_job("was stopped while it took the photo");
+        }
         const auto chunk = bytes.subspan(sent, std::min(kChunkSize, bytes.size() - sent));
         if (cupsWriteRequestData(connection.http.get(), reinterpret_cast<const char *>(chunk.data()), chunk.size()) !=
             HTTP_STATUS_CONTINUE)
@@ -383,7 +436,8 @@ PrinterState CupsPrinter::check() const
 {
     try
     {
-        auto connection = connectTo(options_.destination, options_.timeout);
+        Patience patience{options_.timeout, stopping_, nullptr};
+        auto connection = connectTo(options_.destination, options_.timeout, patience, &cancel_);
         const auto *dest = connection.dest.get();
         const char *uri = cupsGetOption("printer-uri-supported", dest->num_options, dest->options);
         if (uri == nullptr)

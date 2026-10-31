@@ -2,9 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -128,9 +130,11 @@ TEST_CASE("copies stop at the maximum and print at once", "[presenter]")
     box.press();
     REQUIRE(box.printer.receivedJobs() == 1);
     REQUIRE(box.last().session.print->copies == 3);
+    // A guest who keeps pressing their buzzer does not start a new session by accident.
     box.trigger("single");
-    REQUIRE(box.last().screen == GuestScreen::Countdown);
-    REQUIRE(box.last().active_session == "single");
+    REQUIRE(box.last().screen == GuestScreen::Presentation);
+    box.advance(6s);
+    REQUIRE(box.last().screen == GuestScreen::Idle);
 }
 
 TEST_CASE("always prints one copy unless more are added", "[presenter]")
@@ -182,7 +186,10 @@ TEST_CASE("counted copies print when the next session starts", "[presenter]")
     Presenting box;
     box.press();
     box.press();
+    const auto before = box.states.size();
     box.trigger("other");
+    REQUIRE(std::ranges::none_of(box.states | std::views::drop(before),
+                                 [](const Pbox::GuestState &state) { return state.screen == GuestScreen::Idle; }));
     REQUIRE(box.printer.pendingJobs() == 1);
     REQUIRE(box.printer.oldestJob().copies == 2);
     REQUIRE(box.last().screen == GuestScreen::Countdown);
@@ -205,4 +212,30 @@ TEST_CASE("counted copies are dropped at shutdown", "[presenter]")
     box.press();
     box.shutDown();
     REQUIRE(box.printer.receivedJobs() == 0);
+}
+
+TEST_CASE("buzzers are ignored while a photo is being taken", "[presenter]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
+    Pbox::Photobox photobox{manual.runtime(), camera, &printer, twoSessions({})};
+    std::vector<Pbox::GuestState> states;
+    photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    photobox.startSession("single");
+    manual.executor.runReady();
+    photobox.trigger("single");
+    photobox.trigger("other");
+    manual.executor.runReady();
+    REQUIRE(states.back().screen == GuestScreen::Countdown);
+    REQUIRE(states.back().active_session == "single");
+    manual.executor.advanceBy(3s);
+    photobox.trigger("single");
+    photobox.trigger("other");
+    manual.executor.runReady();
+    REQUIRE(states.back().screen == GuestScreen::Capturing);
+    REQUIRE(states.back().active_session == "single");
+    REQUIRE(camera.pendingCaptures() == 1);
+    camera.abandonCapture();
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }

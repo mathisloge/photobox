@@ -48,8 +48,9 @@ mkShell {
     pre-commit
     reuse
     python3
-    # ippeveprinter, for the printer tests.
-    cups
+    # ippeveprinter, for the printer tests. It is the same build as in the
+    # package's checks, so the tests also work without an Avahi daemon.
+    (cups.override { avahi = null; })
   ];
 
   QT_PLUGIN_PATH = lib.makeSearchPath qt6.qtbase.qtPluginPrefix qtModules;
