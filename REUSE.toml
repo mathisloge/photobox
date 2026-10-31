@@ -98,3 +98,9 @@ path = "flake.lock"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Mathis Logemann <mathis.opensource@tuta.io>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "Libs/Devices/WebDav/Tests/Certificates/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Mathis Logemann <mathis.opensource@tuta.io>"
+SPDX-License-Identifier = "GPL-3.0-or-later"

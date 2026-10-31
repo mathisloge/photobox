@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Pbox/Devices/WebDav/DavPath.hpp"
+#include <format>
+#include <stdexcept>
+
+namespace Pbox
+{
+namespace
+{
+std::string encodeSegment(std::string_view segment)
+{
+    std::string encoded;
+    for (const char c : segment)
+    {
+        const auto byte = static_cast<unsigned char>(c);
+        const bool unreserved = (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or
+                                c == '-' or c == '_' or c == '.' or c == '~';
+        encoded += unreserved ? std::string(1, c) : std::format("%{:02X}", byte);
+    }
+    return encoded;
+}
+} // namespace
+
+DavAddress parseDavUrl(std::string_view url)
+{
+    DavAddress address;
+    std::string_view rest;
+    if (url.starts_with("https://"))
+    {
+        address.tls = true;
+        rest = url.substr(8);
+    }
+    else if (url.starts_with("http://"))
+    {
+        rest = url.substr(7);
+    }
+    else
+    {
+        throw std::invalid_argument{std::format("'{}' is not an http:// or https:// address", url)};
+    }
+    const auto slash = rest.find('/');
+    const auto authority = rest.substr(0, slash);
+    auto path = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash);
+    const auto colon = authority.rfind(':');
+    address.host = std::string{authority.substr(0, colon)};
+    address.port =
+        colon == std::string_view::npos ? (address.tls ? "443" : "80") : std::string{authority.substr(colon + 1)};
+    if (address.host.empty() or address.port.empty())
+    {
+        throw std::invalid_argument{std::format("'{}' names no server", url)};
+    }
+    while (path.ends_with('/'))
+    {
+        path.remove_suffix(1);
+    }
+    address.base_path = std::string{path};
+    return address;
+}
+
+std::string davPath(const DavAddress &address, std::string_view remote_path)
+{
+    std::string path = address.base_path;
+    while (not remote_path.empty())
+    {
+        const auto slash = remote_path.find('/');
+        path += '/';
+        path += encodeSegment(remote_path.substr(0, slash));
+        remote_path = slash == std::string_view::npos ? std::string_view{} : remote_path.substr(slash + 1);
+    }
+    return path.empty() ? std::string{"/"} : path;
+}
+} // namespace Pbox

@@ -22,6 +22,7 @@
   libjpeg_turbo,
   cups,
   gnutls,
+  openssl,
   libusb1,
   catch2_3,
   libgphoto2-vcamera,
@@ -83,6 +84,7 @@ stdenv.mkDerivation (finalAttrs: {
     cups
     # cups.pc names gnutls, so pkg-config needs it to answer for cups.
     gnutls
+    openssl
   ];
 
   checkInputs = [ catch2_3 ];

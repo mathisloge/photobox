@@ -1,0 +1,166 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <thread>
+#include <Pbox/Devices/WebDav/WebDavTarget.hpp>
+#include <Pbox/Testing/TempDir.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <exec/async_scope.hpp>
+#include <stdexec/execution.hpp>
+#include "FakeDav.hpp"
+
+using namespace std::chrono_literals;
+using Catch::Matchers::ContainsSubstring;
+
+namespace
+{
+// A target that is always shut down, so a failing check never ends in its destructor's terminate.
+struct TargetRig
+{
+    explicit TargetRig(Pbox::WebDavOptions options)
+        : target{std::move(options)}
+    {
+        std::ofstream{photo} << "jpeg bytes";
+    }
+    TargetRig(const TargetRig &) = delete;
+    TargetRig &operator=(const TargetRig &) = delete;
+    TargetRig(TargetRig &&) = delete;
+    TargetRig &operator=(TargetRig &&) = delete;
+    ~TargetRig()
+    {
+        stdexec::sync_wait(target.shutdown());
+    }
+
+    void upload(std::string name = "x.jpg")
+    {
+        stdexec::sync_wait(target.upload({.file = photo, .remote_path = "mein-event/" + name}));
+    }
+
+    Pbox::Testing::TempDir dir;
+    std::filesystem::path photo = dir.path() / "x.jpg";
+    Pbox::WebDavTarget target;
+};
+
+Pbox::WebDavOptions options(const Pbox::Testing::FakeDav &server)
+{
+    return {.url = server.url("/dav/Photobox"), .user = "box", .password = "secret"};
+}
+
+std::string certificates()
+{
+    return PHOTOBOX_TEST_CERTIFICATES;
+}
+} // namespace
+
+TEST_CASE("an upload creates the event folder and puts the file", "[webdav]")
+{
+    const Pbox::Testing::FakeDav server;
+    TargetRig rig{options(server)};
+    rig.upload();
+    auto requests = server.requests();
+    REQUIRE(requests.size() == 2);
+    REQUIRE(requests[0].method == "MKCOL");
+    REQUIRE(requests[0].target == "/dav/Photobox/mein-event");
+    REQUIRE(requests[1].method == "PUT");
+    REQUIRE(requests[1].target == "/dav/Photobox/mein-event/x.jpg");
+    REQUIRE(requests[1].body == "jpeg bytes");
+    for (const auto &request : requests)
+    {
+        // base64 of "box:secret"
+        REQUIRE(request.authorization == "Basic Ym94OnNlY3JldA==");
+    }
+    rig.upload("y.jpg");
+    requests = server.requests();
+    REQUIRE(requests.size() == 3);
+    REQUIRE(requests[2].method == "PUT");
+}
+
+TEST_CASE("existing folders are fine", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    server.answer("MKCOL", 405);
+    TargetRig rig{options(server)};
+    REQUIRE_NOTHROW(rig.upload());
+}
+
+TEST_CASE("a missing upload folder is named", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    server.answer("MKCOL", 409);
+    TargetRig rig{options(server)};
+    REQUIRE_THROWS_WITH(rig.upload(),
+                        ContainsSubstring("does not exist") and ContainsSubstring(server.url("/dav/Photobox")));
+}
+
+TEST_CASE("a refused password fails the upload", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    server.answer("MKCOL", 401);
+    TargetRig rig{options(server)};
+    REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("refused the user or the password"));
+}
+
+TEST_CASE("https checks the certificate", "[webdav]")
+{
+    const Pbox::Testing::FakeDav server{true};
+    {
+        auto trusted = options(server);
+        trusted.ca_file = certificates() + "/ca.pem";
+        TargetRig rig{trusted};
+        REQUIRE_NOTHROW(rig.upload());
+    }
+    TargetRig rig{options(server)};
+    REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("certificate"));
+}
+
+TEST_CASE("a server that never answers fails after the timeout", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    server.hang();
+    auto slow = options(server);
+    slow.timeout = 1s;
+    TargetRig rig{slow};
+    const auto started = std::chrono::steady_clock::now();
+    REQUIRE_THROWS(rig.upload());
+    REQUIRE(std::chrono::steady_clock::now() - started < 3s);
+}
+
+TEST_CASE("a stopped upload completes at once", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    server.hang();
+    TargetRig rig{options(server)};
+    exec::async_scope scope;
+    std::atomic_bool stopped{false};
+    scope.spawn(rig.target.upload({.file = rig.photo, .remote_path = "mein-event/x.jpg"}) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) |
+                stdexec::upon_stopped([&]() noexcept { stopped = true; }));
+    // Waits until the request is on its way, so the stop cancels a running step.
+    for (int i = 0; i < 200 and server.requests().empty(); ++i)
+    {
+        std::this_thread::sleep_for(10ms);
+    }
+    REQUIRE_FALSE(server.requests().empty());
+    const auto stop_requested = std::chrono::steady_clock::now();
+    scope.request_stop();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(stopped);
+    REQUIRE(std::chrono::steady_clock::now() - stop_requested < 100ms);
+    const auto shutdown_started = std::chrono::steady_clock::now();
+    stdexec::sync_wait(rig.target.shutdown());
+    REQUIRE(std::chrono::steady_clock::now() - shutdown_started < 1s);
+}
+
+TEST_CASE("an unreachable server fails the upload", "[webdav]")
+{
+    std::optional<Pbox::Testing::FakeDav> server{std::in_place};
+    auto gone = options(*server);
+    server.reset();
+    TargetRig rig{gone};
+    REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("127.0.0.1"));
+}

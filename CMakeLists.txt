@@ -51,6 +51,7 @@ find_package(stdexec CONFIG REQUIRED)
 find_package(quill CONFIG REQUIRED)
 find_package(lunasvg CONFIG REQUIRED)
 find_package(libjpeg-turbo CONFIG REQUIRED)
+find_package(OpenSSL 3 REQUIRED)
 
 # Qt only looks for QML plugin packages next to QtQml, but Nix installs every
 # Qt module into its own prefix. Without this hint the QtMultimedia QML plugin
