@@ -26,7 +26,7 @@
                 "CMAKE_BUILD_TYPE": "Debug",
                 "QT_QML_GENERATE_QMLLS_INI": true,
                 "BUILD_TESTING": true,
-                "QT_QML_DEBUG": true,
+                "QT_ENABLE_QML_DEBUG": true,
                 "CMAKE_C_COMPILER_LAUNCHER": "ccache",
                 "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
             }

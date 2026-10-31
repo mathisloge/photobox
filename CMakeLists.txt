@@ -50,6 +50,13 @@ find_package(quill CONFIG REQUIRED)
 find_package(lunasvg CONFIG REQUIRED)
 find_package(libjpeg-turbo CONFIG REQUIRED)
 
+# Qt only looks for QML plugin packages next to QtQml, but Nix installs every
+# Qt module into its own prefix. Without this hint the QtMultimedia QML plugin
+# is missing when Qt resolves the QML imports of our executables. Found before
+# anything pulls in QtQml, because QtQml reads the hint when it is loaded.
+find_package(Qt6 6.12 REQUIRED COMPONENTS Multimedia)
+set(QT_ADDITIONAL_QML_PLUGIN_GLOB_PREFIXES "${Qt6Multimedia_DIR}/../Qt6Qml")
+
 if(BUILD_TESTING)
     find_package(Catch2 3 CONFIG REQUIRED)
     list(APPEND CMAKE_MODULE_PATH "${Catch2_DIR}")
@@ -69,6 +76,8 @@ qt_policy(SET QTP0003 NEW)
 qt_policy(SET QTP0004 NEW)
 qt_policy(SET QTP0005 NEW)
 qt_standard_project_setup()
+# Every QML module gets a folder that matches its URI, which qmllint and qmlls expect.
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml")
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(gphoto2 REQUIRED IMPORTED_TARGET libgphoto2)
