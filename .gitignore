@@ -11,3 +11,4 @@ CMakeUserPresets.json
 result
 result-*
 .direnv
+.superpowers/

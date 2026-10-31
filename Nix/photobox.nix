@@ -30,6 +30,9 @@ stdenv.mkDerivation (finalAttrs: {
     fileset = lib.fileset.unions [
       ../CMakeLists.txt
       ../CMake
+      ../Libs
+      ../Apps
+      ../Documentation/Doxyfile.in
       ../Photobox
     ];
   };

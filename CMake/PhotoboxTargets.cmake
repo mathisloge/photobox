@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Shared setup for every library in Libs/. Pass QT for the few libraries that
+# are allowed to use Qt. All others are checked at the end of configuration, so
+# Qt cannot sneak into the core through a transitive link.
+function(photobox_library target)
+    cmake_parse_arguments(PARSE_ARGV 1 arg "QT" "" "")
+    target_compile_features(${target} PUBLIC cxx_std_26)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    add_sanitizers(${target})
+    if(NOT arg_QT)
+        set_target_properties(
+            ${target}
+            PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
+        )
+        # Deferred arguments are expanded when the call runs, so the target
+        # name is baked in now.
+        cmake_language(
+            EVAL CODE
+                "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL _photobox_require_qt_free [[${target}]])"
+        )
+    endif()
+endfunction()
+
+function(_photobox_collect_links target out_var)
+    set(visited ${${out_var}})
+    if(target IN_LIST visited)
+        return()
+    endif()
+    list(APPEND visited ${target})
+    get_target_property(aliased ${target} ALIASED_TARGET)
+    if(aliased)
+        _photobox_collect_links(${aliased} visited)
+    endif()
+    foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(links ${target} ${property})
+        if(NOT links)
+            continue()
+        endif()
+        foreach(link IN LISTS links)
+            if(TARGET ${link})
+                _photobox_collect_links(${link} visited)
+            else()
+                list(APPEND visited ${link})
+            endif()
+        endforeach()
+    endforeach()
+    set(${out_var} ${visited} PARENT_SCOPE)
+endfunction()
+
+function(_photobox_require_qt_free target)
+    set(links "")
+    _photobox_collect_links(${target} links)
+    foreach(link IN LISTS links)
+        if(link MATCHES "^Qt6?::")
+            message(
+                FATAL_ERROR
+                "${target} must stay Qt-free but links ${link}. "
+                "Only the Qt bridge and the QML modules may use Qt."
+            )
+        endif()
+    endforeach()
+endfunction()
+
+# Builds a Catch2 test executable and registers each test case with CTest.
+# Tests are prefixed with the executable name so `ctest -R <name>` selects
+# exactly one library's tests. Pass QT when the tests need Qt's code generators.
+function(photobox_add_tests name)
+    if(NOT BUILD_TESTING)
+        return()
+    endif()
+    cmake_parse_arguments(PARSE_ARGV 1 arg "QT" "" "SOURCES;LIBS")
+    add_executable(${name} ${arg_SOURCES})
+    target_link_libraries(${name} PRIVATE Catch2::Catch2WithMain ${arg_LIBS})
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic)
+    add_sanitizers(${name})
+    if(NOT arg_QT)
+        set_target_properties(
+            ${name}
+            PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
+        )
+    endif()
+    catch_discover_tests(
+        ${name}
+        TEST_PREFIX "${name}."
+        ADD_TAGS_AS_LABELS
+        DISCOVERY_MODE PRE_TEST
+    )
+endfunction()

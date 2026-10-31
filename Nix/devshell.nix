@@ -8,6 +8,8 @@
   llvmPackages_22,
   gdb,
   ccache,
+  doxygen,
+  graphviz,
   pre-commit,
   reuse,
   python3,
@@ -39,6 +41,8 @@ mkShell {
     llvmPackages_22.clang-tools
     gdb
     ccache
+    doxygen
+    graphviz
     pre-commit
     reuse
     python3

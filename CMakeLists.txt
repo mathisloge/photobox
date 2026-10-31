@@ -13,12 +13,23 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN 1)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/runtime")
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
+list(
+    APPEND CMAKE_MODULE_PATH
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMake/Sanitizers"
+)
 include(CTest)
 include(GenerateExportHeader)
 include(Options)
+include(PhotoboxTargets)
+find_package(Sanitizers)
 
 declare_photobox_options()
+option(
+    PHOTOBOX_BUILD_LEGACY
+    "Build the old Photobox tree until the rewrite reaches parity"
+    ON
+)
 
 find_package(Boost 1.86 CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
@@ -52,7 +63,32 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(gphoto2 REQUIRED IMPORTED_TARGET libgphoto2)
 message(STATUS "Found gphoto2 ${gphoto2_VERSION}")
 
-add_subdirectory(Photobox)
+add_subdirectory(Libs)
+add_subdirectory(Apps)
+if(PHOTOBOX_BUILD_LEGACY)
+    add_subdirectory(Photobox)
+endif()
+
+find_package(Doxygen OPTIONAL_COMPONENTS dot)
+if(DOXYGEN_FOUND)
+    if(TARGET Doxygen::dot)
+        set(PHOTOBOX_DOXYGEN_HAVE_DOT YES)
+    else()
+        set(PHOTOBOX_DOXYGEN_HAVE_DOT NO)
+    endif()
+    configure_file(
+        Documentation/Doxyfile.in
+        "${CMAKE_BINARY_DIR}/Doxyfile"
+        @ONLY
+    )
+    add_custom_target(
+        photobox_docs
+        COMMAND Doxygen::doxygen "${CMAKE_BINARY_DIR}/Doxyfile"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        COMMENT "Generating API documentation with Doxygen"
+        VERBATIM
+    )
+endif()
 
 if(BUILD_TESTING)
     #add_subdirectory(Tests)

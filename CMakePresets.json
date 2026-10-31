@@ -38,6 +38,25 @@
                 "CMAKE_C_COMPILER_LAUNCHER": "ccache",
                 "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
             }
+        },
+        {
+            "name": "asan",
+            "inherits": "developer",
+            "displayName": "AddressSanitizer + UBSan",
+            "description": "Developer build with AddressSanitizer and UndefinedBehaviorSanitizer on the new libraries",
+            "cacheVariables": {
+                "SANITIZE_ADDRESS": true,
+                "SANITIZE_UNDEFINED": true
+            }
+        },
+        {
+            "name": "tsan",
+            "inherits": "developer",
+            "displayName": "ThreadSanitizer",
+            "description": "Developer build with ThreadSanitizer on the new libraries",
+            "cacheVariables": {
+                "SANITIZE_THREAD": true
+            }
         }
     ],
     "buildPresets": [
@@ -48,6 +67,14 @@
         {
             "name": "ci",
             "configurePreset": "ci"
+        },
+        {
+            "name": "asan",
+            "configurePreset": "asan"
+        },
+        {
+            "name": "tsan",
+            "configurePreset": "tsan"
         }
     ],
     "testPresets": [
@@ -74,6 +101,23 @@
             "execution": {
                 "noTestsAction": "ignore",
                 "stopOnFailure": true
+            }
+        },
+        {
+            "name": "asan",
+            "inherits": "developer",
+            "configurePreset": "asan",
+            "environment": {
+                "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=1",
+                "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+            }
+        },
+        {
+            "name": "tsan",
+            "inherits": "developer",
+            "configurePreset": "tsan",
+            "environment": {
+                "TSAN_OPTIONS": "halt_on_error=1"
             }
         }
     ],
@@ -109,6 +153,40 @@
                 {
                     "type": "test",
                     "name": "ci"
+                }
+            ]
+        },
+        {
+            "name": "asan",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "asan"
+                },
+                {
+                    "type": "build",
+                    "name": "asan"
+                },
+                {
+                    "type": "test",
+                    "name": "asan"
+                }
+            ]
+        },
+        {
+            "name": "tsan",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "tsan"
+                },
+                {
+                    "type": "build",
+                    "name": "tsan"
+                },
+                {
+                    "type": "test",
+                    "name": "tsan"
                 }
             ]
         }

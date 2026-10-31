@@ -16,6 +16,12 @@ SPDX-FileCopyrightText = "2024 Mathis Logemann <mathisloge.opensource@pm.me>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+path = "CMake/Sanitizers/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2013 Matthew Arsenault", "2015-2016 RWTH Aachen University, Federal Republic of Germany", "2025, 2026 Mathis Logemann <mathis@quite.rocks>"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "Tests/**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2024 Mathis Logemann <mathisloge.opensource@pm.me>"
