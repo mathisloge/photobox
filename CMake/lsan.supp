@@ -7,3 +7,10 @@
 # not our leaks, so they would only hide real ones in the report.
 leak:libvulkan.so
 leak:libavutil.so
+
+# libgphoto2's virtual USB camera, used only by the integration tests, keeps
+# per-connection buffers it never frees. They are allocated inside these port
+# calls. Leaks from our own gphoto2 handles go through other functions and
+# still show up.
+leak:gp_port_set_info
+leak:gp_port_write

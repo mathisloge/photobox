@@ -20,6 +20,7 @@
   libjpeg_turbo,
   libusb1,
   catch2_3,
+  libgphoto2-vcamera,
 }:
 let
   qtModules = [
@@ -75,7 +76,11 @@ stdenv.mkDerivation (finalAttrs: {
   checkInputs = [ catch2_3 ];
 
   # The package build sets its own flags instead of using CMakePresets.json.
-  cmakeFlags = [ (lib.cmakeBool "BUILD_TESTING" finalAttrs.doCheck) ];
+  cmakeFlags = [
+    (lib.cmakeBool "BUILD_TESTING" finalAttrs.doCheck)
+  ]
+  # libgphoto2's virtual camera lets the gphoto2 layer be tested without hardware.
+  ++ lib.optional finalAttrs.doCheck (lib.cmakeFeature "PHOTOBOX_VCAMERA_PREFIX" "${libgphoto2-vcamera}");
 
   # Tests run the built binaries, so they need a native build.
   doCheck = stdenv.buildPlatform.canExecute stdenv.hostPlatform;

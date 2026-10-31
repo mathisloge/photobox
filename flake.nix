@@ -26,7 +26,7 @@
 
       packages = forAllSystems (pkgs: {
         default = pkgs.callPackage ./Nix/photobox.nix { };
-        inherit (pkgs) stdexec;
+        inherit (pkgs) stdexec libgphoto2-vcamera;
       });
 
       apps = forAllSystems (pkgs: {

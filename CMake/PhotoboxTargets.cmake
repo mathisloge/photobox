@@ -99,12 +99,18 @@ endfunction()
 # Tests are prefixed with the executable name so `ctest -R <name>` selects
 # exactly one library's tests. Pass QT when the tests need Qt's code generators
 # and CUSTOM_MAIN when the tests bring their own main(), for example to create a
-# QGuiApplication first.
+# QGuiApplication first. ENVIRONMENT sets variables for every discovered test.
 function(photobox_add_tests name)
     if(NOT BUILD_TESTING)
         return()
     endif()
-    cmake_parse_arguments(PARSE_ARGV 1 arg "QT;CUSTOM_MAIN" "" "SOURCES;LIBS")
+    cmake_parse_arguments(
+        PARSE_ARGV 1
+        arg
+        "QT;CUSTOM_MAIN"
+        ""
+        "SOURCES;LIBS;ENVIRONMENT"
+    )
     add_executable(${name} ${arg_SOURCES})
     if(arg_CUSTOM_MAIN)
         target_link_libraries(${name} PRIVATE Catch2::Catch2 ${arg_LIBS})
@@ -122,10 +128,15 @@ function(photobox_add_tests name)
             PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
         )
     endif()
+    set(properties "")
+    if(arg_ENVIRONMENT)
+        set(properties PROPERTIES ENVIRONMENT "${arg_ENVIRONMENT}")
+    endif()
     catch_discover_tests(
         ${name}
         TEST_PREFIX "${name}."
         ADD_TAGS_AS_LABELS
         DISCOVERY_MODE PRE_TEST
+        ${properties}
     )
 endfunction()

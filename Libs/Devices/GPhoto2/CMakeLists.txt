@@ -46,3 +46,30 @@ if(BUILD_TESTING AND PHOTOBOX_HARDWARE_TESTS)
         LIBS Photobox::GPhoto2Camera
     )
 endif()
+
+# Runs against libgphoto2's virtual camera. The Nix build and dev shell pass
+# PHOTOBOX_VCAMERA_PREFIX, a libgphoto2 build that only contains that camera.
+if(BUILD_TESTING AND PHOTOBOX_VCAMERA_PREFIX)
+    file(
+        GLOB vcamera_iolib
+        "${PHOTOBOX_VCAMERA_PREFIX}/lib/libgphoto2_port/*/vusb.so"
+    )
+    file(
+        GLOB vcamera_camlib
+        "${PHOTOBOX_VCAMERA_PREFIX}/lib/libgphoto2/*/ptp2.so"
+    )
+    if(NOT vcamera_iolib OR NOT vcamera_camlib)
+        message(
+            FATAL_ERROR
+            "PHOTOBOX_VCAMERA_PREFIX does not contain the virtual camera drivers"
+        )
+    endif()
+    cmake_path(GET vcamera_iolib PARENT_PATH vcamera_iolibs)
+    cmake_path(GET vcamera_camlib PARENT_PATH vcamera_camlibs)
+    photobox_add_tests(
+        GPhoto2VirtualCameraTests
+        SOURCES Tests/VirtualCamera.test.cpp
+        LIBS Photobox::GPhoto2Camera
+        ENVIRONMENT "IOLIBS=${vcamera_iolibs}" "CAMLIBS=${vcamera_camlibs}"
+    )
+endif()

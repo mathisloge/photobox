@@ -30,6 +30,11 @@ option(
     "Build the old Photobox tree until the rewrite reaches parity"
     ON
 )
+set(PHOTOBOX_VCAMERA_PREFIX
+    ""
+    CACHE PATH
+    "libgphoto2 build with only the virtual camera, for integration tests"
+)
 option(
     PHOTOBOX_HARDWARE_TESTS
     "Build tests that need a real camera attached"

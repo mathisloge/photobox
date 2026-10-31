@@ -14,6 +14,7 @@
   reuse,
   python3,
   photobox,
+  libgphoto2-vcamera,
 }:
 let
   # Lets binaries built in build/ find Qt plugins and QML modules without
@@ -50,6 +51,10 @@ mkShell {
 
   QT_PLUGIN_PATH = lib.makeSearchPath qt6.qtbase.qtPluginPrefix qtModules;
   QML_IMPORT_PATH = lib.makeSearchPath qt6.qtbase.qtQmlPrefix qtModules;
+
+  # Picked up by the developer preset to run the gphoto2 tests against
+  # libgphoto2's virtual camera.
+  PHOTOBOX_VCAMERA_PREFIX = libgphoto2-vcamera;
 
   # pip treats packages on PYTHONPATH as installed, so pre-commit's hook
   # environments would miss dependencies. The tools above are wrapped and

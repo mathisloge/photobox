@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <Pbox/Devices/GPhoto2/Device.hpp>
+#include <Pbox/Devices/GPhoto2/SettingNames.hpp>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+// These tests run the real libgphoto2 and its ptp2 driver against the virtual
+// camera that libgphoto2 ships for testing. CTest points libgphoto2 at a build
+// that only contains that virtual camera, so no real camera can be picked up.
+namespace
+{
+// The virtual camera serves the JPEGs it finds in VCAMERADIR, so every test
+// gets a fresh folder with one known photo in it.
+class CameraFolder
+{
+  public:
+    CameraFolder()
+        : path_{std::filesystem::temp_directory_path() /
+                ("pbox-vcamera-" + std::to_string(reinterpret_cast<std::uintptr_t>(this)))}
+    {
+        std::filesystem::create_directories(path_);
+        const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1200, 800}, 9).view());
+        std::ofstream file{path_ / "photo.jpg", std::ios::binary};
+        file.write(reinterpret_cast<const char *>(jpeg.bytes().data()),
+                   static_cast<std::streamsize>(jpeg.bytes().size()));
+        setenv("VCAMERADIR", path_.c_str(), 1);
+    }
+    CameraFolder(const CameraFolder &) = delete;
+    CameraFolder &operator=(const CameraFolder &) = delete;
+    CameraFolder(CameraFolder &&) = delete;
+    CameraFolder &operator=(CameraFolder &&) = delete;
+    ~CameraFolder()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+
+  private:
+    std::filesystem::path path_;
+};
+
+std::unique_ptr<Pbox::GPhoto2::Device> connectVirtualCamera()
+{
+    auto device = Pbox::GPhoto2::makeLibGPhoto2Factory()->connect();
+    REQUIRE(device != nullptr);
+    return device;
+}
+
+std::optional<std::string> firstKnownName(Pbox::GPhoto2::Device &device, std::string_view setting_id)
+{
+    for (const auto name : Pbox::GPhoto2::namesFor(setting_id))
+    {
+        if (device.readWidget(name).has_value())
+        {
+            return std::string{name};
+        }
+    }
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("the virtual camera is found and opened", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    REQUIRE_FALSE(device->model().empty());
+}
+
+TEST_CASE("a capture returns the JPEG from the camera folder", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    const auto photo = device->capturePhoto();
+    REQUIRE(Pbox::readJpegSize(photo.bytes()) == Pbox::Size{1200, 800});
+}
+
+TEST_CASE("the virtual camera has no live view", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    REQUIRE_THROWS_AS(device->capturePreview(), Pbox::GPhoto2::Error);
+}
+
+TEST_CASE("aperture is found under its PTP name", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    REQUIRE_FALSE(device->readWidget("aperture").has_value());
+    REQUIRE(firstKnownName(*device, "aperture") == "f-number");
+    const auto aperture = device->readWidget("f-number");
+    REQUIRE(aperture->kind == Pbox::SettingKind::Choice);
+    REQUIRE(aperture->choices.size() >= 2);
+}
+
+TEST_CASE("changing the aperture sticks", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    const auto choices = device->readWidget("f-number")->choices;
+    device->writeWidget("f-number", choices.at(1));
+    REQUIRE(device->readWidget("f-number")->value == choices.at(1));
+}
+
+TEST_CASE("shutter speed and exposure compensation are readable", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    REQUIRE(firstKnownName(*device, "shutterspeed").has_value());
+    REQUIRE(firstKnownName(*device, "exposurecompensation").has_value());
+}
+
+TEST_CASE("an invalid aperture is rejected", "[vcamera]")
+{
+    const CameraFolder folder;
+    const auto device = connectVirtualCamera();
+    REQUIRE_THROWS_AS(device->writeWidget("f-number", "0.1"), std::invalid_argument);
+}

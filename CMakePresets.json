@@ -12,7 +12,8 @@
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
-                "CMAKE_EXPORT_COMPILE_COMMANDS": true
+                "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+                "PHOTOBOX_VCAMERA_PREFIX": "$env{PHOTOBOX_VCAMERA_PREFIX}"
             }
         },
         {
