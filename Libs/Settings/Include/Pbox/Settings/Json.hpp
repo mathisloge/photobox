@@ -19,7 +19,14 @@
 
 namespace Pbox
 {
+/**
+ * Reads box settings. Fields that are not in the text keep their defaults.
+ *
+ * @returns the first problem found: a broken file with its line where known,
+ * or a wrong or unknown field with its path.
+ */
 std::expected<BoxSettings, SettingsProblem> parseBoxSettings(std::string_view json);
+/// Reads event settings the same way as parseBoxSettings().
 std::expected<EventSettings, SettingsProblem> parseEventSettings(std::string_view json);
 
 /// Indented, so people can read and edit the file.

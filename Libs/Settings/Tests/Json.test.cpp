@@ -93,13 +93,23 @@ TEST_CASE("a syntax error names the line", "[settings][json]")
     const auto missing_comma = eventProblem("{\n  \"name\": \"x\",\n  \"countdown\": 3\n  \"capture_timeout\": 9\n}\n");
     REQUIRE(missing_comma.line == 4);
     REQUIRE(missing_comma.field.empty());
-    REQUIRE_FALSE(missing_comma.message.empty());
+    REQUIRE(missing_comma.message.contains("comma"));
 
     const auto trailing_comma = eventProblem("{\n  \"name\": \"x\",\n}\n");
-    REQUIRE(trailing_comma.line.has_value());
+    REQUIRE(trailing_comma.line == 3);
 
     const auto cut_off = eventProblem("{\n  \"name\": \"x\",\n");
-    REQUIRE(cut_off.line.has_value());
+    REQUIRE(cut_off.line == 2);
+    REQUIRE(cut_off.message.contains("ends too early"));
+}
+
+TEST_CASE("files that are empty or not text never crash", "[settings][json]")
+{
+    REQUIRE(eventProblem("").message.contains("the file is empty"));
+    REQUIRE(eventProblem("   \n\t\n").message.contains("empty"));
+    REQUIRE_FALSE(eventProblem("{\n  \"name\": \"x}\n").message.empty());
+    REQUIRE(eventProblem("{\"name\": \"x\xff\"}").message.contains("UTF-8"));
+    REQUIRE_FALSE(parseBoxSettings("").has_value());
 }
 
 TEST_CASE("a byte order mark and CRLF line endings are accepted", "[settings][json]")
@@ -116,6 +126,13 @@ TEST_CASE("colours are read in any case and written in upper case", "[settings][
     REQUIRE(event->sessions.front().color.rgb == 0x00FF7F);
     REQUIRE(toJson(*event).contains("\"#00FF7F\""));
 
+    // Bits beyond the colour are never written, so the file always loads again.
+    Pbox::EventSettings odd;
+    odd.sessions.front().color.rgb = 0xFF123456;
+    const auto back = parseEventSettings(toJson(odd));
+    REQUIRE(back.has_value());
+    REQUIRE(back->sessions.front().color.rgb == 0x123456);
+
     for (const auto *bad : {R"("00ff7f")", R"("#12345")", R"("#12345g")", R"(16711935)"})
     {
         const auto problem = eventProblem(std::string{R"({"sessions":[{"id":"a","name":"A","color":)"} + bad + "}]}");
@@ -130,6 +147,8 @@ TEST_CASE("dates must be real calendar dates", "[settings][json]")
     REQUIRE(problem.field == "date");
     REQUIRE(problem.message == "expected a date like 2026-11-14");
     REQUIRE(eventProblem(R"({"date":"14.11.2026"})").field == "date");
+    REQUIRE(eventProblem(R"({"date":"-026-11-14"})").field == "date");
+    REQUIRE(eventProblem(R"({"date":"2026-+1-14"})").field == "date");
 
     const auto none = parseEventSettings(R"({"date":null})");
     REQUIRE(none.has_value());

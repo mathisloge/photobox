@@ -89,6 +89,14 @@ std::optional<std::chrono::year_month_day> parseDate(std::string_view text)
     {
         return std::nullopt;
     }
+    // from_chars would accept a sign, so every other place must be a digit.
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        if (i != 4 and i != 7 and (text[i] < '0' or text[i] > '9'))
+        {
+            return std::nullopt;
+        }
+    }
     const auto number = [&](std::size_t start, std::size_t length) -> std::optional<int> {
         int value{};
         const auto *const first = text.data() + start;
@@ -365,7 +373,8 @@ void write(Builder &out, const T &value)
     }
     else if constexpr (std::is_same_v<T, Color>)
     {
-        out.escape_and_append_with_quotes(std::format("#{:06X}", value.rgb));
+        // Only the colour bits are written, so the reader always accepts the result.
+        out.escape_and_append_with_quotes(std::format("#{:06X}", value.rgb & 0xFFFFFFU));
     }
     else if constexpr (kIsOptional<T>)
     {
@@ -437,6 +446,9 @@ std::string syntaxMessage(simdjson::error_code code)
     std::string_view hint;
     switch (code)
     {
+    case simdjson::EMPTY:
+        hint = "the file is empty";
+        break;
     case simdjson::INCOMPLETE_ARRAY_OR_OBJECT:
         hint = "the file ends too early, a closing brace or bracket is missing";
         break;
@@ -469,11 +481,14 @@ std::expected<T, SettingsProblem> parse(std::string_view json)
     od::parser parser;
     od::document document;
     T settings{};
+    // A document whose iteration never started has no position to ask for.
+    bool started{false};
     const auto failure = [&]() -> Result {
         if (const auto error = parser.iterate(text).get(document))
         {
             return broken(error);
         }
+        started = true;
         od::json_type type{};
         if (const auto error = document.type().get(type))
         {
@@ -508,10 +523,21 @@ std::expected<T, SettingsProblem> parse(std::string_view json)
         return std::unexpected(
             SettingsProblem{.file = {}, .line = std::nullopt, .field = failure->field, .message = failure->message});
     }
+    // A file that fails before parsing starts, for example because it is empty
+    // or not UTF-8, has no position, so the problem names no line.
+    std::optional<int> line;
     const char *location{};
-    const int line = document.current_location().get(location) != simdjson::SUCCESS
-                         ? lastLine(json)
-                         : 1 + static_cast<int>(std::count(text.data(), location, '\n'));
+    // simdjson places an unfinished object at its opening brace, but the place
+    // to look is where the file stops.
+    if (started and failure->syntax != simdjson::INCOMPLETE_ARRAY_OR_OBJECT and
+        document.current_location().get(location) == simdjson::SUCCESS)
+    {
+        line = 1 + static_cast<int>(std::count(text.data(), location, '\n'));
+    }
+    else if (started)
+    {
+        line = lastLine(json);
+    }
     return std::unexpected(
         SettingsProblem{.file = {}, .line = line, .field = {}, .message = syntaxMessage(failure->syntax)});
 }

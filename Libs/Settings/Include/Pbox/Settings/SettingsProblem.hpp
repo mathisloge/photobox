@@ -19,8 +19,11 @@ struct SettingsProblem
 {
     /// Relative to the settings folder. Empty until the store knows the file.
     std::filesystem::path file;
+    /// Set for a broken file when the parser knows where it broke.
     std::optional<int> line;
+    /// The path of a wrong value, such as "sessions[1].color". Empty for a broken file.
     std::string field;
+    /// What is wrong, written for the person fixing the file.
     std::string message;
     bool operator==(const SettingsProblem &) const = default;
 };

@@ -21,9 +21,13 @@ target_sources(
     PRIVATE Source/Json.cpp Source/SettingsProblem.cpp Source/Validation.cpp
 )
 # Reflection stays in this one file, because clangd and clang-tidy cannot parse it.
+# simdjson's own reflection stays off, so this file sees the same simdjson as
+# the prebuilt library.
 set_source_files_properties(
     Source/Json.cpp
-    PROPERTIES COMPILE_OPTIONS -freflection
+    PROPERTIES
+        COMPILE_OPTIONS -freflection
+        COMPILE_DEFINITIONS SIMDJSON_STATIC_REFLECTION=0
 )
 target_link_libraries(
     PhotoboxSettings2
