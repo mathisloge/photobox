@@ -34,6 +34,7 @@ struct CollageSettings
     std::filesystem::path template_file;
     /// The ids of the template's photo slots, in the order the photos are taken.
     std::vector<std::string> slots;
+    /// Whether the next photo's countdown starts on its own or waits for a press.
     CaptureMode capture{CaptureMode::Automatic};
     bool operator==(const CollageSettings &) const = default;
 };

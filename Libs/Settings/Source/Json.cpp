@@ -130,7 +130,8 @@ std::optional<Color> parseColor(std::string_view text)
     return error == std::errc{} and end == last ? std::optional{Color{rgb}} : std::nullopt;
 }
 
-// "OnRequest" becomes "on_request", so enum values read like the field names around them.
+// "Automatic" becomes "automatic" and a name like "OnRequest" becomes "on_request",
+// so enum values read like the field names around them.
 std::string snakeCase(std::string_view name)
 {
     std::string result;

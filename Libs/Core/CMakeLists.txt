@@ -15,8 +15,8 @@ target_sources(
             FILES
                 Include/Pbox/Core/AsioExecutor.hpp
                 Include/Pbox/Core/Camera.hpp
-                Include/Pbox/Core/CaptureMode.hpp
                 Include/Pbox/Core/CameraSettings.hpp
+                Include/Pbox/Core/CaptureMode.hpp
                 Include/Pbox/Core/DeviceHealth.hpp
                 Include/Pbox/Core/Executor.hpp
                 Include/Pbox/Core/GuestState.hpp

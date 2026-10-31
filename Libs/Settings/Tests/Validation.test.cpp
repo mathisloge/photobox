@@ -158,7 +158,7 @@ TEST_CASE("collage slots must be set and unique", "[settings][validation][collag
 
 TEST_CASE("templates stay inside the event folder", "[settings][validation][collage]")
 {
-    for (const auto *file : {"/tmp/x.svg", "../x.svg", "templates/../../x.svg"})
+    for (const auto *file : {"/tmp/x.svg", "../x.svg", "templates/../../x.svg", ".", "templates/"})
     {
         REQUIRE(problemsOf(withCollage({.template_file = file, .slots = {"a"}})) ==
                 std::vector<std::pair<std::string, std::string>>{
@@ -175,4 +175,12 @@ TEST_CASE("collage timings must be at least one second", "[settings][validation]
     REQUIRE(problemsOf(event) ==
             std::vector<std::pair<std::string, std::string>>{{"shot_preview_duration", "must be at least 1 second"},
                                                              {"next_shot_timeout", "must be at least 1 second"}});
+}
+
+TEST_CASE("collage text must be UTF-8 so it can be saved", "[settings][validation][collage]")
+{
+    REQUIRE(problemsOf(withCollage({.template_file = "t\xFF.svg", .slots = {"a", "b\xFF"}})) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"sessions[0].collage.template_file", "must be valid UTF-8 text"},
+                {"sessions[0].collage.slots[1]", "must be valid UTF-8 text"}});
 }

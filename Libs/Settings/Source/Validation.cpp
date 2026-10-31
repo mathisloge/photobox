@@ -44,15 +44,19 @@ void requireText(std::vector<SettingsProblem> &problems, std::string field, std:
         add(problems, std::move(field), "must be valid UTF-8 text");
     }
 }
+
 // The template must live in the event folder, so the event can be copied as a whole.
 bool insideEventFolder(const std::filesystem::path &file)
 {
-    return file.is_relative() and not file.has_root_name() and
+    // A name like "." or "templates/" points at a folder, not a file.
+    const auto name = file.filename();
+    return file.is_relative() and not file.has_root_name() and not name.empty() and name != "." and
            std::ranges::none_of(file, [](const std::filesystem::path &part) { return part == ".."; });
 }
 
 void validateCollage(std::vector<SettingsProblem> &problems, const std::string &path, const CollageSettings &collage)
 {
+    requireText(problems, path + ".template_file", collage.template_file.generic_string());
     if (collage.template_file.empty())
     {
         add(problems, path + ".template_file", "must not be empty");
@@ -70,6 +74,7 @@ void validateCollage(std::vector<SettingsProblem> &problems, const std::string &
     {
         const auto &slot = collage.slots[i];
         const auto field = std::format("{}.slots[{}]", path, i);
+        requireText(problems, field, slot);
         if (slot.empty())
         {
             add(problems, field, "must not be empty");
