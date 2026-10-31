@@ -15,8 +15,10 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Devices/GPhoto2/Device.hpp
+                Include/Pbox/Devices/GPhoto2/GPhoto2Camera.hpp
                 Include/Pbox/Devices/GPhoto2/SettingNames.hpp
     PRIVATE
+        Source/GPhoto2Camera.cpp
         Source/Handles.hpp
         Source/LibGPhoto2Device.cpp
         Source/SettingNames.cpp
@@ -31,8 +33,12 @@ target_link_libraries(
 
 photobox_add_tests(
     GPhoto2Tests
-    SOURCES Tests/SettingNames.test.cpp Tests/Widget.test.cpp
-    LIBS Photobox::GPhoto2Camera PkgConfig::gphoto2
+    SOURCES
+        Tests/FakeDevice.hpp
+        Tests/GPhoto2Camera.test.cpp
+        Tests/SettingNames.test.cpp
+        Tests/Widget.test.cpp
+    LIBS Photobox::GPhoto2Camera PkgConfig::gphoto2 Photobox::TestSupport
 )
 if(TARGET GPhoto2Tests)
     # The widget tests check the internal conversion directly.

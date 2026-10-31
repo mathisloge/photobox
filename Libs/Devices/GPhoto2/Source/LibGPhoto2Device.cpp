@@ -26,6 +26,13 @@ int Error::code() const noexcept
     return code_;
 }
 
+bool Error::busy() const noexcept
+{
+    return code_ == kBusy;
+}
+
+static_assert(Error::kBusy == GP_ERROR_CAMERA_BUSY);
+
 namespace
 {
 void check(int result, std::string_view what)

@@ -18,8 +18,13 @@ namespace Pbox::GPhoto2
 class Error : public std::runtime_error
 {
   public:
+    /// gphoto2's "I/O in progress". Canon bodies report it when they are not ready to take a photo yet.
+    static constexpr int kBusy = -110;
+
     Error(std::string_view what, int code);
     int code() const noexcept;
+    /// A busy camera is still connected and may succeed when asked again.
+    bool busy() const noexcept;
 
   private:
     int code_;

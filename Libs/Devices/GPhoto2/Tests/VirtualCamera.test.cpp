@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -10,11 +12,17 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <Pbox/Core/AsioExecutor.hpp>
 #include <Pbox/Devices/GPhoto2/Device.hpp>
+#include <Pbox/Devices/GPhoto2/GPhoto2Camera.hpp>
 #include <Pbox/Devices/GPhoto2/SettingNames.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <exec/when_any.hpp>
+
+using namespace std::chrono_literals;
 
 // These tests run the real libgphoto2 and its ptp2 driver against the virtual
 // camera that libgphoto2 ships for testing. CTest points libgphoto2 at a build
@@ -128,4 +136,37 @@ TEST_CASE("an invalid aperture is rejected", "[vcamera]")
     const CameraFolder folder;
     const auto device = connectVirtualCamera();
     REQUIRE_THROWS_AS(device->writeWidget("f-number", "0.1"), std::invalid_argument);
+}
+
+TEST_CASE("the async camera connects to the virtual camera and takes a photo", "[vcamera]")
+{
+    const CameraFolder folder;
+    Pbox::AsioExecutor camera_thread{"test-camera"};
+    Pbox::AsioExecutor core{"test-core"};
+    Pbox::AsioExecutor workers{"test-workers", 2};
+    const Pbox::ExecutorScheduler core_scheduler{core};
+    Pbox::GPhoto2Camera camera{Pbox::ExecutorScheduler{camera_thread},
+                               {.core = core_scheduler, .workers = Pbox::ExecutorScheduler{workers}},
+                               Pbox::GPhoto2::makeLibGPhoto2Factory()};
+    std::atomic<Pbox::DeviceHealth> health{Pbox::DeviceHealth::Connecting};
+    camera.setHealthObserver([&](Pbox::DeviceHealth now) { health = now; });
+
+    const auto start = Pbox::Clock::now();
+    while (health != Pbox::DeviceHealth::Ok and Pbox::Clock::now() - start < 10s)
+    {
+        std::this_thread::sleep_for(10ms);
+    }
+    REQUIRE(health == Pbox::DeviceHealth::Ok);
+
+    // A hanging capture fails the test after a while instead of blocking the run.
+    auto [photo] = stdexec::sync_wait(exec::when_any(camera.capture() | stdexec::then([](Pbox::EncodedImage image) {
+                                                         return std::optional{std::move(image)};
+                                                     }),
+                                                     core_scheduler.schedule_after(10s) | stdexec::then([] {
+                                                         return std::optional<Pbox::EncodedImage>{};
+                                                     })))
+                       .value();
+    REQUIRE(photo.has_value());
+    REQUIRE(Pbox::readJpegSize(photo->bytes()) == Pbox::Size{1200, 800});
+    stdexec::sync_wait(camera.shutdown());
 }
