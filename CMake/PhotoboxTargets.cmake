@@ -54,6 +54,8 @@ endfunction()
 function(_photobox_require_qt_free target)
     # Nix puts Qt's include folder on every compile, so a Qt header would
     # compile here even without a Qt link. The sources are checked as well.
+    # Qt headers are either module paths like QtCore/QString or class names
+    # like QString, so project headers such as Queue.hpp do not match.
     get_target_property(source_dir ${target} SOURCE_DIR)
     get_target_property(sources ${target} SOURCES)
     get_target_property(headers ${target} HEADER_SET_headers)
@@ -68,7 +70,7 @@ function(_photobox_require_qt_free target)
         file(
             STRINGS "${file}"
             qt_includes
-            REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]Q"
+            REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"](Qt[A-Za-z]*/|Q[A-Z])"
         )
         if(qt_includes)
             message(
