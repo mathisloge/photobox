@@ -42,7 +42,7 @@ set_source_files_properties(
 )
 target_link_libraries(
     PhotoboxSettings2
-    PUBLIC Photobox::Core2 Photobox::Sessions
+    PUBLIC Photobox::Core2 Photobox::Sessions Photobox::Collage
     PRIVATE simdjson::simdjson ICU::uc ICU::i18n
 )
 

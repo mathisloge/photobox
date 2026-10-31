@@ -48,12 +48,14 @@ if(BUILD_TESTING)
             -DDATA=${test_data}/clean-failure -P
             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCleanFailure.cmake
     )
-    foreach(mode IN ITEMS broken first developer)
+    foreach(mode IN ITEMS broken first developer collage)
         add_test(
             NAME PhotoboxNext.${mode}Settings
             COMMAND
                 ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext>
-                -DDATA=${test_data}/${mode} -DMODE=${mode} -P
+                -DDATA=${test_data}/${mode} -DMODE=${mode}
+                -DTEMPLATE=${PROJECT_SOURCE_DIR}/Libs/Collage/Tests/Templates/two-slots.svg
+                -P
                 ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectStartWithBrokenSettings.cmake
         )
     endforeach()
@@ -63,6 +65,7 @@ if(BUILD_TESTING)
         PhotoboxNext.brokenSettings
         PhotoboxNext.firstSettings
         PhotoboxNext.developerSettings
+        PhotoboxNext.collageSettings
         PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             FIXTURES_REQUIRED photobox_test_data

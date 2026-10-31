@@ -22,7 +22,7 @@ ApplicationWindow {
         anchors.fill: parent
         sessions: window.guest.sessions
         acceptsInput: window.guest.screen === GuestViewModel.Idle && window.guest.cameraReady
-        visible: window.guest.screen !== GuestViewModel.Preview
+        visible: window.guest.screen !== GuestViewModel.Preview && window.guest.screen !== GuestViewModel.ShotPreview
         onSessionRequested: sessionId => window.guest.startSession(sessionId)
     }
 
@@ -41,7 +41,30 @@ ApplicationWindow {
     PreviewScreen {
         anchors.fill: parent
         source: window.guest.previewSource
-        visible: window.guest.screen === GuestViewModel.Preview
+        visible: window.guest.screen === GuestViewModel.Preview || window.guest.screen === GuestViewModel.ShotPreview
+    }
+
+    ShotStatus {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 48
+        shot: window.guest.shot
+        shots: window.guest.shots
+        waiting: window.guest.screen === GuestViewModel.WaitingForPress
+    }
+
+    Label {
+        anchors.centerIn: parent
+        visible: window.guest.screen === GuestViewModel.Processing
+        text: qsTr("Deine Collage entsteht …")
+        color: "white"
+        font.pixelSize: 64
+    }
+
+    // Guests without a buzzer tap anywhere for the next photo.
+    TapHandler {
+        enabled: window.guest.screen === GuestViewModel.WaitingForPress
+        onTapped: window.guest.press()
     }
 
     WaitingOverlay {

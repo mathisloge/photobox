@@ -94,6 +94,21 @@ void GuestViewModel::startSession(const QString &session_id)
     photobox_.startSession(session_id.toStdString());
 }
 
+void GuestViewModel::press()
+{
+    photobox_.press();
+}
+
+int GuestViewModel::shot() const
+{
+    return shot_;
+}
+
+int GuestViewModel::shots() const
+{
+    return shots_;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -121,6 +136,16 @@ void GuestViewModel::apply(const GuestState &state)
     {
         camera_ready_ = ready;
         Q_EMIT cameraReadyChanged();
+    }
+    if (state.shot != shot_)
+    {
+        shot_ = state.shot;
+        Q_EMIT shotChanged();
+    }
+    if (state.shots != shots_)
+    {
+        shots_ = state.shots;
+        Q_EMIT shotsChanged();
     }
 }
 } // namespace Pbox::Ui

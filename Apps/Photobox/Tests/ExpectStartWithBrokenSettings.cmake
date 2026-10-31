@@ -6,6 +6,8 @@
 # MODE=broken writes a broken box.json, which must be reported and kept.
 # MODE=first starts on an empty folder, which must get a first event.
 # MODE=developer sets developer mode, which must pick the fake camera.
+# MODE=collage adds a collage with its template and one whose template is
+# missing, which must be reported while the box still starts.
 file(REMOVE_RECURSE "${DATA}")
 file(MAKE_DIRECTORY "${DATA}")
 set(broken_box "{\"current_event\": \"x\",")
@@ -15,6 +17,24 @@ if(MODE STREQUAL "broken")
 elseif(MODE STREQUAL "developer")
     file(WRITE "${DATA}/box.json" "{\"developer_mode\": true}")
     set(camera_option "")
+elseif(MODE STREQUAL "collage")
+    set(event "${DATA}/events/mein-event")
+    file(MAKE_DIRECTORY "${event}/templates")
+    file(COPY_FILE "${TEMPLATE}" "${event}/templates/two-slots.svg")
+    file(WRITE "${DATA}/box.json" "{\"current_event\": \"mein-event\"}")
+    file(
+        WRITE "${event}/event.json"
+        [=[{
+  "sessions": [
+    {"id": "single", "name": "Einzelfoto"},
+    {"id": "duo", "name": "Collage",
+     "collage": {"template_file": "templates/two-slots.svg", "slots": ["photo1", "photo2"], "capture": "manual"}},
+    {"id": "lost", "name": "Kaputt",
+     "collage": {"template_file": "templates/missing.svg", "slots": ["photo1"]}}
+  ]
+}
+]=]
+    )
 endif()
 
 execute_process(
@@ -36,6 +56,20 @@ if(MODE STREQUAL "broken")
         message(
             FATAL_ERROR
             "The broken box.json was overwritten.\n${box_after}"
+        )
+    endif()
+elseif(MODE STREQUAL "collage")
+    if(
+        NOT output
+            MATCHES
+            "sessions\\[2\\]\\.collage\\.template_file: the template file cannot be read"
+    )
+        message(FATAL_ERROR "The missing template was not reported.\n${output}")
+    endif()
+    if(output MATCHES "sessions\\[1\\]")
+        message(
+            FATAL_ERROR
+            "The working collage was reported as a problem.\n${output}"
         )
     endif()
 elseif(MODE STREQUAL "developer")

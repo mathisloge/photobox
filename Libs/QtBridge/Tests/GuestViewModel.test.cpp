@@ -160,3 +160,108 @@ TEST_CASE("waiting for the camera is a screen", "[viewmodel]")
     f.settle();
     REQUIRE(f.view_model.screen() == GuestViewModel::Screen::WaitingForCamera);
 }
+
+namespace
+{
+// Shows the second of three photos waiting for a press, like a manual collage.
+class WaitingSession final : public Pbox::Session
+{
+  public:
+    WaitingSession(Pbox::SessionContext &context, int &presses)
+        : context_{context}
+        , presses_{presses}
+    {}
+    void start() override
+    {
+        context_.publish({.screen = Pbox::GuestScreen::WaitingForPress, .shot = 2, .shots = 3});
+    }
+    void press() override
+    {
+        ++presses_;
+        context_.publish({.screen = Pbox::GuestScreen::Processing, .shot = 3, .shots = 3});
+    }
+    void cameraLost() override
+    {}
+    void cameraBack() override
+    {}
+
+  private:
+    Pbox::SessionContext &context_;
+    int &presses_;
+};
+
+struct WaitingFixture
+{
+    WaitingFixture()
+    {
+        settle();
+    }
+    WaitingFixture(const WaitingFixture &) = delete;
+    WaitingFixture &operator=(const WaitingFixture &) = delete;
+    WaitingFixture(WaitingFixture &&) = delete;
+    WaitingFixture &operator=(WaitingFixture &&) = delete;
+    ~WaitingFixture()
+    {
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+        QCoreApplication::processEvents();
+    }
+
+    void settle()
+    {
+        manual.executor.runReady();
+        QCoreApplication::processEvents();
+    }
+
+    Pbox::PhotoboxConfig config()
+    {
+        Pbox::PhotoboxConfig result{.sessions = {{.id = "duo", .name = "Collage"}}};
+        result.session_types.emplace("duo", [this](Pbox::SessionContext &context) -> std::unique_ptr<Pbox::Session> {
+            return std::make_unique<WaitingSession>(context, presses);
+        });
+        return result;
+    }
+
+    int presses{0};
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Photobox photobox{manual.runtime(), camera, config()};
+    Pbox::Ui::PreviewImageProvider provider;
+    GuestViewModel view_model{photobox, provider};
+};
+} // namespace
+
+TEST_CASE("shots are mirrored", "[viewmodel]")
+{
+    WaitingFixture f;
+    REQUIRE(f.view_model.shot() == 0);
+    REQUIRE(f.view_model.shots() == 0);
+    QSignalSpy shot_spy{&f.view_model, &GuestViewModel::shotChanged};
+    QSignalSpy shots_spy{&f.view_model, &GuestViewModel::shotsChanged};
+    f.view_model.startSession(QStringLiteral("duo"));
+    f.settle();
+    REQUIRE(f.view_model.shot() == 2);
+    REQUIRE(f.view_model.shots() == 3);
+    REQUIRE(shot_spy.count() == 1);
+    REQUIRE(shots_spy.count() == 1);
+}
+
+TEST_CASE("collage screens are mapped", "[viewmodel]")
+{
+    WaitingFixture f;
+    f.view_model.startSession(QStringLiteral("duo"));
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::WaitingForPress);
+    f.view_model.press();
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Processing);
+}
+
+TEST_CASE("a press reaches the running session", "[viewmodel]")
+{
+    WaitingFixture f;
+    f.view_model.startSession(QStringLiteral("duo"));
+    f.settle();
+    f.view_model.press();
+    f.settle();
+    REQUIRE(f.presses == 1);
+}
