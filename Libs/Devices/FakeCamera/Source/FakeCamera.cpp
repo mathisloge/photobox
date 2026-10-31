@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Devices/FakeCamera.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <utility>
@@ -39,18 +40,19 @@ CaptureSender FakeCamera::capture()
 
 void FakeCamera::setLiveViewSink(LiveViewSink sink)
 {
-    scope_.spawn(stdexec::schedule(runtime_.core) | stdexec::then([this, sink = std::move(sink)]() mutable noexcept {
-                     sink_ = std::move(sink);
-                     ++sink_generation_;
-                 }));
+    scope_.spawn(stdexec::schedule(runtime_.core) |
+                 stdexec::then([this, sink = std::move(sink)]() mutable noexcept { sink_ = std::move(sink); }));
 }
 
 void FakeCamera::scheduleNextFrame()
 {
     // Deadlines advance by a fixed step, so the time spent drawing does not
-    // stretch the interval. Frames are only drawn while someone is watching,
-    // into a free pool buffer, and on the workers to keep the core responsive.
-    const auto deadline = std::exchange(next_frame_, next_frame_ + options_.frame_interval);
+    // stretch the interval. A core that fell behind skips the missed slots
+    // instead of sending a burst of stale frames. Frames are only drawn while
+    // someone is watching, into a free pool buffer, and on the workers to keep
+    // the core responsive.
+    const auto deadline = std::max(next_frame_, runtime_.core.now());
+    next_frame_ = deadline + options_.frame_interval;
     scope_.spawn(
         runtime_.core.schedule_at(deadline) |
         stdexec::then([this]() noexcept { return sink_ ? pool_.acquire(options_.live_view_size) : std::nullopt; }) |
@@ -74,14 +76,8 @@ void FakeCamera::deliver(std::optional<PooledFrame> frame)
     {
         return;
     }
-    // The sink is moved out while it runs, so it may safely replace or clear
-    // itself. It is put back only if it did not.
-    auto active = std::exchange(sink_, {});
-    const auto generation = sink_generation_;
-    active(std::move(*frame));
-    if (sink_generation_ == generation)
-    {
-        sink_ = std::move(active);
-    }
+    // A sink that replaces or clears itself does so through setLiveViewSink,
+    // which runs as a later core step, so calling it directly is safe.
+    sink_(std::move(*frame));
 }
 } // namespace Pbox

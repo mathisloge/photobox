@@ -41,7 +41,7 @@ class FakeCamera final : public Camera
     /// Takes effect on the core executor, so one more frame may still reach the old sink.
     void setLiveViewSink(LiveViewSink sink) override;
 
-    /// Stops the frame loop. Completes once no frame work is left.
+    /// Stops the frame loop. Completes once no frame work is left. No other call is allowed afterwards.
     auto shutdown()
     {
         scope_.request_stop();
@@ -56,7 +56,6 @@ class FakeCamera final : public Camera
     FakeCameraOptions options_;
     FramePool pool_;
     LiveViewSink sink_;
-    std::uint64_t sink_generation_{0};
     Clock::time_point next_frame_;
     std::uint32_t frame_counter_{0};
     std::atomic_uint32_t capture_counter_{0};
