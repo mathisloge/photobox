@@ -410,19 +410,67 @@ TEST_CASE("losing the camera during the preview keeps the preview", "[photobox][
 
 TEST_CASE("a late photo from a stopped capture attempt is ignored", "[photobox][recovery]")
 {
-    // The test camera completes stopped captures right away, so this pins the
-    // case where the core already moved on when an old attempt's result comes in.
     Fixture f;
     f.start();
     f.advance(3s);
+    // The camera loss is queued first, then the photo arrives. When the core
+    // gets to the photo, its attempt is already over.
     f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    REQUIRE(f.previews.empty());
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.manual.executor.runReady();
     REQUIRE(f.camera.pendingCaptures() == 1);
     f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();
     REQUIRE(f.previews.size() == 1);
+}
+
+TEST_CASE("a photo decoded after the camera was lost is ignored", "[photobox][recovery]")
+{
+    Pbox::Testing::ManualExecutor core;
+    Pbox::Testing::ManualExecutor workers;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Photobox photobox{
+        Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
+        camera,
+        {.sessions = {{.id = "single", .name = "Einzelfoto"}}}};
+    std::vector<Pbox::Preview> previews;
+    std::optional<GuestScreen> screen;
+    photobox.setPreviewObserver([&](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
+    photobox.setObserver([&](const Pbox::GuestState &state) { screen = state.screen; });
+    photobox.startSession("single");
+    core.advanceBy(3s);
+    camera.completeCapture(cameraPhoto());
+    core.runReady();
+    // The decode is waiting on the workers when the camera goes away.
+    camera.setHealth(Pbox::DeviceHealth::Connecting);
+    core.runReady();
+    workers.runReady();
+    core.runReady();
+    REQUIRE(previews.empty());
+    REQUIRE(screen == GuestScreen::WaitingForCamera);
+    Pbox::Testing::drive(core, photobox.shutdown());
+}
+
+TEST_CASE("a stale attempt does not touch the camera", "[photobox][recovery]")
+{
+    Fixture f;
+    // The camera is lost while the countdown's last tick starts the capture,
+    // before the attempt itself runs. A refusing camera must not end the wait.
+    f.photobox.setObserver([&](const Pbox::GuestState &state) {
+        f.states.push_back(state);
+        if (state.screen == GuestScreen::Capturing)
+        {
+            f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+        }
+    });
+    f.camera.refuseNextCapture();
+    f.start();
+    f.advance(3s);
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
 }
 
 TEST_CASE("the capture attempt resumes on the core after decoding on the workers", "[photobox][coroutine]")
@@ -440,6 +488,8 @@ TEST_CASE("the capture attempt resumes on the core after decoding on the workers
     core.advanceBy(3s);
     REQUIRE(camera.pendingCaptures() == 1);
     camera.completeCapture(cameraPhoto());
+    // The photo is handed back to the core first, before any decoding starts.
+    REQUIRE(workers.runReady() == 0);
     core.runReady();
     REQUIRE(workers.runReady() > 0);
     // The decode ran on the workers. Everything after it belongs to the core.

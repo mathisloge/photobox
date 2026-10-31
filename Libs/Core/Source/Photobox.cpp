@@ -46,7 +46,7 @@ Photobox::Photobox(Runtime runtime, Camera &camera, PhotoboxConfig config)
 {
     state_.sessions = config_.sessions;
     // The camera reports right away and then from its own thread. Once the box
-    // shuts down, late reports are dropped instead of starting new work.
+    // shuts down, late reports start nothing.
     camera_.setHealthObserver([this](DeviceHealth health) {
         if (not stopping_)
         {
@@ -222,10 +222,13 @@ void Photobox::startCaptureAttempt()
     attempt_stop_ = std::make_shared<stdexec::inplace_stop_source>();
     // Started on the core, so the coroutine resumes there after every await.
     scope_.spawn(stdexec::starts_on(runtime_.core, captureAttempt(current_attempt_, attempt_stop_)) |
-                 stdexec::upon_error([this](std::exception_ptr error) noexcept {
+                 stdexec::upon_error([this, attempt = current_attempt_](std::exception_ptr error) noexcept {
                      // The coroutine runs on the core, so this does too.
-                     LOG_ERROR(logger_photobox(), "Showing the preview failed: {}", describe(error));
-                     returnToIdle();
+                     LOG_ERROR(logger_photobox(), "The capture attempt failed: {}", describe(error));
+                     if (attempt == current_attempt_)
+                     {
+                         returnToIdle();
+                     }
                  }));
 }
 
@@ -257,6 +260,12 @@ exec::task<void> Photobox::captureAttempt(std::uint64_t attempt, std::shared_ptr
     auto outer = co_await stdexec::read_env(stdexec::get_stop_token);
     const stdexec::stop_callback_for_t<decltype(outer), ForwardStop> forward_stop{outer, ForwardStop{stop.get()}};
 
+    // A newer attempt or a camera loss may have come first. Then this attempt
+    // must not touch the camera at all.
+    if (attempt != current_attempt_)
+    {
+        co_return;
+    }
     std::optional<CaptureSender> request;
     try
     {

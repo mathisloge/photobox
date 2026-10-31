@@ -39,7 +39,9 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * Runs photo sessions: countdown, capture, preview and back to idle.
  *
  * All state lives on the core executor. Public functions may be called from
- * any thread and hop over to it, and observers are called on it.
+ * any thread and hop over to it, and observers are called on it. The camera
+ * must be shut down before the box is destroyed, because it reports its health
+ * into the box.
  */
 class Photobox
 {
