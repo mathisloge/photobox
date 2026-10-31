@@ -10,6 +10,7 @@
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Sessions/CollageSession.hpp>
+#include <Pbox/Sessions/SingleSession.hpp>
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
@@ -216,6 +217,22 @@ TEST_CASE("a collage prints the collage", "[collage][print]")
     REQUIRE(f.printer.oldestJob().copies == 1);
     // The template is 150 × 100 mm, so the collage prints at 300 dpi.
     REQUIRE(Pbox::readJpegSize(f.printer.oldestJob().image.bytes()) == Pbox::Size{1772, 1181});
+}
+
+TEST_CASE("a collage does not make way or count copies before it presents", "[collage][print]")
+{
+    auto config = collageConfig(Pbox::CaptureMode::Automatic);
+    config.sessions.push_back({.id = "other", .name = "Noch eins"});
+    config.session_types.emplace("other", Pbox::singleSession());
+    Fixture f{std::move(config)};
+    f.start();
+    f.takeShot(solid({255, 0, 0}));
+    REQUIRE(f.last().screen == GuestScreen::ShotPreview);
+    f.photobox.press();
+    f.photobox.trigger("other");
+    f.settle();
+    REQUIRE(f.last().active_session == "duo");
+    REQUIRE_FALSE(f.last().session.print.has_value());
 }
 
 TEST_CASE("each shot lands in its own slot", "[collage]")

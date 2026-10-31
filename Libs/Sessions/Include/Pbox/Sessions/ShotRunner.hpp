@@ -30,6 +30,7 @@ struct TakenShot
 /// What ShotRunner tells its session.
 struct ShotEvents
 {
+    /// The photo is in and decoded.
     std::move_only_function<void(TakenShot shot)> taken;
     /// The camera failed, did not answer in time, or sent a photo that cannot be read.
     std::move_only_function<void(std::string reason)> failed;

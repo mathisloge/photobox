@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cstddef>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
@@ -138,6 +140,15 @@ TEST_CASE("always prints one copy unless more are added", "[presenter]")
     box.advance(4s);
     REQUIRE(box.printer.pendingJobs() == 1);
     REQUIRE(box.printer.oldestJob().copies == 1);
+}
+
+TEST_CASE("always with a single copy prints at once", "[presenter]")
+{
+    Presenting box{{.mode = PrintMode::Always, .max_copies = 1}};
+    REQUIRE(box.last().session.print == PrintOffer{1, 1, true, 4000ms});
+    REQUIRE(box.printer.pendingJobs() == 1);
+    box.press();
+    REQUIRE(box.printer.receivedJobs() == 1);
 }
 
 TEST_CASE("nothing is offered when printing is off or no printer is set", "[presenter]")

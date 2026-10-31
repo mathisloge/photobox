@@ -41,7 +41,7 @@ class Presenter
     Presenter &operator=(Presenter &&) = delete;
     ~Presenter() = default;
 
-    /// Shows the result. The printable image is only kept while prints are offered.
+    /// Shows the result. Without a print offer, the printable image is dropped right away.
     void show(PixelBuffer preview, EncodedImage printable);
 
     /// Adds a copy. Returns false when no offer is open, for example after the copies went to the printer.
