@@ -211,6 +211,10 @@ TEST_CASE("the print confirm delay is checked", "[settings][validation][print]")
 TEST_CASE("a printer needs a destination", "[settings][validation][print]")
 {
     REQUIRE(Pbox::validate(Pbox::BoxSettings{}).empty());
+    REQUIRE(Pbox::validate(
+                Pbox::BoxSettings{.printer = Pbox::PrinterSettings{.destination = "ipp://drucker.local/ipp/print",
+                                                                   .options = {{"media", "4x6"}}}})
+                .empty());
     const Pbox::BoxSettings box{.printer = Pbox::PrinterSettings{.destination = "", .options = {{"", "x"}}}};
     REQUIRE(problemsOf(box) ==
             std::vector<std::pair<std::string, std::string>>{{"printer.destination", "must not be empty"},

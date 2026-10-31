@@ -175,14 +175,15 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
     requireText(problems, "current_event", box.current_event);
     if (box.printer.has_value())
     {
-        requireText(problems, "printer.destination", box.printer->destination);
         if (box.printer->destination.empty())
         {
             add(problems, "printer.destination", "must not be empty");
         }
+        requireText(problems, "printer.destination", box.printer->destination);
         for (const auto &[name, value] : box.printer->options)
         {
-            requireText(problems, std::format("printer.options.{}", name), name);
+            // A broken name cannot be shown in its own path, so it is reported on the options.
+            requireText(problems, "printer.options", name);
             requireText(problems, std::format("printer.options.{}", name), value);
         }
         if (box.printer->options.contains(""))
