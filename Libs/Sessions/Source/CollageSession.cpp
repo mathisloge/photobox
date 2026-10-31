@@ -17,17 +17,25 @@ namespace Pbox
 {
 namespace
 {
+struct RenderedCollage
+{
+    EncodedImage jpeg;
+    PixelBuffer preview;
+};
+
 class CollageSession final : public Session
 {
   public:
     CollageSession(SessionContext &context, CollagePlan plan)
         : context_{context}
         , plan_{std::move(plan)}
+        , presenter_{context, view_, plan_.print}
         , runner_{context,
                   view_,
                   {.taken =
-                       [this](PixelBuffer preview, std::optional<EncodedImage> slot_photo) {
-                           taken(std::move(preview), std::move(*slot_photo));
+                       [this](TakenShot shot) {
+                           // The collage is what prints, so the camera original is not needed.
+                           taken(std::move(shot.preview), std::move(*shot.slot_photo));
                        },
                    .failed = [this](std::string reason) { failed(reason); },
                    .gave_up =
@@ -49,7 +57,7 @@ class CollageSession final : public Session
     {
         if (view_.screen != GuestScreen::WaitingForPress)
         {
-            return false;
+            return presenter_.press();
         }
         nextShot();
         return true;
@@ -57,7 +65,7 @@ class CollageSession final : public Session
 
     bool makeWay() override
     {
-        return false;
+        return presenter_.makeWay();
     }
 
     void cameraLost() override
@@ -148,17 +156,18 @@ class CollageSession final : public Session
 
     exec::task<void> render()
     {
-        auto preview = co_await (
+        auto rendered = co_await (
             stdexec::schedule(context_.runtime().workers) |
             stdexec::then(
                 [&collage_template = plan_.collage,
                  photos = std::move(photos_),
-                 size = context_.timings().preview_size]() noexcept -> std::expected<PixelBuffer, std::string> {
+                 size = context_.timings().preview_size]() noexcept -> std::expected<RenderedCollage, std::string> {
                     try
                     {
                         // The photos belong to the render now, so nothing else touches them on the worker.
-                        const auto collage = renderCollage(collage_template, photos);
-                        return decodeJpegScaled(collage.bytes(), size);
+                        auto collage = renderCollage(collage_template, photos);
+                        auto preview = decodeJpegScaled(collage.bytes(), size);
+                        return RenderedCollage{.jpeg = std::move(collage), .preview = std::move(preview)};
                     }
                     catch (...)
                     {
@@ -169,22 +178,20 @@ class CollageSession final : public Session
         {
             co_return;
         }
-        if (not preview.has_value())
+        if (not rendered.has_value())
         {
-            LOG_ERROR(logger_collage_session(), "The collage could not be made: {}", preview.error());
+            LOG_ERROR(logger_collage_session(), "The collage could not be made: {}", rendered.error());
             context_.finish();
             co_return;
         }
-        view_.screen = GuestScreen::Presentation;
-        view_.preview_id = context_.deliverPreview(std::move(*preview));
-        context_.publish(view_);
-        context_.after(context_.timings().preview_duration, [this] { context_.finish(); });
+        presenter_.show(std::move(rendered->preview), std::move(rendered->jpeg));
     }
 
     SessionContext &context_;
     // The session's own copy, so new settings cannot change a collage halfway.
     CollagePlan plan_;
     SessionView view_;
+    Presenter presenter_;
     ShotRunner runner_;
     // Only slot-sized photos are kept, never the camera originals.
     std::vector<SlotPhoto> photos_;

@@ -14,11 +14,13 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Sessions/CollageSession.hpp
+                Include/Pbox/Sessions/Presenter.hpp
                 Include/Pbox/Sessions/ShotRunner.hpp
                 Include/Pbox/Sessions/SingleSession.hpp
     PRIVATE
         Source/CollageSession.cpp
         Source/Describe.hpp
+        Source/Presenter.cpp
         Source/ShotRunner.cpp
         Source/SingleSession.cpp
 )
@@ -30,6 +32,6 @@ target_link_libraries(
 
 photobox_add_tests(
     SessionsTests
-    SOURCES Tests/CollageSession.test.cpp
+    SOURCES Tests/CollageSession.test.cpp Tests/Presenter.test.cpp
     LIBS Photobox::Sessions Photobox::TestSupport
 )

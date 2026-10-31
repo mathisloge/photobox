@@ -13,6 +13,7 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Testing/TestPrinter.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <exec/async_scope.hpp>
 
@@ -74,7 +75,7 @@ struct Fixture
     explicit Fixture(Pbox::PhotoboxConfig config)
         : photobox{Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
                    camera,
-                   nullptr,
+                   &printer,
                    std::move(config)}
     {
         photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
@@ -143,6 +144,7 @@ struct Fixture
     Pbox::Testing::ManualExecutor core;
     Pbox::Testing::ManualExecutor workers;
     Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
     Pbox::Photobox photobox;
     std::vector<Pbox::GuestState> states;
     std::vector<Pbox::Preview> previews;
@@ -195,6 +197,25 @@ TEST_CASE("an automatic collage takes every shot and assembles", "[collage]")
     REQUIRE(f.last().session.shot == 0);
     REQUIRE(f.last().session.shots == 0);
     REQUIRE(f.last().session.shot_preview_ids.empty());
+}
+
+TEST_CASE("a collage prints the collage", "[collage][print]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.takeShot(solid({255, 0, 0}));
+    f.advance(2s);
+    f.takeShot(solid({0, 0, 255}));
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
+    REQUIRE(f.last().session.print.has_value());
+    f.photobox.press();
+    f.settle();
+    f.advance(4s);
+    REQUIRE(f.printer.pendingJobs() == 1);
+    REQUIRE(f.printer.oldestJob().copies == 1);
+    // The template is 150 × 100 mm, so the collage prints at 300 dpi.
+    REQUIRE(Pbox::readJpegSize(f.printer.oldestJob().image.bytes()) == Pbox::Size{1772, 1181});
 }
 
 TEST_CASE("each shot lands in its own slot", "[collage]")

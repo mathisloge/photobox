@@ -231,19 +231,18 @@ exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stde
     }
 
     decoding_ = true;
-    // Only a screen-sized preview and, for a slot, a slot-sized photo are kept.
-    // The camera original is dropped right after decoding until storage takes it over.
-    std::optional<EncodedImage> original{std::move(*photo)};
+    // The original is only read on the workers. It is never decoded at full size.
+    EncodedImage original{std::move(*photo)};
     auto decoded = co_await (
         stdexec::schedule(context_.runtime().workers) |
         stdexec::then(
             [&original, slot = slot_, size = context_.timings().preview_size]() noexcept -> Result<DecodedShot> {
                 try
                 {
-                    DecodedShot shot{.preview = decodeJpegScaled(original->bytes(), size), .slot_photo = std::nullopt};
+                    DecodedShot shot{.preview = decodeJpegScaled(original.bytes(), size), .slot_photo = std::nullopt};
                     if (slot.has_value())
                     {
-                        shot.slot_photo = prepareSlotPhoto(original->bytes(), *slot);
+                        shot.slot_photo = prepareSlotPhoto(original.bytes(), *slot);
                     }
                     return shot;
                 }
@@ -252,7 +251,6 @@ exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stde
                     return std::unexpected(describe(std::current_exception()));
                 }
             }));
-    original.reset();
     if (attempt != current_attempt_)
     {
         co_return;
@@ -263,6 +261,8 @@ exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stde
         events_.failed(decoded.error());
         co_return;
     }
-    events_.taken(std::move(decoded->preview), std::move(decoded->slot_photo));
+    events_.taken({.preview = std::move(decoded->preview),
+                   .slot_photo = std::move(decoded->slot_photo),
+                   .original = std::move(original)});
 }
 } // namespace Pbox

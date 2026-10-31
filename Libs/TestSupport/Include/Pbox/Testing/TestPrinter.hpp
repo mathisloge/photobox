@@ -38,6 +38,8 @@ class TestPrinter final : public Printer
     ShutdownSender shutdown() override;
 
     std::size_t pendingJobs() const;
+    /// Every job print() returned a sender for, including the ones answered or stopped since.
+    std::size_t receivedJobs() const;
     /// The job the printer received first and has not answered yet.
     const PrintJob &oldestJob() const;
 
@@ -75,5 +77,6 @@ class TestPrinter final : public Printer
     std::deque<PendingJob *> pending_;
     HealthObserver health_observer_;
     bool refuse_next_job_{false};
+    std::size_t received_jobs_{0};
 };
 } // namespace Pbox::Testing

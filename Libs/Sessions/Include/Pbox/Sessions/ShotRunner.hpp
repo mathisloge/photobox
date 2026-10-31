@@ -16,11 +16,21 @@
 
 namespace Pbox
 {
+/// One photo, ready for the session.
+struct TakenShot
+{
+    /// Decoded at screen size.
+    PixelBuffer preview;
+    /// Set when a slot was given, prepared at that slot's size.
+    std::optional<EncodedImage> slot_photo;
+    /// The camera's own JPEG, handed on as it is. A session that does not need it drops it.
+    EncodedImage original;
+};
+
 /// What ShotRunner tells its session.
 struct ShotEvents
 {
-    /// The photo, as a screen-sized preview and, when a slot was given, prepared for that slot.
-    std::move_only_function<void(PixelBuffer preview, std::optional<EncodedImage> slot_photo)> taken;
+    std::move_only_function<void(TakenShot shot)> taken;
     /// The camera failed, did not answer in time, or sent a photo that cannot be read.
     std::move_only_function<void(std::string reason)> failed;
     /// The camera went away and did not come back within the recovery time.

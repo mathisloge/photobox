@@ -1,0 +1,197 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <chrono>
+#include <cstddef>
+#include <optional>
+#include <vector>
+#include <Pbox/Core/Photobox.hpp>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
+#include <Pbox/Sessions/SingleSession.hpp>
+#include <Pbox/Testing/Drive.hpp>
+#include <Pbox/Testing/ManualExecutor.hpp>
+#include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Testing/TestPrinter.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace std::chrono_literals;
+using Pbox::GuestScreen;
+using Pbox::PrintMode;
+using Pbox::PrintOffer;
+using Pbox::PrintRules;
+
+namespace
+{
+Pbox::PhotoboxConfig twoSessions(PrintRules rules)
+{
+    Pbox::PhotoboxConfig config{
+        .sessions = {{.id = "single", .name = "Einzelfoto"}, {.id = "other", .name = "Noch eins"}}};
+    config.session_types.emplace("single", Pbox::singleSession(rules));
+    config.session_types.emplace("other", Pbox::singleSession(rules));
+    return config;
+}
+
+// A single session that has reached its presentation, with preview_duration 6 s.
+struct Presenting
+{
+    explicit Presenting(PrintRules rules = {}, bool with_printer = true)
+        : photobox{manual.runtime(), camera, with_printer ? &printer : nullptr, twoSessions(rules)}
+    {
+        photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.startSession("single");
+        manual.executor.runReady();
+        manual.executor.advanceBy(3s);
+        auto photo = Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view());
+        photo_bytes.assign(photo.bytes().begin(), photo.bytes().end());
+        camera.completeCapture(std::move(photo));
+        manual.executor.runReady();
+        REQUIRE(last().screen == GuestScreen::Presentation);
+    }
+    Presenting(const Presenting &) = delete;
+    Presenting &operator=(const Presenting &) = delete;
+    Presenting(Presenting &&) = delete;
+    Presenting &operator=(Presenting &&) = delete;
+    ~Presenting()
+    {
+        shutDown();
+    }
+
+    void shutDown()
+    {
+        if (not std::exchange(shut_down, true))
+        {
+            Pbox::Testing::drive(manual.executor, photobox.shutdown());
+        }
+    }
+
+    const Pbox::GuestState &last() const
+    {
+        return states.back();
+    }
+
+    void press()
+    {
+        photobox.press();
+        manual.executor.runReady();
+    }
+
+    void trigger(std::string id)
+    {
+        photobox.trigger(std::move(id));
+        manual.executor.runReady();
+    }
+
+    void advance(std::chrono::milliseconds duration)
+    {
+        manual.executor.advanceBy(duration);
+    }
+
+    std::vector<std::byte> photo_bytes;
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
+    Pbox::Photobox photobox;
+    std::vector<Pbox::GuestState> states;
+    bool shut_down{false};
+};
+} // namespace
+
+TEST_CASE("presses add copies and the idle time prints them", "[presenter]")
+{
+    Presenting box;
+    REQUIRE(box.last().session.print == PrintOffer{0, 3, false, 4000ms});
+    box.press();
+    box.press();
+    REQUIRE(box.last().session.print == PrintOffer{2, 3, false, 4000ms});
+    REQUIRE(box.printer.pendingJobs() == 0);
+    box.advance(4s);
+    REQUIRE(box.printer.pendingJobs() == 1);
+    REQUIRE(box.printer.oldestJob().copies == 2);
+    const auto bytes = box.printer.oldestJob().image.bytes();
+    REQUIRE(std::vector<std::byte>(bytes.begin(), bytes.end()) == box.photo_bytes);
+    REQUIRE(box.last().session.print->sent);
+}
+
+TEST_CASE("copies stop at the maximum and print at once", "[presenter]")
+{
+    Presenting box;
+    box.press();
+    box.press();
+    box.press();
+    REQUIRE(box.printer.pendingJobs() == 1);
+    REQUIRE(box.printer.oldestJob().copies == 3);
+    REQUIRE(box.last().session.print == PrintOffer{3, 3, true, 4000ms});
+    box.press();
+    REQUIRE(box.printer.receivedJobs() == 1);
+    REQUIRE(box.last().session.print->copies == 3);
+    box.trigger("single");
+    REQUIRE(box.last().screen == GuestScreen::Countdown);
+    REQUIRE(box.last().active_session == "single");
+}
+
+TEST_CASE("always prints one copy unless more are added", "[presenter]")
+{
+    Presenting box{{.mode = PrintMode::Always}};
+    REQUIRE(box.last().session.print == PrintOffer{1, 3, false, 4000ms});
+    box.advance(4s);
+    REQUIRE(box.printer.pendingJobs() == 1);
+    REQUIRE(box.printer.oldestJob().copies == 1);
+}
+
+TEST_CASE("nothing is offered when printing is off or no printer is set", "[presenter]")
+{
+    for (const bool with_printer : {true, false})
+    {
+        Presenting box{{.mode = with_printer ? PrintMode::Off : PrintMode::OnRequest}, with_printer};
+        REQUIRE_FALSE(box.last().session.print.has_value());
+        box.press();
+        box.advance(4s);
+        REQUIRE(box.printer.receivedJobs() == 0);
+        box.trigger("single");
+        REQUIRE(box.last().screen == GuestScreen::Countdown);
+    }
+}
+
+TEST_CASE("each copy keeps the result on screen longer", "[presenter]")
+{
+    Presenting box;
+    box.advance(5s);
+    box.press();
+    box.advance(5s);
+    REQUIRE(box.last().screen == GuestScreen::Presentation);
+    REQUIRE(box.printer.pendingJobs() == 1);
+    box.advance(1s);
+    REQUIRE(box.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("counted copies print when the next session starts", "[presenter]")
+{
+    Presenting box;
+    box.press();
+    box.press();
+    box.trigger("other");
+    REQUIRE(box.printer.pendingJobs() == 1);
+    REQUIRE(box.printer.oldestJob().copies == 2);
+    REQUIRE(box.last().screen == GuestScreen::Countdown);
+    REQUIRE(box.last().active_session == "other");
+}
+
+TEST_CASE("counted copies print when the presentation ends first", "[presenter]")
+{
+    Presenting box{{.confirm_delay = 10s}};
+    box.press();
+    box.advance(6s);
+    REQUIRE(box.printer.pendingJobs() == 1);
+    REQUIRE(box.printer.oldestJob().copies == 1);
+    REQUIRE(box.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("counted copies are dropped at shutdown", "[presenter]")
+{
+    Presenting box;
+    box.press();
+    box.shutDown();
+    REQUIRE(box.printer.receivedJobs() == 0);
+}

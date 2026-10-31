@@ -8,6 +8,7 @@
 #include <Pbox/Collage/CollageTemplate.hpp>
 #include <Pbox/Core/CaptureMode.hpp>
 #include <Pbox/Core/Session.hpp>
+#include "Presenter.hpp"
 
 namespace Pbox
 {
@@ -22,6 +23,7 @@ struct CollagePlan
     std::chrono::seconds shot_preview_duration{2};
     /// How long a manual collage waits for the next press before it ends.
     std::chrono::seconds next_shot_timeout{60};
+    PrintRules print{};
 };
 
 /**

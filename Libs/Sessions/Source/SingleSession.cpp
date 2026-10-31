@@ -15,11 +15,16 @@ namespace
 class SingleSession final : public Session
 {
   public:
-    explicit SingleSession(SessionContext &context)
+    SingleSession(SessionContext &context, PrintRules print)
         : context_{context}
+        , presenter_{context, view_, print}
         , runner_{context,
                   view_,
-                  {.taken = [this](PixelBuffer preview, std::optional<EncodedImage>) { show(std::move(preview)); },
+                  {.taken =
+                       [this](TakenShot shot) {
+                           // A single photo prints from the camera's own JPEG, at its full quality.
+                           presenter_.show(std::move(shot.preview), std::move(shot.original));
+                       },
                    .failed =
                        [this](std::string reason) {
                            LOG_WARNING(logger_single_session(), "The photo failed: {}", reason);
@@ -39,12 +44,12 @@ class SingleSession final : public Session
 
     bool press() override
     {
-        return false;
+        return presenter_.press();
     }
 
     bool makeWay() override
     {
-        return false;
+        return presenter_.makeWay();
     }
 
     void cameraLost() override
@@ -58,22 +63,17 @@ class SingleSession final : public Session
     }
 
   private:
-    void show(PixelBuffer preview)
-    {
-        view_.screen = GuestScreen::Presentation;
-        view_.preview_id = context_.deliverPreview(std::move(preview));
-        context_.publish(view_);
-        context_.after(context_.timings().preview_duration, [this] { context_.finish(); });
-    }
-
     SessionContext &context_;
     SessionView view_{.shot = 1, .shots = 1};
+    Presenter presenter_;
     ShotRunner runner_;
 };
 } // namespace
 
-SessionFactory singleSession()
+SessionFactory singleSession(PrintRules print)
 {
-    return [](SessionContext &context) -> std::unique_ptr<Session> { return std::make_unique<SingleSession>(context); };
+    return [print](SessionContext &context) -> std::unique_ptr<Session> {
+        return std::make_unique<SingleSession>(context, print);
+    };
 }
 } // namespace Pbox

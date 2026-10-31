@@ -46,6 +46,7 @@ TEST_CASE("a job waits until the test completes it", "[testprinter]")
     printer.failJob(std::make_exception_ptr(std::runtime_error{"jam"}));
     REQUIRE(second.failed);
     REQUIRE(printer.pendingJobs() == 0);
+    REQUIRE(printer.receivedJobs() == 2);
     stdexec::sync_wait(scope.on_empty());
 }
 

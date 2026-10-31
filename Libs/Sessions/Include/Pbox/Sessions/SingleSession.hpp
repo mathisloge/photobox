@@ -4,9 +4,10 @@
 
 #pragma once
 #include <Pbox/Core/Session.hpp>
+#include "Presenter.hpp"
 
 namespace Pbox
 {
-/// A session that takes one photo and shows it.
-SessionFactory singleSession();
+/// A session that takes one photo and offers prints of the camera's original.
+SessionFactory singleSession(PrintRules print = {});
 } // namespace Pbox

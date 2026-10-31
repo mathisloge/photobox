@@ -73,6 +73,7 @@ PrintSender TestPrinter::print(PrintJob job)
     {
         throw std::runtime_error{"TestPrinter refused the job"};
     }
+    ++received_jobs_;
     return TestPrintSender{this, std::move(job)};
 }
 
@@ -98,6 +99,11 @@ ShutdownSender TestPrinter::shutdown()
 std::size_t TestPrinter::pendingJobs() const
 {
     return pending_.size();
+}
+
+std::size_t TestPrinter::receivedJobs() const
+{
+    return received_jobs_;
 }
 
 const PrintJob &TestPrinter::oldestJob() const

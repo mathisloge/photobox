@@ -1,0 +1,116 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Pbox/Sessions/Presenter.hpp"
+#include <utility>
+
+namespace Pbox
+{
+Presenter::Presenter(SessionContext &context, SessionView &view, PrintRules rules)
+    : context_{context}
+    , view_{view}
+    , rules_{rules}
+{}
+
+void Presenter::show(PixelBuffer preview, EncodedImage printable)
+{
+    showing_ = true;
+    view_.screen = GuestScreen::Presentation;
+    view_.preview_id = context_.deliverPreview(std::move(preview));
+    if (context_.canPrint() and rules_.mode != PrintMode::Off)
+    {
+        printable_ = std::move(printable);
+        view_.print = PrintOffer{.copies = rules_.mode == PrintMode::Always ? 1 : 0,
+                                 .max_copies = rules_.max_copies,
+                                 .sent = false,
+                                 .confirm_delay = rules_.confirm_delay};
+        if (view_.print->copies >= rules_.max_copies)
+        {
+            send();
+        }
+        else if (view_.print->copies > 0)
+        {
+            restartConfirmTimer();
+        }
+    }
+    context_.publish(view_);
+    restartEndTimer();
+}
+
+bool Presenter::press()
+{
+    if (not offerOpen())
+    {
+        return false;
+    }
+    ++view_.print->copies;
+    // There is nothing left to wait for once guests asked for all they can get.
+    if (view_.print->copies >= view_.print->max_copies)
+    {
+        send();
+    }
+    else
+    {
+        restartConfirmTimer();
+    }
+    restartEndTimer();
+    context_.publish(view_);
+    return true;
+}
+
+bool Presenter::makeWay()
+{
+    if (not showing_)
+    {
+        return false;
+    }
+    end();
+    return true;
+}
+
+bool Presenter::offerOpen() const
+{
+    return showing_ and view_.print.has_value() and not view_.print->sent;
+}
+
+void Presenter::send()
+{
+    if (not offerOpen() or view_.print->copies == 0)
+    {
+        return;
+    }
+    ++confirm_phase_;
+    view_.print->sent = true;
+    context_.print({.image = std::move(*printable_), .copies = view_.print->copies});
+    printable_.reset();
+}
+
+void Presenter::end()
+{
+    send();
+    context_.finish();
+}
+
+void Presenter::restartConfirmTimer()
+{
+    context_.after(rules_.confirm_delay, [this, phase = ++confirm_phase_] {
+        if (phase == confirm_phase_)
+        {
+            send();
+            context_.publish(view_);
+        }
+    });
+}
+
+void Presenter::restartEndTimer()
+{
+    // Guests who are still adding copies keep the result on screen.
+    context_.after(context_.timings().preview_duration, [this, phase = ++end_phase_] {
+        if (phase == end_phase_)
+        {
+            end();
+        }
+    });
+}
+} // namespace Pbox
