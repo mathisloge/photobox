@@ -57,6 +57,14 @@ class Photobox
     /// Ignored unless the box is idle, the camera is ready and the id names a known session.
     void startSession(std::string session_id);
 
+    /**
+     * Takes new settings, for example after the admin changed them.
+     *
+     * While idle they apply at once. A running session finishes with the
+     * settings it started with, and the newest settings apply when it ends.
+     */
+    void configure(PhotoboxConfig config);
+
     /// The observer gets the current state right away and every change after it.
     void setObserver(StateObserver observer);
 
@@ -93,11 +101,13 @@ class Photobox
     void showPreview(PixelBuffer image);
     /// Every path out of a session ends here, so the box can never get stuck outside Idle.
     void returnToIdle();
+    void applyConfig(PhotoboxConfig config);
     void publish();
 
     Runtime runtime_;
     Camera &camera_;
     PhotoboxConfig config_;
+    std::optional<PhotoboxConfig> pending_config_;
     GuestState state_;
     std::uint64_t next_capture_id_{1};
     Clock::time_point next_tick_;

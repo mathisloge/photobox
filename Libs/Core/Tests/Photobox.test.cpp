@@ -552,3 +552,80 @@ TEST_CASE("the capture attempt resumes on the core after decoding on the workers
     REQUIRE(previews.size() == 1);
     Pbox::Testing::drive(core, photobox.shutdown());
 }
+
+TEST_CASE("new settings apply at once while idle", "[photobox][configure]")
+{
+    Fixture f;
+    f.photobox.configure({.sessions = {{.id = "a", .name = "A"}, {.id = "b", .name = "B"}}});
+    f.manual.executor.runReady();
+    REQUIRE(f.last().sessions.size() == 2);
+    REQUIRE(f.last().sessions[0].id == "a");
+    REQUIRE(f.last().sessions[1].id == "b");
+    f.photobox.startSession("b");
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    REQUIRE(f.last().active_session == "b");
+}
+
+TEST_CASE("a running session keeps its settings", "[photobox][configure]")
+{
+    Fixture f;
+    f.start();
+    f.advance(1s);
+    f.photobox.configure({.sessions = {{.id = "other", .name = "Other"}}, .countdown = 10s});
+    f.manual.executor.runReady();
+    // The guest still sees the session they started, with its old countdown.
+    REQUIRE(f.last().sessions.front().id == "single");
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Preview);
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.last().sessions.size() == 1);
+    REQUIRE(f.last().sessions.front().id == "other");
+
+    f.photobox.startSession("other");
+    f.manual.executor.runReady();
+    REQUIRE(f.last().countdown_remaining == 10);
+}
+
+TEST_CASE("only the newest pending settings apply", "[photobox][configure]")
+{
+    Fixture f;
+    f.start();
+    f.photobox.configure({.sessions = {{.id = "first", .name = "First"}}});
+    f.photobox.configure({.sessions = {{.id = "second", .name = "Second"}}});
+    f.manual.executor.runReady();
+    f.advance(3s);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.last().sessions.size() == 1);
+    REQUIRE(f.last().sessions.front().id == "second");
+}
+
+TEST_CASE("a session removed by new settings cannot start", "[photobox][configure]")
+{
+    Fixture f;
+    f.photobox.configure({.sessions = {{.id = "other", .name = "Other"}}});
+    f.manual.executor.runReady();
+    f.start();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("settings changed during a failed session apply when it ends", "[photobox][configure]")
+{
+    Fixture f;
+    f.start();
+    f.photobox.configure({.sessions = {{.id = "other", .name = "Other"}}});
+    f.manual.executor.runReady();
+    f.advance(3s);
+    f.camera.failCapture(std::make_exception_ptr(std::runtime_error{"no photo"}));
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.last().sessions.front().id == "other");
+}

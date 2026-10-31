@@ -109,6 +109,27 @@ void Photobox::setPreviewObserver(PreviewObserver observer)
     onCore([this, observer = std::move(observer)]() mutable { preview_observer_ = std::move(observer); });
 }
 
+void Photobox::configure(PhotoboxConfig config)
+{
+    onCore([this, config = std::move(config)]() mutable {
+        if (state_.screen == GuestScreen::Idle)
+        {
+            applyConfig(std::move(config));
+            publish();
+        }
+        else
+        {
+            pending_config_ = std::move(config);
+        }
+    });
+}
+
+void Photobox::applyConfig(PhotoboxConfig config)
+{
+    config_ = std::move(config);
+    state_.sessions = config_.sessions;
+}
+
 void Photobox::handleStart(const std::string &session_id)
 {
     if (state_.screen != GuestScreen::Idle)
@@ -360,6 +381,10 @@ void Photobox::returnToIdle()
     state_.active_session.reset();
     state_.countdown_remaining = 0;
     state_.preview_id.reset();
+    if (pending_config_.has_value())
+    {
+        applyConfig(*std::exchange(pending_config_, std::nullopt));
+    }
     publish();
 }
 

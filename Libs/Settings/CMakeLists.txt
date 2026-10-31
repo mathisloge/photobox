@@ -15,6 +15,7 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Settings/Json.hpp
+                Include/Pbox/Settings/PhotoboxConfig.hpp
                 Include/Pbox/Settings/Settings.hpp
                 Include/Pbox/Settings/SettingsProblem.hpp
                 Include/Pbox/Settings/SettingsStore.hpp
@@ -25,6 +26,7 @@ target_sources(
         Source/EventId.cpp
         Source/EventId.hpp
         Source/Json.cpp
+        Source/PhotoboxConfig.cpp
         Source/SettingsProblem.cpp
         Source/SettingsStore.cpp
         Source/Validation.cpp
@@ -50,6 +52,7 @@ photobox_add_tests(
         Tests/AtomicFile.test.cpp
         Tests/EventId.test.cpp
         Tests/Json.test.cpp
+        Tests/PhotoboxConfig.test.cpp
         Tests/SettingsStore.test.cpp
         Tests/Validation.test.cpp
     LIBS Photobox::Settings2 Photobox::TestSupport
