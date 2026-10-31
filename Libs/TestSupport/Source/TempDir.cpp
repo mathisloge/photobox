@@ -16,8 +16,8 @@ TempDir::TempDir()
     // mkdtemp picks a name no other test run can be using.
     if (mkdtemp(pattern.data()) == nullptr)
     {
-        throw std::filesystem::filesystem_error{
-            "Could not create a temporary folder", pattern, std::error_code{errno, std::generic_category()}};
+        const std::error_code error{errno, std::generic_category()};
+        throw std::filesystem::filesystem_error{"Could not create a temporary folder", pattern, error};
     }
     path_ = pattern;
 }
@@ -26,15 +26,18 @@ TempDir::~TempDir()
 {
     std::error_code ignored;
     std::filesystem::permissions(path_, std::filesystem::perms::owner_all, std::filesystem::perm_options::add, ignored);
-    for (const auto &entry : std::filesystem::recursive_directory_iterator{
-             path_, std::filesystem::directory_options::skip_permission_denied, ignored})
+    // Advanced with error codes, because a throwing iterator would end the test run from a destructor.
+    std::filesystem::recursive_directory_iterator it{
+        path_, std::filesystem::directory_options::skip_permission_denied, ignored};
+    for (; not ignored and it != std::filesystem::recursive_directory_iterator{}; it.increment(ignored))
     {
-        if (entry.is_directory(ignored))
+        if (it->is_directory(ignored))
         {
             std::filesystem::permissions(
-                entry.path(), std::filesystem::perms::owner_all, std::filesystem::perm_options::add, ignored);
+                it->path(), std::filesystem::perms::owner_all, std::filesystem::perm_options::add, ignored);
         }
     }
+    ignored.clear();
     std::filesystem::remove_all(path_, ignored);
 }
 

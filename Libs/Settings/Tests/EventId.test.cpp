@@ -29,6 +29,7 @@ TEST_CASE("umlauts are spelled out", "[settings][eventid]")
 {
     REQUIRE(idFor("Übergröße Fußball") == "uebergroesse-fussball");
     REQUIRE(idFor("ÄÖÜ äöü") == "aeoeue-aeoeue");
+    REQUIRE(idFor("GROẞ") == "gross");
 }
 
 TEST_CASE("names in other scripts are spelled out", "[settings][eventid]")

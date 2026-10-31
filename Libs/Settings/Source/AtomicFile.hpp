@@ -16,4 +16,7 @@ namespace Pbox
  * file stays as it was.
  */
 void writeFileAtomically(const std::filesystem::path &file, std::string_view content);
+
+/// Flushes a folder's entries to the disk, so a new file or folder in it survives a power cut. Best effort.
+void syncFolder(const std::filesystem::path &folder) noexcept;
 } // namespace Pbox

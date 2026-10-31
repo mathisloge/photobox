@@ -41,17 +41,29 @@ class SettingsStore
     /// Throws std::filesystem::filesystem_error only when the folder cannot be created or written.
     explicit SettingsStore(std::filesystem::path root);
 
+    /// The box layer. Its current_event always names the event in event().
     const BoxSettings &box() const noexcept;
     /// The event guests see.
     const EventSettings &event() const noexcept;
+    /// The folder name of the event in event().
     const std::string &currentEventId() const noexcept;
+    /// Where the current event keeps its file, and later its templates, fonts and photos.
     std::filesystem::path eventFolder() const;
-    /// What went wrong while opening or during the last switch, with files relative to the root.
+    /**
+     * What is wrong in the files, with paths relative to the root.
+     *
+     * Filled while opening and by a failed switch. A successful save forgets
+     * the problems of the file it replaced.
+     */
     std::span<const SettingsProblem> problems() const noexcept;
 
     /// Keeps the current event, which only switchEvent() changes. Throws std::filesystem::filesystem_error.
     void saveBox(BoxSettings box);
-    /// Checks the event first. Nothing changes when it is invalid or cannot be written.
+    /**
+     * Saves the current event. Checks it first.
+     *
+     * @returns the problems when it is invalid or cannot be written. Nothing changes then.
+     */
     std::expected<void, std::vector<SettingsProblem>> saveEvent(EventSettings event);
     /// Newest first, events without a date last.
     std::vector<EventSummary> events() const;
@@ -65,7 +77,12 @@ class SettingsStore
      * @returns the new event's folder name.
      */
     std::string createEvent(std::string name, std::optional<std::chrono::year_month_day> date);
-    /// Nothing changes when the event is unknown, broken or invalid.
+    /**
+     * Makes another event the current one.
+     *
+     * @returns the problems when the event is unknown, broken or invalid, or
+     * when box.json cannot be written. Nothing changes then.
+     */
     std::expected<void, std::vector<SettingsProblem>> switchEvent(std::string_view id);
 
   private:

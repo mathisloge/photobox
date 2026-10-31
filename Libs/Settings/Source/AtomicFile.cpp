@@ -15,7 +15,9 @@ namespace
 {
 [[noreturn]] void fail(const char *what, const std::filesystem::path &path)
 {
-    throw std::filesystem::filesystem_error{what, path, std::error_code{errno, std::generic_category()}};
+    // Saved first, because building the exception may change errno.
+    const std::error_code error{errno, std::generic_category()};
+    throw std::filesystem::filesystem_error{what, path, error};
 }
 
 class Descriptor
@@ -42,7 +44,7 @@ class Descriptor
     }
 
     /// Closing can report a late write error, so it is checked where the data matters.
-    int release() noexcept
+    int close() noexcept
     {
         const int result = ::close(fd_);
         fd_ = -1;
@@ -88,7 +90,7 @@ void writeFileAtomically(const std::filesystem::path &file, std::string_view con
             {
                 fail("Could not save the settings file to the disk", temp);
             }
-            if (out.release() != 0)
+            if (out.close() != 0)
             {
                 fail("Could not finish the settings file", temp);
             }
@@ -108,12 +110,18 @@ void writeFileAtomically(const std::filesystem::path &file, std::string_view con
         throw std::filesystem::filesystem_error{
             "Could not replace the settings file", file, std::error_code{error, std::generic_category()}};
     }
-    // The rename itself lives in the folder, so the folder is flushed too.
-    const auto folder = file.has_parent_path() ? file.parent_path() : std::filesystem::path{"."};
+    syncFolder(file.has_parent_path() ? file.parent_path() : std::filesystem::path{"."});
+}
+
+void syncFolder(const std::filesystem::path &folder) noexcept
+{
+    // The new content is complete on the disk already, so this only makes the
+    // rename itself survive a power cut. A failure cannot undo the write and
+    // is not reported as one.
     const Descriptor directory{::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
-    if (directory.get() < 0 or ::fsync(directory.get()) != 0)
+    if (directory.get() >= 0)
     {
-        fail("Could not save the settings folder to the disk", folder);
+        ::fsync(directory.get());
     }
 }
 } // namespace Pbox

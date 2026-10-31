@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iterator>
@@ -295,4 +296,100 @@ TEST_CASE("a leftover temp file from a crash is ignored", "[settings][store]")
     const Pbox::SettingsStore store{dir.path()};
     REQUIRE(store.problems().empty());
     REQUIRE(store.events().size() == 1);
+}
+
+TEST_CASE("a folder where the event file belongs is a problem, not a crash", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        Pbox::SettingsStore store{dir.path()};
+        store.createEvent("Party", {});
+    }
+    fs::create_directories(dir.path() / "events" / "broken" / "event.json");
+    fs::remove(eventFile(dir, "party"));
+    fs::create_directory(eventFile(dir, "party"));
+
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE_FALSE(store.problems().empty());
+    REQUIRE(store.currentEventId() == "mein-event");
+    const auto events = store.events();
+    REQUIRE(events.size() == 3);
+    REQUIRE(std::ranges::count(events, false, &Pbox::EventSummary::readable) == 2);
+}
+
+TEST_CASE("a broken box file and no usable event write nothing", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    const std::string broken_box = "{";
+    const std::string broken_event = "{\"countdown\": true}";
+    writeText(dir.path() / "box.json", broken_box);
+    writeText(eventFile(dir, "mein-event"), broken_event);
+
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.problems().size() == 1);
+    REQUIRE(store.event() == Pbox::EventSettings{});
+    // The id is free, so a later save cannot land in the broken folder.
+    REQUIRE(store.currentEventId() == "mein-event-2");
+    REQUIRE_FALSE(fs::exists(dir.path() / "events" / "mein-event-2"));
+    REQUIRE(contentOf(dir.path() / "box.json") == broken_box);
+    REQUIRE(contentOf(eventFile(dir, "mein-event")) == broken_event);
+}
+
+TEST_CASE("a box file without an event is pointed out", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    writeText(dir.path() / "box.json", R"({"developer_mode": true})");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.problems().size() == 1);
+    REQUIRE(store.problems().front().field == "current_event");
+    REQUIRE(store.currentEventId() == "mein-event");
+    REQUIRE(store.box().developer_mode);
+}
+
+TEST_CASE("a lost box file is recreated for the existing event", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        Pbox::SettingsStore store{dir.path()};
+        store.createEvent("Party", kNewYear);
+    }
+    fs::remove(dir.path() / "box.json");
+    {
+        const Pbox::SettingsStore store{dir.path()};
+        REQUIRE(store.problems().empty());
+        REQUIRE(store.currentEventId() == "2026-12-31-party");
+    }
+    REQUIRE(contentOf(dir.path() / "box.json").contains("2026-12-31-party"));
+}
+
+TEST_CASE("switching to an invalid event changes nothing", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    store.createEvent("Party", {});
+    REQUIRE(store.switchEvent("mein-event").has_value());
+    writeText(eventFile(dir, "party"), R"({"sessions": []})");
+    const auto switched = store.switchEvent("party");
+    REQUIRE_FALSE(switched.has_value());
+    REQUIRE(switched.error().front().field == "sessions");
+    REQUIRE(store.currentEventId() == "mein-event");
+}
+
+TEST_CASE("saving forgets the problem it fixed", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    writeText(eventFile(dir, "mein-event"), R"({"countdown": "x"})");
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.problems().size() == 1);
+    REQUIRE(store.saveEvent(Pbox::EventSettings{}).has_value());
+    REQUIRE(store.problems().empty());
 }

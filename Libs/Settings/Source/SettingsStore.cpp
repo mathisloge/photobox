@@ -33,20 +33,38 @@ SettingsProblem problemIn(fs::path file, std::string message)
     return {.file = std::move(file), .line = std::nullopt, .field = {}, .message = std::move(message)};
 }
 
-// Missing files are told apart from unreadable ones, because a missing file is often expected.
+// A failing USB stick or a folder where a file belongs must become a problem
+// like any other, so no read error may escape as an exception.
 std::expected<std::string, std::string> readText(const fs::path &file)
 {
-    std::ifstream stream{file, std::ios::binary};
-    if (not stream)
+    std::error_code error;
+    if (not fs::is_regular_file(file, error))
     {
-        return std::unexpected(std::string{"could not be opened"});
+        return std::unexpected(error ? error.message() : std::string{"is not a file"});
     }
-    std::string text{std::istreambuf_iterator<char>{stream}, {}};
-    if (stream.bad())
+    try
     {
-        return std::unexpected(std::string{"could not be read"});
+        std::ifstream stream{file, std::ios::binary};
+        if (not stream)
+        {
+            return std::unexpected(std::string{"could not be opened"});
+        }
+        std::string text{std::istreambuf_iterator<char>{stream}, {}};
+        if (stream.bad())
+        {
+            return std::unexpected(std::string{"could not be read"});
+        }
+        return text;
     }
-    return text;
+    catch (const std::ios_base::failure &failure)
+    {
+        return std::unexpected(std::format("could not be read: {}", failure.code().message()));
+    }
+}
+
+void forgetProblemsOf(std::vector<SettingsProblem> &problems, const fs::path &file)
+{
+    std::erase_if(problems, [&](const SettingsProblem &problem) { return problem.file == file; });
 }
 } // namespace
 
@@ -166,12 +184,19 @@ void SettingsStore::open()
         }
         return;
     }
+    const bool box_missing = box_writable and not fs::exists(boxFile(), ignored);
     if (not wanted.empty())
     {
         problems_.push_back({.file = kBoxFile,
                              .line = std::nullopt,
                              .field = "current_event",
                              .message = std::format("the event '{}' does not exist", wanted)});
+    }
+    else if (box_writable and not box_missing)
+    {
+        // Only a hand edit leaves box.json without an event, so it is worth pointing out.
+        problems_.push_back(
+            {.file = kBoxFile, .line = std::nullopt, .field = "current_event", .message = "no event is chosen"});
     }
 
     for (const auto &summary : events())
@@ -180,6 +205,11 @@ void SettingsStore::open()
         {
             box_.current_event = summary.id;
             event_ = std::move(*event);
+            // A missing box.json is created, so the next start opens the same event.
+            if (box_missing)
+            {
+                writeBox(box_);
+            }
             return;
         }
     }
@@ -195,6 +225,7 @@ void SettingsStore::open()
     {
         fs::create_directories(eventFile(box_.current_event).parent_path());
         writeFileAtomically(eventFile(box_.current_event), toJson(event_));
+        syncFolder(root_ / kEventsFolder);
         writeBox(box_);
     }
 }
@@ -209,6 +240,7 @@ void SettingsStore::saveBox(BoxSettings box)
     box.current_event = box_.current_event;
     writeBox(box);
     box_ = std::move(box);
+    forgetProblemsOf(problems_, kBoxFile);
 }
 
 std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(EventSettings event)
@@ -233,6 +265,7 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(Event
         return std::unexpected(std::vector{problemIn(file, error.code().message())});
     }
     event_ = std::move(event);
+    forgetProblemsOf(problems_, file);
     return {};
 }
 
@@ -285,12 +318,23 @@ std::string SettingsStore::createEvent(std::string name, std::optional<std::chro
     event.date = date;
     event.camera.clear();
 
-    fs::create_directories(eventFile(id).parent_path());
-    writeFileAtomically(eventFile(id), toJson(event));
     auto box = box_;
     box.current_event = id;
-    writeBox(box);
-
+    const auto folder = eventFile(id).parent_path();
+    try
+    {
+        fs::create_directories(folder);
+        writeFileAtomically(eventFile(id), toJson(event));
+        syncFolder(root_ / kEventsFolder);
+        writeBox(box);
+    }
+    catch (...)
+    {
+        // A half-created event would show up in the list without ever having been chosen.
+        std::error_code ignored;
+        fs::remove_all(folder, ignored);
+        throw;
+    }
     box_ = std::move(box);
     event_ = std::move(event);
     problems_.clear();
