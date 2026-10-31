@@ -467,7 +467,8 @@ struct FakeCameraOptions {
 class FakeCamera final : public Camera {
   public:
     FakeCamera(Runtime runtime, FakeCameraOptions options = {});
-    ~FakeCamera() override;   // stops the frame loop and drains its scope
+    ~FakeCamera() override;   // terminates unless shutdown() completed (R8)
+    auto shutdown();          // stops the frame loop, completes once its scope is empty
 };
 }
 ```
@@ -485,7 +486,7 @@ The exact `exec::any_sender` / `exec::any_receiver` spelling follows the pinned 
 - `"live view delivers frames at the configured interval"`: interval 100 ms, set sink that drops each frame right away, `advanceBy(1s)`, between 9 and 11 frames, each of size `{1280,720}`.
 - `"a slow consumer makes the camera skip frames instead of allocating"`: a sink that keeps every frame. After `advanceBy(1s)` exactly `live_view_buffers` frames were delivered.
 - `"captures produce a JPEG of the configured size"`: `sync`-style via scope + `runReady()`, `readJpegSize(result) == Size{3000, 2000}`.
-- `"destroying the camera stops its frame loop"`: destroy, then `REQUIRE(executor.pendingTimers() == 0)`.
+- `"shutting down the camera stops its frame loop"`: destroy, then `REQUIRE(executor.pendingTimers() == 0)`.
 
 - [ ] **Step 2: Run them to verify they fail**
 
@@ -552,7 +553,8 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
 class Photobox {
   public:
     Photobox(Runtime runtime, Camera &camera, PhotoboxConfig config);
-    ~Photobox();   // requests stop and waits until all session work has drained
+    ~Photobox();   // terminates unless shutdown() completed (R8)
+    auto shutdown();   // stops any session, completes once all session work has drained
     void startSession(std::string session_id);       // thread-safe, hops to the core executor
     void setObserver(StateObserver observer);        // thread-safe. Called on the core executor, once right away with the current state.
     void setPreviewObserver(PreviewObserver observer); // thread-safe. Called on the core executor before the state that names the preview.
@@ -572,7 +574,7 @@ Flow: `Idle` → `startSession(id)` for a known id → `Countdown` with `countdo
 - `"a camera that never answers times out back to idle"`: never complete. At `t = 3s + 10s` the screen is `Idle` and `pendingCaptures() == 0` (the capture was stopped).
 - `"a capture error returns to idle"`: `failCapture(...)` → `Idle`.
 - `"invalid JPEG bytes return to idle"`: complete with 100 bytes of `0x42` → `Idle`, the preview observer is never called.
-- `"destroying the photobox mid-countdown is clean"`: start, `advanceBy(1s)`, destroy `Photobox`, `runReady()`, `REQUIRE(executor.pendingTimers() == 0)`, and the observer is not called after destruction.
+- `"shutting down mid-countdown is clean"`: start, `advanceBy(1s)`, destroy `Photobox`, `runReady()`, `REQUIRE(executor.pendingTimers() == 0)`, and the observer is not called after destruction.
 
 - [ ] **Step 2: Run them to verify they fail**
 

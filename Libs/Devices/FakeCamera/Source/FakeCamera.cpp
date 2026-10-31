@@ -48,36 +48,45 @@ void FakeCamera::scheduleNextFrame()
 {
     // Deadlines advance by a fixed step, so the time spent drawing does not
     // stretch the interval. A core that fell behind skips the missed slots
-    // instead of sending a burst of stale frames. Frames are only drawn while
-    // someone is watching, into a free pool buffer, and on the workers to keep
-    // the core responsive.
+    // instead of sending a burst of stale frames.
     const auto deadline = std::max(next_frame_, runtime_.core.now());
     next_frame_ = deadline + options_.frame_interval;
-    scope_.spawn(
-        runtime_.core.schedule_at(deadline) |
-        stdexec::then([this]() noexcept { return sink_ ? pool_.acquire(options_.live_view_size) : std::nullopt; }) |
-        stdexec::continues_on(runtime_.workers) |
-        stdexec::then([seed = frame_counter_++](std::optional<PooledFrame> frame) noexcept {
-            if (frame.has_value())
-            {
-                drawTestPattern(frame->rgba(), frame->size(), seed);
-            }
-            return frame;
-        }) |
-        stdexec::continues_on(runtime_.core) | stdexec::then([this](std::optional<PooledFrame> frame) noexcept {
-            deliver(std::move(frame));
-            scheduleNextFrame();
-        }));
+    scope_.spawn(runtime_.core.schedule_at(deadline) | stdexec::then([this]() noexcept {
+                     // Frames are only drawn while someone is watching and a pool buffer is free.
+                     auto frame = sink_ ? pool_.acquire(options_.live_view_size) : std::nullopt;
+                     if (frame.has_value())
+                     {
+                         drawAndDeliver(std::move(*frame));
+                     }
+                     else
+                     {
+                         scheduleNextFrame();
+                     }
+                 }));
 }
 
-void FakeCamera::deliver(std::optional<PooledFrame> frame)
+void FakeCamera::drawAndDeliver(PooledFrame frame)
 {
-    if (not frame.has_value() or not sink_)
+    // Drawing happens on the workers to keep the core responsive.
+    scope_.spawn(stdexec::schedule(runtime_.workers) |
+                 stdexec::then([seed = frame_counter_++, frame = std::move(frame)]() mutable noexcept {
+                     drawTestPattern(frame.rgba(), frame.size(), seed);
+                     return std::move(frame);
+                 }) |
+                 stdexec::continues_on(runtime_.core) | stdexec::then([this](PooledFrame drawn) noexcept {
+                     deliver(std::move(drawn));
+                     scheduleNextFrame();
+                 }));
+}
+
+void FakeCamera::deliver(PooledFrame frame)
+{
+    if (not sink_)
     {
         return;
     }
     // A sink that replaces or clears itself does so through setLiveViewSink,
     // which runs as a later core step, so calling it directly is safe.
-    sink_(std::move(*frame));
+    sink_(std::move(frame));
 }
 } // namespace Pbox

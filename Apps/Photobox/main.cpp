@@ -7,6 +7,8 @@
 #include <QQmlApplicationEngine>
 #include <QTimer>
 #include <QWindow>
+#include <functional>
+#include <utility>
 #include <Pbox/Core/AsioExecutor.hpp>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Devices/FakeCamera.hpp>
@@ -24,6 +26,28 @@ DEFINE_LOGGER(app);
 
 namespace
 {
+// Runs on every way out of a scope, including exceptions. Without it an
+// exception would skip shutdown() and the real error would be hidden behind
+// the "destroyed before shutdown" termination.
+class ShutdownGuard
+{
+  public:
+    explicit ShutdownGuard(std::function<void()> &shutdown)
+        : shutdown_{shutdown}
+    {}
+    ShutdownGuard(const ShutdownGuard &) = delete;
+    ShutdownGuard &operator=(const ShutdownGuard &) = delete;
+    ShutdownGuard(ShutdownGuard &&) = delete;
+    ShutdownGuard &operator=(ShutdownGuard &&) = delete;
+    ~ShutdownGuard()
+    {
+        shutdown_();
+    }
+
+  private:
+    std::function<void()> &shutdown_;
+};
+
 // Until settings arrive, the skeleton offers two fixed sessions.
 Pbox::PhotoboxConfig skeletonConfig()
 {
@@ -74,6 +98,20 @@ int main(int argc, char *argv[])
     Pbox::FakeCamera camera{runtime};
     Pbox::Photobox photobox{runtime, camera, skeletonConfig()};
 
+    // Everything that calls into the view model or the bridge stops before
+    // they go away. The executors keep running until then.
+    bool shut_down{false};
+    std::function<void()> shutdown = [&] {
+        if (std::exchange(shut_down, true))
+        {
+            return;
+        }
+        stdexec::sync_wait(photobox.shutdown());
+        stdexec::sync_wait(camera.shutdown());
+        Pbox::Ui::Backend::setInstance(nullptr);
+    };
+    const ShutdownGuard shutdown_before_exit{shutdown};
+
     int exit_code{EXIT_FAILURE};
     {
         // The engine takes ownership of the provider.
@@ -82,6 +120,8 @@ int main(int argc, char *argv[])
         Pbox::Ui::Backend backend{guest};
         Pbox::Ui::Backend::setInstance(&backend);
         camera.setLiveViewSink(guest.liveView()->sink());
+        // Declared after the view model, so it runs before the view model is destroyed.
+        const ShutdownGuard shutdown_before_view_model{shutdown};
 
         QQmlApplicationEngine engine;
         engine.addImageProvider(QString::fromLatin1(Pbox::Ui::PreviewImageProvider::kProviderId), previews);
@@ -101,12 +141,6 @@ int main(int argc, char *argv[])
             }
             exit_code = QCoreApplication::exec();
         }
-
-        // Everything that calls into the view model or the bridge stops before
-        // they go away. The executors keep running until then.
-        stdexec::sync_wait(photobox.shutdown());
-        stdexec::sync_wait(camera.shutdown());
-        Pbox::Ui::Backend::setInstance(nullptr);
     }
 
     core.stop();

@@ -52,6 +52,33 @@ function(_photobox_collect_links target out_var)
 endfunction()
 
 function(_photobox_require_qt_free target)
+    # Nix puts Qt's include folder on every compile, so a Qt header would
+    # compile here even without a Qt link. The sources are checked as well.
+    get_target_property(source_dir ${target} SOURCE_DIR)
+    get_target_property(sources ${target} SOURCES)
+    get_target_property(headers ${target} HEADER_SET_headers)
+    foreach(file IN LISTS sources headers)
+        if(NOT file OR file MATCHES "-NOTFOUND$")
+            continue()
+        endif()
+        cmake_path(ABSOLUTE_PATH file BASE_DIRECTORY "${source_dir}")
+        if(NOT EXISTS "${file}")
+            continue()
+        endif()
+        file(
+            STRINGS "${file}"
+            qt_includes
+            REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]Q"
+        )
+        if(qt_includes)
+            message(
+                FATAL_ERROR
+                "${target} must stay Qt-free but ${file} includes a Qt header. "
+                "Only the Qt bridge and the QML modules may use Qt."
+            )
+        endif()
+    endforeach()
+
     set(links "")
     _photobox_collect_links(${target} links)
     foreach(link IN LISTS links)

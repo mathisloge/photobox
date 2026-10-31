@@ -50,7 +50,8 @@ class FakeCamera final : public Camera
 
   private:
     void scheduleNextFrame();
-    void deliver(std::optional<PooledFrame> frame);
+    void drawAndDeliver(PooledFrame frame);
+    void deliver(PooledFrame frame);
 
     Runtime runtime_;
     FakeCameraOptions options_;

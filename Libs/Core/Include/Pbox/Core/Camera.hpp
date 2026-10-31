@@ -29,7 +29,16 @@ using LiveViewSink = std::move_only_function<void(PooledFrame)>;
  * What the core needs from any camera.
  *
  * Device libraries implement it, so the core never depends on gphoto2 or any
- * other camera library.
+ * other camera library. Implementations must keep these promises, because the
+ * session timeouts and shutdown rely on them:
+ * - A stop request completes the capture promptly with set_stopped. A device
+ *   call that is already running is left to finish inside the camera's own
+ *   async scope, and its result is dropped.
+ * - capture() may throw instead of returning a sender. The caller treats that
+ *   like a failed capture.
+ * - setLiveViewSink() is thread-safe. The old sink may still receive one more
+ *   frame after it returns, so its state must stay valid until the camera is
+ *   shut down.
  */
 class Camera
 {

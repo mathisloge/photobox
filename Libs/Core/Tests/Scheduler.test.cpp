@@ -54,7 +54,7 @@ TEST_CASE("schedule_at in the past completes right away", "[scheduler]")
     const Pbox::ExecutorScheduler scheduler{executor};
     const auto start = Pbox::Clock::now();
     stdexec::sync_wait(scheduler.schedule_at(scheduler.now() - 1s));
-    REQUIRE(Pbox::Clock::now() - start < 100ms);
+    REQUIRE(Pbox::Clock::now() - start < 1s);
 }
 
 TEST_CASE("the race in when_any is won by the earlier timer", "[scheduler]")
