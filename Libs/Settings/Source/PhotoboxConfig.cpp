@@ -3,29 +3,72 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Settings/PhotoboxConfig.hpp"
+#include <format>
 #include <Pbox/Sessions/SingleSession.hpp>
 
 namespace Pbox
 {
-PhotoboxConfig toPhotoboxConfig(const EventSettings &event, Size preview_size)
+std::expected<CollagePlan, SettingsProblem> prepareCollagePlan(const CollageSettings &collage,
+                                                               const std::filesystem::path &event_folder,
+                                                               const EventSettings &event)
 {
-    PhotoboxConfig config;
-    config.sessions.reserve(event.sessions.size());
-    for (const auto &session : event.sessions)
+    const auto fail = [](std::string field, std::string message) {
+        return std::unexpected(SettingsProblem{
+            .file = {}, .line = std::nullopt, .field = std::move(field), .message = std::move(message)});
+    };
+    auto loaded = CollageTemplate::load(event_folder / collage.template_file);
+    if (not loaded.has_value())
     {
-        // Collage sessions need their template loaded first, which the next step adds.
+        return fail("template_file", std::move(loaded.error()));
+    }
+    auto slots = loaded->slots(collage.slots);
+    if (not slots.has_value())
+    {
+        return fail("slots", std::move(slots.error()));
+    }
+    return CollagePlan{.collage = std::move(*loaded),
+                       .slots = std::move(*slots),
+                       .capture = collage.capture,
+                       .shot_preview_duration = event.shot_preview_duration,
+                       .next_shot_timeout = event.next_shot_timeout};
+}
+
+PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem::path &event_folder, Size preview_size)
+{
+    PreparedEvent prepared;
+    auto &config = prepared.config;
+    // Problems name the event file the way the settings store does.
+    const auto event_file = std::filesystem::path{"events"} / event_folder.filename() / "event.json";
+    for (std::size_t i = 0; i < event.sessions.size(); ++i)
+    {
+        const auto &session = event.sessions[i];
+        SessionFactory type;
         if (session.collage.has_value())
         {
-            continue;
+            auto plan = prepareCollagePlan(*session.collage, event_folder, event);
+            if (not plan.has_value())
+            {
+                // Only this session is left out, so the box still runs the others.
+                auto problem = std::move(plan.error());
+                problem.file = event_file;
+                problem.field = std::format("sessions[{}].collage.{}", i, problem.field);
+                prepared.problems.push_back(std::move(problem));
+                continue;
+            }
+            type = collageSession(std::move(*plan));
+        }
+        else
+        {
+            type = singleSession();
         }
         config.sessions.push_back({.id = session.id, .name = session.name, .color_rgb = session.color.rgb});
-        config.session_types.emplace(session.id, singleSession());
+        config.session_types.emplace(session.id, std::move(type));
     }
     config.countdown = event.countdown;
     config.preview_duration = event.preview_duration;
     config.capture_timeout = event.capture_timeout;
     config.camera_recovery_timeout = event.camera_recovery_timeout;
     config.preview_size = preview_size;
-    return config;
+    return prepared;
 }
 } // namespace Pbox

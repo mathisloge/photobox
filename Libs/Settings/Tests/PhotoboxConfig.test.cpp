@@ -3,13 +3,57 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <chrono>
+#include <cstdlib>
+#include <fstream>
 #include <Pbox/Settings/PhotoboxConfig.hpp>
+#include <Pbox/Testing/TempDir.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace std::chrono_literals;
 
+namespace
+{
+// The same layout as Libs/Collage/Tests/Templates/two-slots.svg.
+constexpr std::string_view kTwoSlots = R"(<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm"
+     viewBox="0 0 150 100">
+  <rect x="0" y="0" width="150" height="100" fill="#336699"/>
+  <image id="photo1" x="10" y="10" width="60" height="80"/>
+  <image id="photo2" x="80" y="10" width="60" height="80"/>
+</svg>)";
+
+// A settings folder with one event, whose folder holds the template.
+struct EventFolder
+{
+    EventFolder()
+    {
+        std::filesystem::create_directories(path / "templates");
+        std::ofstream{path / "templates" / "two-slots.svg"} << kTwoSlots;
+    }
+
+    Pbox::Testing::TempDir root;
+    std::filesystem::path path{root.path() / "events" / "party"};
+};
+
+Pbox::SessionSettings collageSession(std::string id,
+                                     std::vector<std::string> slots,
+                                     std::filesystem::path file = "templates/two-slots.svg")
+{
+    return {.id = std::move(id),
+            .name = "Collage",
+            .color = {0x00897B},
+            .collage = Pbox::CollageSettings{
+                .template_file = std::move(file), .slots = std::move(slots), .capture = Pbox::CaptureMode::Manual}};
+}
+
+bool near(Pbox::Size actual, Pbox::Size expected)
+{
+    return std::abs(actual.width - expected.width) <= 1 and std::abs(actual.height - expected.height) <= 1;
+}
+} // namespace
+
 TEST_CASE("event settings become the core config", "[settings][config]")
 {
+    const EventFolder folder;
     Pbox::EventSettings event;
     event.countdown = 5s;
     event.preview_duration = 8s;
@@ -18,14 +62,71 @@ TEST_CASE("event settings become the core config", "[settings][config]")
     event.sessions = {{.id = "single", .name = "Einzelfoto", .color = {0xC2185B}},
                       {.id = "duo", .name = "Zu zweit", .color = {0x00897B}}};
 
-    const auto config = Pbox::toPhotoboxConfig(event, {1280, 720});
+    const auto prepared = Pbox::toPhotoboxConfig(event, folder.path, {1280, 720});
+    REQUIRE(prepared.problems.empty());
+    const auto &config = prepared.config;
     REQUIRE(config.sessions.size() == 2);
     REQUIRE(config.sessions[1].id == "duo");
     REQUIRE(config.sessions[1].name == "Zu zweit");
     REQUIRE(config.sessions[1].color_rgb == 0x00897B);
+    REQUIRE(config.session_types.size() == 2);
     REQUIRE(config.countdown == 5s);
     REQUIRE(config.preview_duration == 8s);
     REQUIRE(config.capture_timeout == 12s);
     REQUIRE(config.camera_recovery_timeout == 40s);
     REQUIRE(config.preview_size == Pbox::Size{1280, 720});
+}
+
+TEST_CASE("collage sessions get their template", "[settings][config][collage]")
+{
+    const EventFolder folder;
+    Pbox::EventSettings event;
+    event.shot_preview_duration = 3s;
+    event.next_shot_timeout = 30s;
+    const auto session = collageSession("duo", {"photo2", "photo1"});
+
+    const auto plan = Pbox::prepareCollagePlan(*session.collage, folder.path, event);
+    REQUIRE(plan.has_value());
+    REQUIRE(plan->slots.size() == 2);
+    REQUIRE(plan->slots[0].id == "photo2");
+    REQUIRE(near(plan->slots[0].size, {709, 945}));
+    REQUIRE(plan->capture == Pbox::CaptureMode::Manual);
+    REQUIRE(plan->shot_preview_duration == 3s);
+    REQUIRE(plan->next_shot_timeout == 30s);
+
+    event.sessions = {session};
+    const auto prepared = Pbox::toPhotoboxConfig(event, folder.path, {1280, 720});
+    REQUIRE(prepared.problems.empty());
+    REQUIRE(prepared.config.sessions.size() == 1);
+    REQUIRE(prepared.config.session_types.contains("duo"));
+}
+
+TEST_CASE("a missing template leaves the session out", "[settings][config][collage]")
+{
+    const EventFolder folder;
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "single", .name = "Einzelfoto"},
+                      collageSession("duo", {"photo1"}, "templates/missing.svg")};
+
+    const auto prepared = Pbox::toPhotoboxConfig(event, folder.path, {1280, 720});
+    REQUIRE(prepared.config.sessions.size() == 1);
+    REQUIRE(prepared.config.sessions.front().id == "single");
+    REQUIRE_FALSE(prepared.config.session_types.contains("duo"));
+    REQUIRE(prepared.problems.size() == 1);
+    REQUIRE(prepared.problems.front().file == std::filesystem::path{"events/party/event.json"});
+    REQUIRE(prepared.problems.front().field == "sessions[1].collage.template_file");
+    REQUIRE(prepared.problems.front().message == "the template file cannot be read");
+}
+
+TEST_CASE("a renamed slot leaves the session out", "[settings][config][collage]")
+{
+    const EventFolder folder;
+    Pbox::EventSettings event;
+    event.sessions = {collageSession("duo", {"photo1", "photo9"})};
+
+    const auto prepared = Pbox::toPhotoboxConfig(event, folder.path, {1280, 720});
+    REQUIRE(prepared.config.sessions.empty());
+    REQUIRE(prepared.problems.size() == 1);
+    REQUIRE(prepared.problems.front().field == "sessions[0].collage.slots");
+    REQUIRE(prepared.problems.front().message == "the template has no photo slot 'photo9'");
 }

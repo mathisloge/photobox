@@ -224,7 +224,12 @@ int run(int argc, char *argv[])
     camera = std::move(parts.camera);
     // A camera applies these on every connect and right away when it is connected already.
     parts.settings.setDesiredSettings(settings.event().camera);
-    photobox.emplace(runtime, *camera, Pbox::toPhotoboxConfig(settings.event(), kPreviewSize));
+    auto prepared = Pbox::toPhotoboxConfig(settings.event(), settings.eventFolder(), kPreviewSize);
+    for (const auto &problem : prepared.problems)
+    {
+        LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
+    }
+    photobox.emplace(runtime, *camera, std::move(prepared.config));
 
     int exit_code{EXIT_FAILURE};
     {
