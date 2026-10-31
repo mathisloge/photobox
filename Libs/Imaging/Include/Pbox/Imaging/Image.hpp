@@ -56,6 +56,7 @@ class PixelBuffer
 {
   public:
     PixelBuffer() = default;
+    /// Zero-filled. Throws ImagingError for a negative size.
     explicit PixelBuffer(Size size);
     PixelBuffer(PixelBuffer &&) noexcept = default;
     PixelBuffer &operator=(PixelBuffer &&) noexcept = default;

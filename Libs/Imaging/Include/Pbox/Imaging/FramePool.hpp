@@ -60,6 +60,7 @@ class FramePool
     ~FramePool();
 
     /// Returns nothing when every frame is in use or the size exceeds the pool's maximum.
+    /// A reused frame still holds old pixels, so the caller must overwrite all of them.
     std::optional<PooledFrame> acquire(Size size);
 
     std::size_t available() const;

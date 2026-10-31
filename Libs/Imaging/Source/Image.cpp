@@ -21,9 +21,21 @@ std::vector<std::byte> EncodedImage::release() && noexcept
     return std::exchange(bytes_, {});
 }
 
+namespace
+{
+Size checkedSize(Size size)
+{
+    if (size.width < 0 or size.height < 0)
+    {
+        throw ImagingError{"An image size cannot be negative"};
+    }
+    return size;
+}
+} // namespace
+
 PixelBuffer::PixelBuffer(Size size)
-    : size_{size}
-    , rgba_(static_cast<std::size_t>(size.width) * static_cast<std::size_t>(size.height) * 4)
+    : size_{checkedSize(size)}
+    , rgba_(static_cast<std::size_t>(size_.width) * static_cast<std::size_t>(size_.height) * 4)
 {}
 
 Size PixelBuffer::size() const noexcept

@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <vector>
 #include <fmt/format.h>
 #include <turbojpeg.h>
@@ -101,6 +102,9 @@ PixelBuffer decodeJpegScaled(std::span<const std::byte> jpeg, Size target)
 {
     const auto bytes = bytesOf(jpeg);
     const auto handle = makeHandle(TJINIT_DECOMPRESS);
+    // A photo cut short during transfer would otherwise decode with a grey
+    // bottom half and only a warning.
+    tj3Set(handle.get(), TJPARAM_STOPONWARNING, 1);
     const Size full = readHeader(handle.get(), bytes);
 
     const auto factor = chooseScalingFactor(full, target);

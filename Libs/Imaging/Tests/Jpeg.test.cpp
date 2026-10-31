@@ -61,3 +61,35 @@ TEST_CASE("Releasing an encoded image hands over its bytes", "[imaging]")
     REQUIRE(released.data() == data);
     REQUIRE(image.bytes().empty()); // NOLINT(bugprone-use-after-move): checks the moved-from state on purpose
 }
+
+TEST_CASE("Colours survive a JPEG round trip", "[imaging]")
+{
+    Pbox::PixelBuffer flat{{32, 32}};
+    for (std::size_t i = 0; i < flat.rgba().size(); i += 4)
+    {
+        flat.rgba()[i] = 200;
+        flat.rgba()[i + 1] = 40;
+        flat.rgba()[i + 2] = 90;
+        flat.rgba()[i + 3] = 255;
+    }
+    const auto jpeg = Pbox::encodeJpeg(flat.view());
+    const auto decoded = Pbox::decodeJpegScaled(jpeg.bytes(), {32, 32});
+    const auto pixel = decoded.view().rgba.subspan(16 * 32 * 4 + 16 * 4, 4);
+    const auto near = [](int actual, int expected) { return actual >= expected - 4 and actual <= expected + 4; };
+    REQUIRE(near(pixel[0], 200));
+    REQUIRE(near(pixel[1], 40));
+    REQUIRE(near(pixel[2], 90));
+    REQUIRE(pixel[3] == 255);
+}
+
+TEST_CASE("A truncated JPEG is an error instead of a half grey image", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({256, 256}, 5).view());
+    const auto truncated = jpeg.bytes().first(jpeg.bytes().size() / 2);
+    REQUIRE_THROWS_AS(Pbox::decodeJpegScaled(truncated, {256, 256}), Pbox::ImagingError);
+}
+
+TEST_CASE("A negative image size is rejected", "[imaging]")
+{
+    REQUIRE_THROWS_AS(Pbox::PixelBuffer({-1, 10}), Pbox::ImagingError);
+}
