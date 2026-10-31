@@ -74,6 +74,7 @@ class CameraSettings
     /// Fails with std::invalid_argument for an unknown id, a value outside the choices or a read-only setting.
     virtual DoneSender applySetting(std::string id, std::string value) = 0;
 
+    /// Lets the camera focus once now, so the admin can check the result in the live view.
     virtual DoneSender focusNow() = 0;
 
     /**

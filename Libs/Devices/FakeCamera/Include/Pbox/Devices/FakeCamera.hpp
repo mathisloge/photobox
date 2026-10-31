@@ -32,7 +32,9 @@ struct FakeCameraOptions
  * Stands in for a real camera in developer mode and tests.
  *
  * Live view is a moving test pattern. The sink is only ever called on the
- * core executor, so it may replace or clear itself.
+ * core executor, so it may replace or clear itself. It is always healthy and
+ * keeps a Canon-like set of settings in memory, so the admin pages work
+ * without a camera. Settings senders must finish before shutdown().
  */
 class FakeCamera final : public Camera, public CameraSettings
 {

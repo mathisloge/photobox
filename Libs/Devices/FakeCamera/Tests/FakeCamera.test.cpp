@@ -166,6 +166,8 @@ TEST_CASE("invalid fake settings are rejected", "[fakecamera]")
     Pbox::FakeCamera camera{manual.runtime()};
     REQUIRE_THROWS_AS(Pbox::Testing::drive(manual.executor, camera.applySetting("iso", "123")), std::invalid_argument);
     REQUIRE_THROWS_AS(Pbox::Testing::drive(manual.executor, camera.applySetting("nope", "1")), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::Testing::drive(manual.executor, camera.applySetting("autofocus", "1")),
+                      std::invalid_argument);
     REQUIRE(valueOf(readAll(manual.executor, camera), "iso") == "Auto");
     Pbox::Testing::drive(manual.executor, camera.shutdown());
 }

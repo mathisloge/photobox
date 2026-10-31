@@ -56,7 +56,14 @@ class Camera
     /// Frames arrive on any thread. An empty sink stops the delivery. A sink may replace or clear itself.
     virtual void setLiveViewSink(LiveViewSink sink) = 0;
 
-    /// Called right away with the current health and on every change, from any thread.
+    /**
+     * Reports the camera's health.
+     *
+     * Call it once, before using the camera. The observer hears the current
+     * health right away on the caller's thread, then every change from any
+     * thread. Replacing it later is not supported, so implementations need no
+     * lock around it.
+     */
     virtual void setHealthObserver(HealthObserver observer) = 0;
 };
 } // namespace Pbox
