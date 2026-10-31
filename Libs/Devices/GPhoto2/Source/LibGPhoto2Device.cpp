@@ -32,6 +32,7 @@ bool Error::busy() const noexcept
 }
 
 static_assert(Error::kBusy == GP_ERROR_CAMERA_BUSY);
+static_assert(Error::kNotConnected == GP_ERROR_MODEL_NOT_FOUND);
 
 namespace
 {

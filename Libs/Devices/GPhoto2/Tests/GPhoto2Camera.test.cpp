@@ -16,81 +16,16 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <exec/async_scope.hpp>
-#include "FakeDevice.hpp"
+#include "CameraRig.hpp"
 
 using namespace std::chrono_literals;
 using Pbox::DeviceHealth;
+using Pbox::Testing::broken;
+using Pbox::Testing::busy;
 using Pbox::Testing::FakeFactory;
-using Next = FakeFactory::Next;
-
-namespace
-{
-Pbox::EncodedImage jpeg(Pbox::Size size, std::uint32_t seed = 1)
-{
-    return Pbox::encodeJpeg(Pbox::makeTestPattern(size, seed).view());
-}
-
-std::exception_ptr busy()
-{
-    return std::make_exception_ptr(Pbox::GPhoto2::Error{"I/O in progress", Pbox::GPhoto2::Error::kBusy});
-}
-
-std::exception_ptr broken()
-{
-    return std::make_exception_ptr(Pbox::GPhoto2::Error{"I/O problem", -7});
-}
-
-// One camera on a manual executor, with everything a test wants to look at.
-struct Rig
-{
-    explicit Rig(std::deque<Next> plan = {}, Pbox::GPhoto2CameraOptions options = {})
-        : factory_plan{std::move(plan)}
-        , camera{Pbox::ExecutorScheduler{manual.executor},
-                 manual.runtime(),
-                 std::make_unique<FakeFactory>(script, connects, factory_plan),
-                 options}
-    {
-        camera.setHealthObserver([this](DeviceHealth health) {
-            health_log.push_back(health);
-            events.push_back(health == DeviceHealth::Ok ? "ok" : "lost");
-        });
-    }
-    Rig(const Rig &) = delete;
-    Rig &operator=(const Rig &) = delete;
-    Rig(Rig &&) = delete;
-    Rig &operator=(Rig &&) = delete;
-
-    ~Rig()
-    {
-        Pbox::Testing::drive(manual.executor, camera.shutdown());
-    }
-
-    void capture()
-    {
-        scope.spawn(camera.capture() | stdexec::then([this](Pbox::EncodedImage image) {
-                        photo = std::move(image);
-                        events.emplace_back("photo");
-                    }) |
-                    stdexec::upon_error([this](std::exception_ptr) noexcept {
-                        failed = true;
-                        events.emplace_back("failed");
-                    }) |
-                    stdexec::upon_stopped([this]() noexcept { stopped = true; }));
-    }
-
-    std::shared_ptr<Pbox::Testing::FakeCameraScript> script{std::make_shared<Pbox::Testing::FakeCameraScript>()};
-    std::shared_ptr<std::atomic_int> connects{std::make_shared<std::atomic_int>(0)};
-    std::deque<Next> factory_plan;
-    Pbox::Testing::ManualRuntime manual;
-    Pbox::GPhoto2Camera camera;
-    exec::async_scope scope;
-    std::vector<DeviceHealth> health_log;
-    std::vector<std::string> events;
-    std::optional<Pbox::EncodedImage> photo;
-    bool failed{false};
-    bool stopped{false};
-};
-} // namespace
+using Pbox::Testing::jpeg;
+using Pbox::Testing::Next;
+using Pbox::Testing::Rig;
 
 TEST_CASE("connecting reports Connecting and then Ok", "[gphoto2camera]")
 {

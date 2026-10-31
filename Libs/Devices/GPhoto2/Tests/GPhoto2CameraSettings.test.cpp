@@ -1,0 +1,210 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <algorithm>
+#include <chrono>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+#include <catch2/catch_test_macros.hpp>
+#include "CameraRig.hpp"
+
+using namespace std::chrono_literals;
+using Pbox::CameraSetting;
+using Pbox::DeviceHealth;
+using Pbox::SettingKind;
+using Pbox::GPhoto2::Widget;
+using Pbox::Testing::broken;
+using Pbox::Testing::drive;
+using Pbox::Testing::Next;
+using Pbox::Testing::Rig;
+
+namespace
+{
+using Write = std::pair<std::string, std::string>;
+
+// A camera with Canon naming for ISO and autofocus and Nikon naming for the aperture.
+void addWidgets(Pbox::Testing::FakeCameraScript &script)
+{
+    script.widgets["iso"] = Widget{.name = "iso",
+                                   .label = "ISO Speed",
+                                   .kind = SettingKind::Choice,
+                                   .value = "Auto",
+                                   .choices = {"Auto", "100", "200", "400", "800"},
+                                   .read_only = false};
+    script.widgets["f-number"] = Widget{.name = "f-number",
+                                        .label = "F-Number",
+                                        .kind = SettingKind::Choice,
+                                        .value = "f/5.6",
+                                        .choices = {"f/4", "f/5.6", "f/8"},
+                                        .read_only = false};
+    script.widgets["autofocusdrive"] = Widget{.name = "autofocusdrive",
+                                              .label = "Drive Canon DSLR Autofocus",
+                                              .kind = SettingKind::Toggle,
+                                              .value = "0",
+                                              .choices = {},
+                                              .read_only = false};
+}
+
+struct SettingsRig : Rig
+{
+    explicit SettingsRig(std::deque<Next> plan = {})
+        : Rig{std::move(plan)}
+    {
+        addWidgets(*script);
+    }
+
+    std::vector<CameraSetting> read()
+    {
+        std::vector<CameraSetting> settings;
+        drive(manual.executor, camera.readSettings() | stdexec::then([&](std::vector<CameraSetting> result) {
+                                   settings = std::move(result);
+                               }));
+        return settings;
+    }
+
+    void apply(std::string id, std::string value)
+    {
+        drive(manual.executor, camera.applySetting(std::move(id), std::move(value)));
+    }
+
+    std::vector<Write> writes()
+    {
+        const std::scoped_lock lock{script->mutex};
+        return script->writes;
+    }
+};
+
+const CameraSetting *find(const std::vector<CameraSetting> &settings, std::string_view id)
+{
+    const auto it = std::ranges::find(settings, id, &CameraSetting::id);
+    return it == settings.end() ? nullptr : &*it;
+}
+} // namespace
+
+TEST_CASE("settings use the first name the camera knows", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    const auto settings = rig.read();
+    const auto *aperture = find(settings, "aperture");
+    REQUIRE(aperture != nullptr);
+    REQUIRE(aperture->label == "F-Number");
+    REQUIRE(aperture->value == "f/5.6");
+    REQUIRE(aperture->choices == std::vector<std::string>{"f/4", "f/5.6", "f/8"});
+    REQUIRE(find(settings, "iso") != nullptr);
+    REQUIRE(find(settings, "autofocus")->kind == SettingKind::Toggle);
+}
+
+TEST_CASE("settings the camera lacks are left out", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    const auto settings = rig.read();
+    REQUIRE(find(settings, "focusmode") == nullptr);
+    REQUIRE(find(settings, "shutterspeed") == nullptr);
+    REQUIRE(find(settings, "exposurecompensation") == nullptr);
+    // The order follows kCuratedSettings.
+    std::vector<std::string> ids;
+    std::ranges::transform(settings, std::back_inserter(ids), &CameraSetting::id);
+    REQUIRE(ids == std::vector<std::string>{"iso", "aperture", "autofocus"});
+}
+
+TEST_CASE("reading settings while disconnected fails", "[gphoto2camera]")
+{
+    SettingsRig rig{{Next::NoCamera}};
+    rig.manual.executor.runReady();
+    REQUIRE_THROWS_AS(rig.read(), Pbox::GPhoto2::Error);
+}
+
+TEST_CASE("applying a setting writes the resolved name", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    rig.apply("aperture", "f/8");
+    REQUIRE(rig.writes() == std::vector<Write>{{"f-number", "f/8"}});
+    REQUIRE(find(rig.read(), "aperture")->value == "f/8");
+}
+
+TEST_CASE("applying while disconnected fails", "[gphoto2camera]")
+{
+    SettingsRig rig{{Next::NoCamera}};
+    rig.manual.executor.runReady();
+    REQUIRE_THROWS_AS(rig.apply("iso", "400"), Pbox::GPhoto2::Error);
+    REQUIRE(rig.writes().empty());
+}
+
+TEST_CASE("applying an unknown id fails", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    REQUIRE_THROWS_AS(rig.apply("whitebalance", "Daylight"), std::invalid_argument);
+}
+
+TEST_CASE("applying a setting the camera lacks fails", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    REQUIRE_THROWS_AS(rig.apply("shutterspeed", "1/125"), std::invalid_argument);
+}
+
+TEST_CASE("applying a read-only setting fails", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.script->widgets["iso"].read_only = true;
+    rig.manual.executor.runReady();
+    REQUIRE_THROWS_AS(rig.apply("iso", "400"), std::invalid_argument);
+    REQUIRE(rig.writes().empty());
+}
+
+TEST_CASE("focus now drives autofocus", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    drive(rig.manual.executor, rig.camera.focusNow());
+    REQUIRE(rig.writes() == std::vector<Write>{{"autofocusdrive", "1"}});
+}
+
+TEST_CASE("focus now fails on a camera without autofocus", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.script->widgets.erase("autofocusdrive");
+    rig.manual.executor.runReady();
+    REQUIRE_THROWS_AS(drive(rig.manual.executor, rig.camera.focusNow()), std::invalid_argument);
+}
+
+TEST_CASE("desired settings are applied after every reconnect", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.camera.setDesiredSettings({{"iso", "400"}});
+    rig.manual.executor.runReady();
+    REQUIRE(std::ranges::count(rig.writes(), Write{"iso", "400"}) == 1);
+
+    // A failed photo drops the device, and the next connect applies the settings again.
+    rig.script->captures.emplace_back(broken());
+    rig.capture();
+    rig.manual.executor.advanceBy(1100ms);
+    REQUIRE(*rig.connects == 2);
+    REQUIRE(std::ranges::count(rig.writes(), Write{"iso", "400"}) == 2);
+}
+
+TEST_CASE("desired settings reach a camera that is already connected", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.manual.executor.runReady();
+    rig.camera.setDesiredSettings({{"aperture", "f/4"}});
+    rig.manual.executor.runReady();
+    REQUIRE(rig.writes() == std::vector<Write>{{"f-number", "f/4"}});
+}
+
+TEST_CASE("a failing desired setting does not block the connect", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    // The map applies aperture first, so the valid ISO comes after the failure.
+    rig.camera.setDesiredSettings({{"aperture", "f/1.2"}, {"focusmode", "One Shot"}, {"iso", "400"}});
+    rig.manual.executor.advanceBy(1100ms);
+    REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
+    REQUIRE(rig.writes() == std::vector<Write>{{"iso", "400"}});
+}

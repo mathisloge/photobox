@@ -20,6 +20,8 @@ class Error : public std::runtime_error
   public:
     /// gphoto2's "I/O in progress". Canon bodies report it when they are not ready to take a photo yet.
     static constexpr int kBusy = -110;
+    /// gphoto2's "Unknown model". Used when a call needs a camera and none is connected.
+    static constexpr int kNotConnected = -105;
 
     Error(std::string_view what, int code);
     int code() const noexcept;

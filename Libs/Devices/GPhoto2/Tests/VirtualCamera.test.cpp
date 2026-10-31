@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -67,6 +68,42 @@ std::unique_ptr<Pbox::GPhoto2::Device> connectVirtualCamera()
     REQUIRE(device != nullptr);
     return device;
 }
+
+// The async camera on real threads, the way the app runs it.
+struct AsyncCamera
+{
+    AsyncCamera()
+    {
+        camera.setHealthObserver([this](Pbox::DeviceHealth now) { health = now; });
+    }
+    AsyncCamera(const AsyncCamera &) = delete;
+    AsyncCamera &operator=(const AsyncCamera &) = delete;
+    AsyncCamera(AsyncCamera &&) = delete;
+    AsyncCamera &operator=(AsyncCamera &&) = delete;
+    ~AsyncCamera()
+    {
+        stdexec::sync_wait(camera.shutdown());
+    }
+
+    bool waitUntilOk() const
+    {
+        const auto start = Pbox::Clock::now();
+        while (health != Pbox::DeviceHealth::Ok and Pbox::Clock::now() - start < 10s)
+        {
+            std::this_thread::sleep_for(10ms);
+        }
+        return health == Pbox::DeviceHealth::Ok;
+    }
+
+    Pbox::AsioExecutor camera_thread{"test-camera"};
+    Pbox::AsioExecutor core{"test-core"};
+    Pbox::AsioExecutor workers{"test-workers", 2};
+    Pbox::ExecutorScheduler core_scheduler{core};
+    Pbox::GPhoto2Camera camera{Pbox::ExecutorScheduler{camera_thread},
+                               {.core = core_scheduler, .workers = Pbox::ExecutorScheduler{workers}},
+                               Pbox::GPhoto2::makeLibGPhoto2Factory()};
+    std::atomic<Pbox::DeviceHealth> health{Pbox::DeviceHealth::Connecting};
+};
 
 std::optional<std::string> firstKnownName(Pbox::GPhoto2::Device &device, std::string_view setting_id)
 {
@@ -141,32 +178,30 @@ TEST_CASE("an invalid aperture is rejected", "[vcamera]")
 TEST_CASE("the async camera connects to the virtual camera and takes a photo", "[vcamera]")
 {
     const CameraFolder folder;
-    Pbox::AsioExecutor camera_thread{"test-camera"};
-    Pbox::AsioExecutor core{"test-core"};
-    Pbox::AsioExecutor workers{"test-workers", 2};
-    const Pbox::ExecutorScheduler core_scheduler{core};
-    Pbox::GPhoto2Camera camera{Pbox::ExecutorScheduler{camera_thread},
-                               {.core = core_scheduler, .workers = Pbox::ExecutorScheduler{workers}},
-                               Pbox::GPhoto2::makeLibGPhoto2Factory()};
-    std::atomic<Pbox::DeviceHealth> health{Pbox::DeviceHealth::Connecting};
-    camera.setHealthObserver([&](Pbox::DeviceHealth now) { health = now; });
-
-    const auto start = Pbox::Clock::now();
-    while (health != Pbox::DeviceHealth::Ok and Pbox::Clock::now() - start < 10s)
-    {
-        std::this_thread::sleep_for(10ms);
-    }
-    REQUIRE(health == Pbox::DeviceHealth::Ok);
+    AsyncCamera async;
+    REQUIRE(async.waitUntilOk());
 
     // A hanging capture fails the test after a while instead of blocking the run.
-    auto [photo] = stdexec::sync_wait(exec::when_any(camera.capture() | stdexec::then([](Pbox::EncodedImage image) {
-                                                         return std::optional{std::move(image)};
-                                                     }),
-                                                     core_scheduler.schedule_after(10s) | stdexec::then([] {
-                                                         return std::optional<Pbox::EncodedImage>{};
-                                                     })))
-                       .value();
+    auto [photo] =
+        stdexec::sync_wait(exec::when_any(async.camera.capture() | stdexec::then([](Pbox::EncodedImage image) {
+                                              return std::optional{std::move(image)};
+                                          }),
+                                          async.core_scheduler.schedule_after(10s) |
+                                              stdexec::then([] { return std::optional<Pbox::EncodedImage>{}; })))
+            .value();
     REQUIRE(photo.has_value());
     REQUIRE(Pbox::readJpegSize(photo->bytes()) == Pbox::Size{1200, 800});
-    stdexec::sync_wait(camera.shutdown());
+}
+
+TEST_CASE("curated settings read from the virtual camera", "[vcamera]")
+{
+    const CameraFolder folder;
+    AsyncCamera async;
+    REQUIRE(async.waitUntilOk());
+    auto [settings] = stdexec::sync_wait(async.camera.readSettings()).value();
+    const auto has = [&](std::string_view id) { return std::ranges::contains(settings, id, &Pbox::CameraSetting::id); };
+    REQUIRE(has("aperture"));
+    REQUIRE(has("shutterspeed"));
+    REQUIRE(has("exposurecompensation"));
+    REQUIRE_FALSE(has("focusmode"));
 }

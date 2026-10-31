@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -12,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <variant>
 #include <Pbox/Devices/GPhoto2/Device.hpp>
@@ -104,6 +106,15 @@ class FakeDevice final : public GPhoto2::Device
         if (it == script_->widgets.end())
         {
             throw GPhoto2::Error{"No such setting", -2};
+        }
+        // Rejects what libgphoto2 rejects, so tests see the same errors as with a real camera.
+        if (it->second.read_only)
+        {
+            throw std::invalid_argument{"The setting is read-only"};
+        }
+        if (it->second.kind == SettingKind::Choice and not std::ranges::contains(it->second.choices, value))
+        {
+            throw std::invalid_argument{"Not one of the setting's choices"};
         }
         it->second.value = std::string{value};
         script_->writes.emplace_back(std::string{name}, std::string{value});

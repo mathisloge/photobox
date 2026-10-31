@@ -34,8 +34,10 @@ target_link_libraries(
 photobox_add_tests(
     GPhoto2Tests
     SOURCES
+        Tests/CameraRig.hpp
         Tests/FakeDevice.hpp
         Tests/GPhoto2Camera.test.cpp
+        Tests/GPhoto2CameraSettings.test.cpp
         Tests/SettingNames.test.cpp
         Tests/Widget.test.cpp
     LIBS Photobox::GPhoto2Camera PkgConfig::gphoto2 Photobox::TestSupport

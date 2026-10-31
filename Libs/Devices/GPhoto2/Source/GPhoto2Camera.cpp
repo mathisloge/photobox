@@ -5,8 +5,10 @@
 #include "Pbox/Devices/GPhoto2/GPhoto2Camera.hpp"
 #include <cstdio>
 #include <exception>
+#include <format>
 #include <stdexcept>
 #include <utility>
+#include <Pbox/Devices/GPhoto2/SettingNames.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Logging/Logger.hpp>
 
@@ -132,6 +134,27 @@ void stopUnlessClaimed(Detail::CaptureRequest &request) noexcept
     {
         request.stop();
     }
+}
+
+std::optional<GPhoto2::Widget> resolve(GPhoto2::Device &device, std::string_view id)
+{
+    // Camera makers name the same setting differently, so the first name the camera knows wins.
+    for (const auto name : GPhoto2::namesFor(id))
+    {
+        if (auto widget = device.readWidget(name))
+        {
+            return widget;
+        }
+    }
+    return std::nullopt;
+}
+
+// Runs one piece of settings work on the camera thread. Nesting it in the
+// scope makes shutdown wait for it, and it completes stopped once shutdown began.
+template <class Work>
+auto onCameraThread(exec::async_scope &scope, ExecutorScheduler camera_thread, Work work)
+{
+    return scope.nest(stdexec::starts_on(camera_thread, stdexec::just() | stdexec::then(std::move(work))));
 }
 
 auto logErrors()
@@ -279,6 +302,8 @@ exec::task<void> GPhoto2Camera::connect()
     }
     LOG_INFO(logger_gphoto2_camera(), "Connected to {}", device_->model());
     preview_failures_ = 0;
+    // Applied before reporting Ok, so the first photo already uses the event's settings.
+    applyDesiredSettings();
     setHealth(DeviceHealth::Ok);
 }
 
@@ -406,19 +431,80 @@ void GPhoto2Camera::finishShutdown() noexcept
     shut_down_ = true;
 }
 
-SettingsSender GPhoto2Camera::readSettings()
+GPhoto2::Device &GPhoto2Camera::connectedDevice()
 {
-    return stdexec::just_error(std::make_exception_ptr(std::logic_error{"Camera settings are not available yet"}));
+    if (device_ == nullptr)
+    {
+        throw GPhoto2::Error{"camera not connected", GPhoto2::Error::kNotConnected};
+    }
+    return *device_;
 }
 
-DoneSender GPhoto2Camera::applySetting(std::string /*id*/, std::string /*value*/)
+void GPhoto2Camera::applySettingTo(GPhoto2::Device &device, std::string_view id, std::string_view value)
 {
-    return stdexec::just_error(std::make_exception_ptr(std::logic_error{"Camera settings are not available yet"}));
+    const auto widget = resolve(device, id);
+    if (not widget.has_value())
+    {
+        throw std::invalid_argument{std::format("The camera has no '{}' setting", id)};
+    }
+    if (widget->read_only)
+    {
+        throw std::invalid_argument{std::format("The camera does not let '{}' be changed", id)};
+    }
+    device.writeWidget(widget->name, value);
+}
+
+void GPhoto2Camera::applyDesiredSettings()
+{
+    // A setting the camera rejects must not keep the camera from being used.
+    for (const auto &[id, value] : desired_settings_)
+    {
+        try
+        {
+            applySettingTo(*device_, id, value);
+        }
+        catch (const std::exception &error)
+        {
+            LOG_WARNING(logger_gphoto2_camera(), "Could not set {} to {}: {}", id, value, error.what());
+        }
+    }
+}
+
+SettingsSender GPhoto2Camera::readSettings()
+{
+    return onCameraThread(scope_, camera_thread_, [this] {
+        auto &device = connectedDevice();
+        std::vector<CameraSetting> settings;
+        for (const auto id : kCuratedSettings)
+        {
+            if (auto widget = resolve(device, id))
+            {
+                settings.push_back(CameraSetting{.id = std::string{id},
+                                                 .label = std::move(widget->label),
+                                                 .kind = widget->kind,
+                                                 .value = std::move(widget->value),
+                                                 .choices = std::move(widget->choices),
+                                                 .read_only = widget->read_only});
+            }
+        }
+        return settings;
+    });
+}
+
+DoneSender GPhoto2Camera::applySetting(std::string id, std::string value)
+{
+    return onCameraThread(scope_, camera_thread_, [this, id = std::move(id), value = std::move(value)] {
+        if (GPhoto2::namesFor(id).empty())
+        {
+            throw std::invalid_argument{std::format("'{}' is not a camera setting", id)};
+        }
+        applySettingTo(connectedDevice(), id, value);
+    });
 }
 
 DoneSender GPhoto2Camera::focusNow()
 {
-    return stdexec::just_error(std::make_exception_ptr(std::logic_error{"Camera settings are not available yet"}));
+    return applySetting("autofocus", "1");
 }
 
 void GPhoto2Camera::setDesiredSettings(std::map<std::string, std::string> settings)
@@ -426,6 +512,11 @@ void GPhoto2Camera::setDesiredSettings(std::map<std::string, std::string> settin
     scope_.spawn(stdexec::schedule(camera_thread_) |
                  stdexec::then([this, settings = std::move(settings)]() mutable noexcept {
                      desired_settings_ = std::move(settings);
+                     // A connected camera gets them now. Every later connect applies them again.
+                     if (device_ != nullptr)
+                     {
+                         applyDesiredSettings();
+                     }
                  }));
 }
 } // namespace Pbox

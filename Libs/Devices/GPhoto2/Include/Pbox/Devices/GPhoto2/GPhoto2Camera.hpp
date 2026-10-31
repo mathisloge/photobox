@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <Pbox/Core/Camera.hpp>
 #include <Pbox/Core/CameraSettings.hpp>
 #include <Pbox/Core/Runtime.hpp>
@@ -120,6 +121,9 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     exec::task<void> captureOldest();
     exec::task<void> previewOnce();
     void dropDevice();
+    GPhoto2::Device &connectedDevice();
+    void applySettingTo(GPhoto2::Device &device, std::string_view id, std::string_view value);
+    void applyDesiredSettings();
     void setHealth(DeviceHealth health);
     void finishShutdown() noexcept;
 
