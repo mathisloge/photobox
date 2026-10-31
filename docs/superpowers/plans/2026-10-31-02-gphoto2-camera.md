@@ -38,9 +38,9 @@
 ## Review Focus
 
 1. **The camera is unplugged during a countdown.** Guests should see the waiting screen, and the countdown should pause and then continue from where it was once the camera is back. Pinned in Task 3.
-2. **The camera is unplugged during a capture.** The capture should be asked for again after the reconnect, and exactly one photo should result. Pinned in Task 3 and Task 5.
+2. **The camera is unplugged during a capture.** The capture should be asked for again after the reconnect, and exactly one photo should result. Pinned in Task 3 and Task 6.
 3. **The camera never comes back.** After 30 s the session should end, and the box should accept a new session as soon as the camera returns. Pinned in Task 3.
-4. **A guest presses start while the camera is disconnected.** Nothing should start, and the screen should show that the box is not ready. Pinned in Task 3 and Task 7.
+4. **A guest presses start while the camera is disconnected.** Nothing should start, and the screen should show that the box is not ready. Pinned in Task 3 and Task 8.
 5. **A live view preview bigger than the frame pool, or a camera that reports a setting value outside its own choices.** The frame should be skipped and the setting listed as it is, with no crash. Pinned in Task 1 and Task 4.
 
 ---
@@ -330,7 +330,51 @@ Widget mapping:
 
 ---
 
-### Task 5: Async GPhoto2 camera with reconnects
+### Task 5: Integration tests against libgphoto2's virtual camera
+
+libgphoto2 ships a virtual PTP camera, `vcamera`, as an optional port driver (`vusb`). nixpkgs builds without it. A test-only variant lets CI run the real libgphoto2 and its `ptp2` camera driver with no hardware attached.
+
+What the virtual camera can do:
+- It reports a capture by duplicating a JPEG from the folder named in `VCAMERADIR`.
+- It exposes the PTP properties f-number (0x5007), shutter speed (0x500D) and exposure bias (0x5010).
+- It has no live view, so previews are expected to fail with `GPhoto2::Error`.
+
+**Files:**
+- Modify: `Nix/overlay.nix` (add `libgphoto2-vcamera`)
+- Modify: `Nix/photobox.nix` (`checkInputs` plus the CMake flag), `Nix/devshell.nix` (export the prefix)
+- Modify: `Libs/Devices/GPhoto2/CMakeLists.txt`, root `CMakeLists.txt` (cache variable `PHOTOBOX_VCAMERA_PREFIX`)
+- Test: `Libs/Devices/GPhoto2/Tests/VirtualCamera.test.cpp`
+
+**Interfaces:**
+- Consumes: `makeLibGPhoto2Factory`, `Device`, `namesFor`, `Error` (Task 4), `GPhoto2Camera` and `CameraSettings` once Tasks 6 and 7 exist (see the end of this task), `encodeJpeg`, `makeTestPattern`, `readJpegSize` (plan 1).
+- Produces:
+  - Nix package `libgphoto2-vcamera`. It is `prev.libgphoto2.overrideAttrs` with `configureFlags ++ [ "--enable-vusb" ]` and `doInstallCheck = false`. Its `postInstall` deletes every iolib except `vusb.so` and every camlib except `ptp2.so`, so pointing libgphoto2 at it can never pick up a real USB camera. It is used only by tests and never by the app.
+  - CMake cache variable `PHOTOBOX_VCAMERA_PREFIX`. When it is set, `GPhoto2VirtualCameraTests` is built and registered. Its CTest `ENVIRONMENT` sets `IOLIBS` and `CAMLIBS` to the iolib and camlib folders found under the prefix with `file(GLOB)`. The test itself sets `VCAMERADIR`. When the variable is empty, nothing is registered.
+  - The Nix package passes `-DPHOTOBOX_VCAMERA_PREFIX=${libgphoto2-vcamera}` and the dev shell exports `PHOTOBOX_VCAMERA_PREFIX`. The developer preset reads it with `$env{PHOTOBOX_VCAMERA_PREFIX}`.
+
+- [ ] **Step 1: Add the Nix package** and check that `nix build .#libgphoto2-vcamera` produces a `lib/libgphoto2_port/*/vusb.so` and nothing else in that folder. Expose it in `flake.nix` under `packages` next to `stdexec`.
+- [ ] **Step 2: Write the failing tests** in `VirtualCamera.test.cpp`. Each test case writes a 1200×800 test-pattern JPEG with `encodeJpeg` into a fresh temporary folder and points `VCAMERADIR` at it before connecting.
+  - `"the virtual camera is found and opened"`: `connect()` returns a device and `model()` is not empty.
+  - `"a capture returns the JPEG from the camera folder"`: `capturePhoto()` → `readJpegSize == {1200, 800}`.
+  - `"the virtual camera has no live view"`: `capturePreview()` throws `GPhoto2::Error`.
+  - `"aperture is found under its PTP name"`:
+    - `readWidget("aperture")` is empty.
+    - The first name from `namesFor("aperture")` that `readWidget` finds is `"f-number"`. It is a Choice with at least two choices.
+  - `"changing the aperture sticks"`: write the second choice of `f-number` and read it back.
+  - `"shutter speed and exposure compensation are readable"`: both resolve through `namesFor`.
+  - `"an invalid aperture is rejected"`: writing `"0.1"` → `std::invalid_argument`.
+- [ ] **Step 3: Run them to verify they fail.** Run `cmake --preset developer && cmake --build --preset developer --target GPhoto2VirtualCameraTests` inside the dev shell. Expected: build or test failures until the CMake wiring exists.
+- [ ] **Step 4: Wire CMake and make the tests pass.** If the real `ptp2` driver names a property differently from the table in Global Constraints, add the real name to the candidate list in `SettingNames.cpp` and keep the test asserting the real name. The integration test is the authority on gphoto2's names.
+- [ ] **Step 5: Run tests.** Run `ctest --preset developer -R GPhoto2VirtualCameraTests` and `nix flake check -L`. Expected: all pass, and the flake check log lists the virtual camera tests.
+- [ ] **Step 6: Commit** `test(devices): run libgphoto2 against its virtual camera`.
+
+Tasks 6 and 7 each add one case to `VirtualCamera.test.cpp`:
+- **Task 6:** `"the async camera connects to the virtual camera and captures"`. It uses `GPhoto2Camera` on real `AsioExecutor`s, waits for health `Ok`, and `sync_wait`s a capture with a 10 s timeout.
+- **Task 7:** `"curated settings read from the virtual camera"`. `readSettings()` contains `aperture`, `shutterspeed` and `exposurecompensation`, and no `focusmode`.
+
+---
+
+### Task 6: Async GPhoto2 camera with reconnects
 
 **Files:**
 - Create: `Libs/Devices/GPhoto2/Include/Pbox/Devices/GPhoto2/GPhoto2Camera.hpp`, `Libs/Devices/GPhoto2/Source/GPhoto2Camera.cpp`
@@ -359,7 +403,7 @@ class GPhoto2Camera final : public Camera, public CameraSettings {
                   std::unique_ptr<GPhoto2::DeviceFactory> factory, GPhoto2CameraOptions options = {});
     ~GPhoto2Camera() override;          // terminates unless shutdown() completed (R8)
     auto shutdown();                     // stops the loop, fails pending captures with set_stopped, closes the device
-    // Camera and CameraSettings overrides (CameraSettings bodies come in Task 6)
+    // Camera and CameraSettings overrides (CameraSettings bodies come in Task 7)
 };
 }
 ```
@@ -368,7 +412,7 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
 - **No device:** health is `Connecting`. Call `factory->connect()`.
   - It returns nothing: try again after `reconnect_interval`.
   - It throws: health becomes `Error`, log it and try again after `reconnect_interval`.
-  - It returns a device: health becomes `Ok`, apply the desired settings (Task 6), and continue right away.
+  - It returns a device: health becomes `Ok`, apply the desired settings (Task 7), and continue right away.
 - **Device and a pending capture:** `capturePhoto()` completes the oldest capture with its `EncodedImage`.
   - If it throws, that capture fails with the error, the device is dropped (health `Connecting`) and the loop reconnects.
   - Captures always go before previews.
@@ -394,12 +438,12 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
   - `"shutdown closes the device and stops all timers"`: the device destructor ran, `pendingTimers() == 0`, and a pending capture completed stopped.
 - [ ] **Step 2: Run them to verify they fail.** Run `cmake --build --preset developer --target GPhoto2Tests`. Expected: compile errors.
 - [ ] **Step 3: Implement.** The capture queue holds operation pointers like TestCamera, but it is only touched on `camera_thread`. Start and stop hop there through the scheduler. The loop is a chain of `onCameraAfter(delay, step)` spawns in an `exec::async_scope`.
-- [ ] **Step 4: Run tests.** Run `ctest --preset {developer,asan,tsan} -R GPhoto2Tests --repeat until-fail:3`. Expected: all pass.
+- [ ] **Step 4: Run tests.** Run `ctest --preset {developer,asan,tsan} -R GPhoto2Tests --repeat until-fail:3`. Expected: all pass. Add the virtual camera case listed at the end of Task 5 and run `ctest -R GPhoto2VirtualCameraTests`.
 - [ ] **Step 5: Commit** `feat(devices): add async gphoto2 camera with reconnects`
 
 ---
 
-### Task 6: Camera settings on the GPhoto2 camera
+### Task 7: Camera settings on the GPhoto2 camera
 
 **Files:**
 - Modify: `Libs/Devices/GPhoto2/Include/Pbox/Devices/GPhoto2/GPhoto2Camera.hpp`, `Libs/Devices/GPhoto2/Source/GPhoto2Camera.cpp`
@@ -407,7 +451,7 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
 - Test: `Libs/Devices/GPhoto2/Tests/GPhoto2CameraSettings.test.cpp`
 
 **Interfaces:**
-- Consumes: `CameraSettings`, `CameraSetting`, `kCuratedSettings` (Task 2), `namesFor`, `Widget` (Task 4), `GPhoto2Camera` (Task 5).
+- Consumes: `CameraSettings`, `CameraSetting`, `kCuratedSettings` (Task 2), `namesFor`, `Widget` (Task 4), `GPhoto2Camera` (Task 6).
 - Produces: the `CameraSettings` overrides of `GPhoto2Camera`.
 
 Behaviour (device calls on `camera_thread`):
@@ -431,12 +475,12 @@ Behaviour (device calls on `camera_thread`):
   - `"a failing desired setting does not block the connect"`: health still becomes `Ok`.
 - [ ] **Step 2: Run them to verify they fail.**
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run tests.** Run `ctest --preset {developer,asan} -R GPhoto2Tests`. Expected: all pass.
+- [ ] **Step 4: Run tests.** Run `ctest --preset {developer,asan} -R "GPhoto2Tests|GPhoto2VirtualCameraTests"`, including the new virtual camera case from Task 5. Expected: all pass.
 - [ ] **Step 5: Commit** `feat(devices): read and change curated camera settings`
 
 ---
 
-### Task 7: Show camera trouble to guests and run the real camera in the app
+### Task 8: Show camera trouble to guests and run the real camera in the app
 
 **Files:**
 - Modify: `Libs/QtBridge/Include/Pbox/Ui/GuestViewModel.hpp`, `Libs/QtBridge/Source/GuestViewModel.cpp`, `Libs/QtBridge/Tests/GuestViewModel.test.cpp`
@@ -445,7 +489,7 @@ Behaviour (device calls on `camera_thread`):
 - Modify: `Apps/Photobox/main.cpp`, `Apps/Photobox/CMakeLists.txt`
 
 **Interfaces:**
-- Consumes: `GuestScreen::WaitingForCamera`, `GuestState::camera_health` (Task 3), `GPhoto2Camera`, `makeLibGPhoto2Factory` (Tasks 4 and 5), `FakeCamera` (plan 1).
+- Consumes: `GuestScreen::WaitingForCamera`, `GuestState::camera_health` (Task 3), `GPhoto2Camera`, `makeLibGPhoto2Factory` (Tasks 4 and 6), `FakeCamera` (plan 1).
 - Produces:
   - `GuestViewModel::Screen::WaitingForCamera`.
   - Property `cameraReady` (bool, NOTIFY `cameraReadyChanged`), true when `camera_health == Ok`.
