@@ -145,6 +145,9 @@ class ExecutorScheduler
         Receiver receiver;
         TimerId timer{};
         Outcome outcome{Outcome::Fired};
+        // arm() stores armed and then loads stop_requested, while requestStop()
+        // does the opposite. That only works with the default sequentially
+        // consistent ordering, so do not weaken it.
         std::atomic_bool armed{false};
         std::atomic_bool stop_requested{false};
         // One share for arm() and one for the outcome.
