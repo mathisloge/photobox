@@ -415,6 +415,7 @@ TEST_CASE("a camera lost while a photo is shown is waited for before the next on
     f.camera.setHealth(Pbox::DeviceHealth::Connecting);
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    REQUIRE_FALSE(f.last().preview_id.has_value());
     REQUIRE(f.camera.pendingCaptures() == 0);
     // It is not the camera's fault if it stays away, so the wait has a deadline like any other.
     f.advance(30s);

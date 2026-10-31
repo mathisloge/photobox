@@ -147,6 +147,8 @@ void ShotRunner::cameraLost()
 
 void ShotRunner::waitForCamera()
 {
+    // The last photo is no longer what guests are looking at.
+    view_.preview_id.reset();
     view_.screen = GuestScreen::WaitingForCamera;
     context_.publish(view_);
     const auto now = context_.runtime().core.now();
