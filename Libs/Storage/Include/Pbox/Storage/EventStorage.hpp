@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+#include <Pbox/Core/PhotoStorage.hpp>
+#include <Pbox/Core/Scheduler.hpp>
+#include <Pbox/Core/StorageTarget.hpp>
+#include <exec/async_scope.hpp>
+#include <exec/task.hpp>
+
+namespace Pbox
+{
+namespace Detail
+{
+struct PendingKeep;
+}
+
+struct EventStorageOptions
+{
+    std::filesystem::path event_folder;
+    /// Names the event's folder on every target.
+    std::string event_id;
+    std::chrono::seconds first_retry{10};
+    std::chrono::seconds max_retry{600};
+};
+
+/// A target and the name the upload queue knows it by.
+using NamedTarget = std::pair<std::string, std::unique_ptr<StorageTarget>>;
+
+/**
+ * Keeps an event's photos in its folder and copies them to every target.
+ *
+ * The event folder is the one that counts. A photo is written there first and
+ * then queued for every target in "uploads.txt", which survives a restart.
+ * Each target gets one upload at a time, in the order the photos were kept,
+ * and waits longer after every failure, so a target that is offline never
+ * holds up guests or the other targets.
+ *
+ * Everything runs on the storage thread, where file writes may block.
+ */
+class EventStorage final : public PhotoStorage
+{
+  public:
+    EventStorage(ExecutorScheduler storage_thread, EventStorageOptions options, std::vector<NamedTarget> targets);
+    EventStorage(const EventStorage &) = delete;
+    EventStorage &operator=(const EventStorage &) = delete;
+    EventStorage(EventStorage &&) = delete;
+    EventStorage &operator=(EventStorage &&) = delete;
+    /// Terminates unless shutdown() has completed, because storage work would outlive the storage.
+    ~EventStorage() override;
+
+    KeepSender keep(EncodedImage image, PhotoName name) override;
+
+    /**
+     * Finishes photos being written, stops the uploads and shuts the targets down.
+     *
+     * Uploads that did not finish stay in the queue for the next start. No
+     * other call is allowed afterwards.
+     */
+    ShutdownSender shutdown();
+
+    /// How many uploads wait for each target. Safe to call from any thread.
+    std::map<std::string, std::size_t> backlog() const;
+
+  private:
+    friend struct Detail::PendingKeep;
+
+    struct Target
+    {
+        std::string id;
+        std::unique_ptr<StorageTarget> target;
+        bool running{false};
+    };
+
+    /// Runs the keep in the storage's scope, so shutdown waits for it.
+    void spawnKeep(Detail::PendingKeep &keep);
+    void open();
+    /// Returns the saved file relative to the event folder, or nothing when it could not be written.
+    std::optional<std::string> write(const EncodedImage &image, const PhotoName &name);
+    void queue(const std::string &file);
+    void save();
+    void startIdleTargets();
+    exec::task<void> runTarget(Target &target);
+    exec::task<void> shutDownTargets();
+    void updateBacklog();
+
+    ExecutorScheduler storage_thread_;
+    EventStorageOptions options_;
+    std::vector<Target> targets_;
+    std::vector<std::pair<std::string, std::string>> queue_;
+    mutable std::mutex backlog_mutex_;
+    std::map<std::string, std::size_t> backlog_;
+    // Keeping a photo must never be cut short, so its work runs under a token nobody stops.
+    stdexec::inplace_stop_source never_stopped_;
+    std::atomic_bool shut_down_{false};
+    exec::async_scope scope_;
+};
+} // namespace Pbox

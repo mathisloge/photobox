@@ -1,0 +1,294 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <chrono>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include <Pbox/Storage/EventStorage.hpp>
+#include <Pbox/Testing/Drive.hpp>
+#include <Pbox/Testing/ManualExecutor.hpp>
+#include <Pbox/Testing/TempDir.hpp>
+#include <Pbox/Testing/TestTarget.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <exec/async_scope.hpp>
+
+using namespace std::chrono_literals;
+
+namespace
+{
+constexpr auto kStart = std::chrono::sys_days{std::chrono::year{2026} / 11 / 14} + std::chrono::hours{20} +
+                        std::chrono::minutes{15} + std::chrono::seconds{3};
+constexpr std::string_view kFirstName = "2026-11-14_20-15-03_single_photo.jpg";
+
+std::vector<std::byte> bytesOf(std::string_view text)
+{
+    std::vector<std::byte> bytes;
+    for (const char c : text)
+    {
+        bytes.push_back(static_cast<std::byte>(c));
+    }
+    return bytes;
+}
+
+std::vector<std::byte> contentOf(const std::filesystem::path &file)
+{
+    std::ifstream in{file, std::ios::binary};
+    const std::string text{std::istreambuf_iterator<char>{in}, {}};
+    return bytesOf(text);
+}
+
+std::string textOf(const std::filesystem::path &file)
+{
+    std::ifstream in{file};
+    return {std::istreambuf_iterator<char>{in}, {}};
+}
+
+std::exception_ptr offline()
+{
+    return std::make_exception_ptr(std::runtime_error{"the server is offline"});
+}
+
+// An event storage with the targets "a" and "b", run on a manual storage thread.
+struct Rig
+{
+    explicit Rig(const std::filesystem::path &event_folder)
+        : storage{Pbox::ExecutorScheduler{thread}, {.event_folder = event_folder, .event_id = "mein-event"}, targets()}
+    {
+        thread.runReady();
+    }
+    Rig(const Rig &) = delete;
+    Rig &operator=(const Rig &) = delete;
+    Rig(Rig &&) = delete;
+    Rig &operator=(Rig &&) = delete;
+    ~Rig()
+    {
+        shutDown();
+    }
+
+    std::vector<Pbox::NamedTarget> targets()
+    {
+        auto first = std::make_unique<Pbox::Testing::TestTarget>();
+        auto second = std::make_unique<Pbox::Testing::TestTarget>();
+        a = first.get();
+        b = second.get();
+        std::vector<Pbox::NamedTarget> named;
+        named.emplace_back("a", std::move(first));
+        named.emplace_back("b", std::move(second));
+        return named;
+    }
+
+    std::vector<std::byte> keep(std::string_view content, std::string part = "photo")
+    {
+        exec::async_scope scope;
+        std::optional<Pbox::EncodedImage> back;
+        scope.spawn(storage.keep(Pbox::EncodedImage{bytesOf(content)},
+                                 {.session_id = "single", .started = kStart, .part = std::move(part)}) |
+                    stdexec::then([&](Pbox::EncodedImage image) { back = std::move(image); }));
+        thread.runReady();
+        stdexec::sync_wait(scope.on_empty());
+        REQUIRE(back.has_value());
+        const auto data = back->bytes();
+        return {data.begin(), data.end()};
+    }
+
+    void shutDown()
+    {
+        if (not std::exchange(shut_down, true))
+        {
+            Pbox::Testing::drive(thread, storage.shutdown());
+        }
+    }
+
+    Pbox::Testing::ManualExecutor thread;
+    Pbox::Testing::TestTarget *a{nullptr};
+    Pbox::Testing::TestTarget *b{nullptr};
+    Pbox::EventStorage storage;
+    bool shut_down{false};
+};
+
+struct Folder
+{
+    Pbox::Testing::TempDir dir;
+    std::filesystem::path event = dir.path() / "events" / "mein-event";
+};
+} // namespace
+
+TEST_CASE("a kept photo is written and handed back", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    REQUIRE(rig.keep("jpeg bytes") == bytesOf("jpeg bytes"));
+    REQUIRE(contentOf(folder.event / "photos" / kFirstName) == bytesOf("jpeg bytes"));
+    for (const auto &entry : std::filesystem::directory_iterator{folder.event / "photos"})
+    {
+        REQUIRE(entry.path().extension() == ".jpg");
+    }
+    rig.a->completeUpload();
+    rig.b->completeUpload();
+    rig.thread.runReady();
+}
+
+TEST_CASE("names never overwrite", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("first");
+    rig.keep("second");
+    REQUIRE(contentOf(folder.event / "photos" / kFirstName) == bytesOf("first"));
+    REQUIRE(contentOf(folder.event / "photos" / "2026-11-14_20-15-03_single_photo_2.jpg") == bytesOf("second"));
+}
+
+TEST_CASE("every target gets every photo in order", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("1", "shot-1");
+    rig.keep("2", "shot-2");
+    rig.keep("3", "collage");
+    REQUIRE(rig.storage.backlog() == std::map<std::string, std::size_t>{{"a", 3}, {"b", 3}});
+    REQUIRE(rig.a->oldestUpload().file == folder.event / "photos" / "2026-11-14_20-15-03_single_shot-1.jpg");
+    for (auto *target : {rig.a, rig.b})
+    {
+        while (target->pendingUploads() > 0)
+        {
+            target->completeUpload();
+            rig.thread.runReady();
+        }
+    }
+    const std::vector<std::string> expected{"mein-event/2026-11-14_20-15-03_single_shot-1.jpg",
+                                            "mein-event/2026-11-14_20-15-03_single_shot-2.jpg",
+                                            "mein-event/2026-11-14_20-15-03_single_collage.jpg"};
+    REQUIRE(rig.a->completed() == expected);
+    REQUIRE(rig.b->completed() == expected);
+    REQUIRE(textOf(folder.event / "uploads.txt").empty());
+}
+
+TEST_CASE("a failing target waits longer each time", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("photo");
+    rig.b->completeUpload();
+    for (const auto wait : {10s, 20s, 40s, 80s, 160s, 320s, 600s, 600s})
+    {
+        REQUIRE(rig.a->pendingUploads() == 1);
+        rig.a->failUpload(offline());
+        rig.thread.runReady();
+        rig.thread.advanceBy(wait - 1s);
+        REQUIRE(rig.a->pendingUploads() == 0);
+        rig.thread.advanceBy(1s);
+    }
+    rig.a->completeUpload();
+    rig.thread.runReady();
+    // A success starts the waits over.
+    rig.keep("next");
+    rig.b->completeUpload();
+    rig.a->failUpload(offline());
+    rig.thread.runReady();
+    rig.thread.advanceBy(10s);
+    REQUIRE(rig.a->pendingUploads() == 1);
+}
+
+TEST_CASE("an hour offline loses nothing", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    for (int photo = 1; photo <= 5; ++photo)
+    {
+        rig.keep(std::to_string(photo), std::format("shot-{}", photo));
+        // The other target is not held up.
+        REQUIRE(rig.b->pendingUploads() == 1);
+        rig.b->completeUpload();
+        rig.thread.runReady();
+        for (int minute = 0; minute < 12; ++minute)
+        {
+            if (rig.a->pendingUploads() > 0)
+            {
+                rig.a->failUpload(offline());
+                rig.thread.runReady();
+            }
+            rig.thread.advanceBy(60s);
+        }
+    }
+    REQUIRE(rig.b->completed().size() == 5);
+    REQUIRE(rig.storage.backlog().at("a") == 5);
+    // At most ten minutes until the next attempt, even after an hour.
+    rig.thread.advanceBy(600s);
+    while (rig.a->pendingUploads() > 0)
+    {
+        rig.a->completeUpload();
+        rig.thread.runReady();
+    }
+    REQUIRE(rig.a->completed() == rig.b->completed());
+}
+
+TEST_CASE("the queue survives a restart", "[storage]")
+{
+    const Folder folder;
+    {
+        Rig rig{folder.event};
+        rig.keep("1", "shot-1");
+        rig.keep("2", "shot-2");
+        while (rig.b->pendingUploads() > 0)
+        {
+            rig.b->completeUpload();
+            rig.thread.runReady();
+        }
+    }
+    Rig again{folder.event};
+    REQUIRE(again.storage.backlog().at("a") == 2);
+    REQUIRE(again.b->pendingUploads() == 0);
+    while (again.a->pendingUploads() > 0)
+    {
+        again.a->completeUpload();
+        again.thread.runReady();
+    }
+    REQUIRE(again.a->completed() == std::vector<std::string>{"mein-event/2026-11-14_20-15-03_single_shot-1.jpg",
+                                                             "mein-event/2026-11-14_20-15-03_single_shot-2.jpg"});
+}
+
+TEST_CASE("leftover temp files are ignored", "[storage]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event / "photos");
+    std::ofstream{folder.event / "photos" / "x.jpg.tmp"} << "half";
+    Rig rig{folder.event};
+    REQUIRE(rig.a->pendingUploads() == 0);
+    REQUIRE(rig.storage.backlog().at("a") == 0);
+}
+
+TEST_CASE("an unwritable folder still hands the photo back", "[storage]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event);
+    // A file where the photos folder belongs makes every write fail.
+    std::ofstream{folder.event / "photos"} << "not a folder";
+    Rig rig{folder.event};
+    REQUIRE(rig.keep("photo") == bytesOf("photo"));
+    REQUIRE(rig.a->pendingUploads() == 0);
+    REQUIRE(rig.storage.backlog().at("a") == 0);
+}
+
+TEST_CASE("shutdown finishes a photo being written", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    exec::async_scope scope;
+    bool handed_back{false};
+    scope.spawn(rig.storage.keep(Pbox::EncodedImage{bytesOf("late")},
+                                 {.session_id = "single", .started = kStart, .part = "photo"}) |
+                stdexec::then([&](Pbox::EncodedImage) { handed_back = true; }));
+    rig.shutDown();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(handed_back);
+    REQUIRE(contentOf(folder.event / "photos" / kFirstName) == bytesOf("late"));
+    REQUIRE(textOf(folder.event / "uploads.txt") ==
+            std::format("a\tphotos/{}\nb\tphotos/{}\n", kFirstName, kFirstName));
+}

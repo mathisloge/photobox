@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "AtomicFile.hpp"
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <Pbox/Files/AtomicFile.hpp>
 #include <Pbox/Testing/TempDir.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <unistd.h>
@@ -31,7 +31,7 @@ bool hasTempFiles(const std::filesystem::path &folder)
 }
 } // namespace
 
-TEST_CASE("an atomic write replaces the file and leaves no temp file", "[settings][atomicfile]")
+TEST_CASE("an atomic write replaces the file and leaves no temp file", "[files][atomicfile]")
 {
     const Pbox::Testing::TempDir dir;
     const auto file = dir.path() / "event.json";
@@ -41,7 +41,7 @@ TEST_CASE("an atomic write replaces the file and leaves no temp file", "[setting
     REQUIRE_FALSE(hasTempFiles(dir.path()));
 }
 
-TEST_CASE("a leftover temp file does not get in the way", "[settings][atomicfile]")
+TEST_CASE("a leftover temp file does not get in the way", "[files][atomicfile]")
 {
     const Pbox::Testing::TempDir dir;
     const auto file = dir.path() / "event.json";
@@ -51,7 +51,7 @@ TEST_CASE("a leftover temp file does not get in the way", "[settings][atomicfile
     REQUIRE_FALSE(hasTempFiles(dir.path()));
 }
 
-TEST_CASE("a write into a read-only folder throws and keeps the old file", "[settings][atomicfile]")
+TEST_CASE("a write into a read-only folder throws and keeps the old file", "[files][atomicfile]")
 {
     if (geteuid() == 0)
     {

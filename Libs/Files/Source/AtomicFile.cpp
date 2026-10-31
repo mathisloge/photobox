@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "AtomicFile.hpp"
+#include "Pbox/Files/AtomicFile.hpp"
 #include <cerrno>
 #include <cstdio>
 #include <system_error>
@@ -66,12 +66,17 @@ void writeAll(const Descriptor &file, std::string_view content, const std::files
             {
                 continue;
             }
-            fail("Could not write the settings file", path);
+            fail("Could not write the file", path);
         }
         content.remove_prefix(static_cast<std::size_t>(written));
     }
 }
 } // namespace
+
+void writeFileAtomically(const std::filesystem::path &file, std::span<const std::byte> content)
+{
+    writeFileAtomically(file, std::string_view{reinterpret_cast<const char *>(content.data()), content.size()});
+}
 
 void writeFileAtomically(const std::filesystem::path &file, std::string_view content)
 {
@@ -81,18 +86,18 @@ void writeFileAtomically(const std::filesystem::path &file, std::string_view con
         Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)};
         if (out.get() < 0)
         {
-            fail("Could not create the settings file", temp);
+            fail("Could not create the file", temp);
         }
         try
         {
             writeAll(out, content, temp);
             if (::fsync(out.get()) != 0)
             {
-                fail("Could not save the settings file to the disk", temp);
+                fail("Could not save the file to the disk", temp);
             }
             if (out.close() != 0)
             {
-                fail("Could not finish the settings file", temp);
+                fail("Could not finish the file", temp);
             }
         }
         catch (...)
@@ -108,7 +113,7 @@ void writeFileAtomically(const std::filesystem::path &file, std::string_view con
         std::error_code ignored;
         std::filesystem::remove(temp, ignored);
         throw std::filesystem::filesystem_error{
-            "Could not replace the settings file", file, std::error_code{error, std::generic_category()}};
+            "Could not replace the file", file, std::error_code{error, std::generic_category()}};
     }
     syncFolder(file.has_parent_path() ? file.parent_path() : std::filesystem::path{"."});
 }

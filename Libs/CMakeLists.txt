@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_subdirectory(Logging)
+add_subdirectory(Files)
 add_subdirectory(Imaging)
 add_subdirectory(Collage)
 add_subdirectory(Core)
 add_subdirectory(Sessions)
 add_subdirectory(Settings)
+add_subdirectory(Storage)
 add_subdirectory(TestSupport)
 add_subdirectory(Devices)
 add_subdirectory(QtBridge)

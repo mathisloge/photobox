@@ -21,8 +21,6 @@ target_sources(
                 Include/Pbox/Settings/SettingsStore.hpp
                 Include/Pbox/Settings/Validation.hpp
     PRIVATE
-        Source/AtomicFile.cpp
-        Source/AtomicFile.hpp
         Source/EventId.cpp
         Source/EventId.hpp
         Source/Json.cpp
@@ -43,13 +41,12 @@ set_source_files_properties(
 target_link_libraries(
     PhotoboxSettings2
     PUBLIC Photobox::Core2 Photobox::Sessions Photobox::Collage
-    PRIVATE simdjson::simdjson ICU::uc ICU::i18n
+    PRIVATE Photobox::Files simdjson::simdjson ICU::uc ICU::i18n
 )
 
 photobox_add_tests(
     Settings2Tests
     SOURCES
-        Tests/AtomicFile.test.cpp
         Tests/EventId.test.cpp
         Tests/Json.test.cpp
         Tests/PhotoboxConfig.test.cpp

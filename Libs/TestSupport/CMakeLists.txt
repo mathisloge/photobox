@@ -25,6 +25,7 @@ target_sources(
                 Include/Pbox/Testing/TestCamera.hpp
                 Include/Pbox/Testing/TestPrinter.hpp
                 Include/Pbox/Testing/TestStorage.hpp
+                Include/Pbox/Testing/TestTarget.hpp
     PRIVATE
         Source/ManualExecutor.cpp
         Source/PendingOperation.hpp
@@ -32,6 +33,7 @@ target_sources(
         Source/TestCamera.cpp
         Source/TestPrinter.cpp
         Source/TestStorage.cpp
+        Source/TestTarget.cpp
 )
 target_link_libraries(
     PhotoboxTestSupport

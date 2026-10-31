@@ -10,7 +10,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <system_error>
-#include "AtomicFile.hpp"
+#include <Pbox/Files/AtomicFile.hpp>
 #include "EventId.hpp"
 #include "Pbox/Settings/Json.hpp"
 #include "Pbox/Settings/Validation.hpp"

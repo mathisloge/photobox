@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <cstddef>
 #include <filesystem>
+#include <span>
 #include <string_view>
 
 namespace Pbox
@@ -16,6 +18,8 @@ namespace Pbox
  * file stays as it was.
  */
 void writeFileAtomically(const std::filesystem::path &file, std::string_view content);
+/// The same for binary content, such as a photo.
+void writeFileAtomically(const std::filesystem::path &file, std::span<const std::byte> content);
 
 /// Flushes a folder's entries to the disk, so a new file or folder in it survives a power cut. Best effort.
 void syncFolder(const std::filesystem::path &folder) noexcept;
