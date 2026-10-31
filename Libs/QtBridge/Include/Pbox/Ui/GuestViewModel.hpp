@@ -39,6 +39,13 @@ class GuestViewModel : public QObject
     Q_PROPERTY(int shot READ shot NOTIFY shotChanged FINAL)
     /// How many photos the running session takes. 0 while idle.
     Q_PROPERTY(int shots READ shots NOTIFY shotsChanged FINAL)
+    /// True while the presentation shows a print offer, also after its copies went to the printer.
+    Q_PROPERTY(bool printOffered READ printOffered NOTIFY printOfferedChanged FINAL)
+    Q_PROPERTY(int copies READ copies NOTIFY copiesChanged FINAL)
+    Q_PROPERTY(int maxCopies READ maxCopies NOTIFY maxCopiesChanged FINAL)
+    Q_PROPERTY(bool printSent READ printSent NOTIFY printSentChanged FINAL)
+    /// How long after the last added copy the copies print. The screen runs its own timer from it.
+    Q_PROPERTY(int printConfirmMs READ printConfirmMs NOTIFY printConfirmMsChanged FINAL)
 
   public:
     enum class Screen
@@ -68,6 +75,11 @@ class GuestViewModel : public QObject
     Q_INVOKABLE void press();
     int shot() const;
     int shots() const;
+    bool printOffered() const;
+    int copies() const;
+    int maxCopies() const;
+    bool printSent() const;
+    int printConfirmMs() const;
 
   Q_SIGNALS:
     void screenChanged();
@@ -76,9 +88,15 @@ class GuestViewModel : public QObject
     void cameraReadyChanged();
     void shotChanged();
     void shotsChanged();
+    void printOfferedChanged();
+    void copiesChanged();
+    void maxCopiesChanged();
+    void printSentChanged();
+    void printConfirmMsChanged();
 
   private:
     void apply(const GuestState &state);
+    void applyPrintOffer(const PrintOffer &offer, bool offered);
 
     Photobox &photobox_;
     GuiDispatcher dispatcher_;
@@ -90,5 +108,10 @@ class GuestViewModel : public QObject
     bool camera_ready_{false};
     int shot_{0};
     int shots_{0};
+    bool print_offered_{false};
+    int copies_{0};
+    int max_copies_{0};
+    bool print_sent_{false};
+    int print_confirm_ms_{0};
 };
 } // namespace Pbox::Ui

@@ -38,10 +38,29 @@ ApplicationWindow {
         value: window.guest.screen === GuestViewModel.Countdown ? window.guest.countdown : 0
     }
 
+    readonly property bool offeringPrints: window.guest.screen === GuestViewModel.Presentation && window.guest.printOffered
+
     PreviewScreen {
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        // The print block takes the right third while prints are offered.
+        width: window.offeringPrints ? parent.width * 2 / 3 : parent.width
         source: window.guest.previewSource
         visible: window.guest.screen === GuestViewModel.Presentation || window.guest.screen === GuestViewModel.ShotPreview
+    }
+
+    PrintBlock {
+        anchors.right: parent.right
+        anchors.rightMargin: 32
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width / 3 - 64
+        visible: window.offeringPrints
+        copies: window.guest.copies
+        maxCopies: window.guest.maxCopies
+        sent: window.guest.printSent
+        confirmMs: window.guest.printConfirmMs
+        onTapped: window.guest.press()
     }
 
     ShotStatus {

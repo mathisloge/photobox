@@ -109,6 +109,31 @@ int GuestViewModel::shots() const
     return shots_;
 }
 
+bool GuestViewModel::printOffered() const
+{
+    return print_offered_;
+}
+
+int GuestViewModel::copies() const
+{
+    return copies_;
+}
+
+int GuestViewModel::maxCopies() const
+{
+    return max_copies_;
+}
+
+bool GuestViewModel::printSent() const
+{
+    return print_sent_;
+}
+
+int GuestViewModel::printConfirmMs() const
+{
+    return print_confirm_ms_;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -147,6 +172,36 @@ void GuestViewModel::apply(const GuestState &state)
     {
         shots_ = state.session.shots;
         Q_EMIT shotsChanged();
+    }
+    applyPrintOffer(state.session.print.value_or(PrintOffer{.max_copies = 0}), state.session.print.has_value());
+}
+
+void GuestViewModel::applyPrintOffer(const PrintOffer &offer, bool offered)
+{
+    if (offered != print_offered_)
+    {
+        print_offered_ = offered;
+        Q_EMIT printOfferedChanged();
+    }
+    if (offer.copies != copies_)
+    {
+        copies_ = offer.copies;
+        Q_EMIT copiesChanged();
+    }
+    if (offer.max_copies != max_copies_)
+    {
+        max_copies_ = offer.max_copies;
+        Q_EMIT maxCopiesChanged();
+    }
+    if (offer.sent != print_sent_)
+    {
+        print_sent_ = offer.sent;
+        Q_EMIT printSentChanged();
+    }
+    if (const auto confirm_ms = static_cast<int>(offer.confirm_delay.count()); confirm_ms != print_confirm_ms_)
+    {
+        print_confirm_ms_ = confirm_ms;
+        Q_EMIT printConfirmMsChanged();
     }
 }
 } // namespace Pbox::Ui

@@ -15,6 +15,7 @@ qt_add_qml_module(
         GuestWindow.qml
         IdleScreen.qml
         PreviewScreen.qml
+        PrintBlock.qml
         ShotStatus.qml
         WaitingOverlay.qml
     IMPORTS TARGET PhotoboxQtBridge

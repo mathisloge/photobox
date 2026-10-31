@@ -12,6 +12,7 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Testing/TestPrinter.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/SessionListModel.hpp>
@@ -26,9 +27,10 @@ struct Fixture
 {
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
     Pbox::Photobox photobox{manual.runtime(),
                             camera,
-                            nullptr,
+                            &printer,
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;
@@ -270,4 +272,35 @@ TEST_CASE("a press reaches the running session", "[viewmodel]")
     f.view_model.press();
     f.settle();
     REQUIRE(f.presses == 1);
+}
+
+TEST_CASE("the print offer reaches QML", "[viewmodel][print]")
+{
+    Fixture f;
+    REQUIRE_FALSE(f.view_model.printOffered());
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Presentation);
+    REQUIRE(f.view_model.printOffered());
+    REQUIRE(f.view_model.copies() == 0);
+    REQUIRE(f.view_model.maxCopies() == 3);
+    REQUIRE(f.view_model.printConfirmMs() == 4000);
+
+    QSignalSpy copies{&f.view_model, &GuestViewModel::copiesChanged};
+    f.view_model.press();
+    f.view_model.press();
+    f.settle();
+    REQUIRE(f.view_model.copies() == 2);
+    REQUIRE(copies.count() == 2);
+    REQUIRE_FALSE(f.view_model.printSent());
+    f.advance(4s);
+    REQUIRE(f.view_model.printSent());
+
+    f.advance(6s);
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Idle);
+    REQUIRE_FALSE(f.view_model.printOffered());
+    REQUIRE(f.view_model.copies() == 0);
 }
