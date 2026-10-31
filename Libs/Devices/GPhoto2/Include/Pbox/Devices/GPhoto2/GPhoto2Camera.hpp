@@ -40,7 +40,7 @@ struct GPhoto2CameraOptions
     std::chrono::milliseconds busy_retry_interval{250};
     /// How long a camera may stay busy before the photo fails.
     std::chrono::milliseconds busy_retry_limit{3000};
-    /// Failed previews in a row after which the camera counts as gone.
+    /// Previews in a row that fail because the connection is gone, after which the camera reconnects.
     int preview_failures_before_reconnect{5};
 };
 

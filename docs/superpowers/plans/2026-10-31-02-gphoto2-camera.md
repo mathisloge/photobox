@@ -426,7 +426,7 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
   - Captures always go before previews.
 - **Device and a live view sink:** `capturePreview()`, then `decodeJpegInto` on `runtime.workers` into the pool, then deliver to the sink (same pattern as FakeCamera).
   - A frame that does not fit or finds the pool empty is skipped and logged at debug level.
-  - `preview_failures_before_reconnect` thrown previews in a row drop the device.
+  - `preview_failures_before_reconnect` previews in a row that fail with a lost-device error drop the device. Other preview errors only skip that frame (ledger R6).
   - The next step comes after `live_view_interval`.
 - **Device and nothing to do:** wait `live_view_interval`.
 - **Captures without a device:** they wait in the queue until a device is connected. The core bounds that wait with its own timeouts.

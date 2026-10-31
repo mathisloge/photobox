@@ -358,6 +358,8 @@ exec::task<void> GPhoto2Camera::connect()
     }
     if (device_ == nullptr)
     {
+        // A camera that comes back with the same problem deserves a new error line.
+        last_connect_error_.clear();
         setHealth(DeviceHealth::Connecting);
         co_await camera_thread_.schedule_after(options_.reconnect_interval);
         co_return;
@@ -475,9 +477,9 @@ exec::task<void> GPhoto2Camera::previewOnce()
         }
         co_return;
     }
-    catch (const std::exception &error)
+    catch (...)
     {
-        LOG_DEBUG(logger_gphoto2_camera(), "A live view frame failed: {}", error.what());
+        LOG_DEBUG(logger_gphoto2_camera(), "A live view frame failed: {}", describe(std::current_exception()));
         co_return;
     }
     auto frame = co_await (
