@@ -136,3 +136,22 @@ TEST_CASE("corrupt bytes are an error when decoding into the pool", "[imaging]")
     REQUIRE_THROWS_AS(Pbox::decodeJpegInto(garbage, {640, 360}, pool), Pbox::ImagingError);
     REQUIRE(pool.available() == 1);
 }
+
+TEST_CASE("a truncated live view frame returns its buffer to the pool", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 5).view());
+    const auto truncated = jpeg.bytes().first(jpeg.bytes().size() / 2);
+    Pbox::FramePool pool{{1280, 960}, 1};
+    REQUIRE_THROWS_AS(Pbox::decodeJpegInto(truncated, {640, 360}, pool), Pbox::ImagingError);
+    REQUIRE(pool.available() == 1);
+}
+
+TEST_CASE("a pool frame holds the same pixels as a scaled decode", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 3).view());
+    Pbox::FramePool pool{{1280, 960}, 1};
+    const auto frame = Pbox::decodeJpegInto(jpeg.bytes(), {640, 360}, pool);
+    const auto reference = Pbox::decodeJpegScaled(jpeg.bytes(), {640, 360});
+    REQUIRE(frame.has_value());
+    REQUIRE(std::ranges::equal(frame->view().rgba, reference.view().rgba));
+}
