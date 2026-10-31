@@ -4,9 +4,11 @@
 
 #include "Pbox/Settings/SettingsStore.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <system_error>
 #include "AtomicFile.hpp"
 #include "EventId.hpp"
@@ -62,6 +64,53 @@ std::expected<std::string, std::string> readText(const fs::path &file)
     }
 }
 
+enum class Presence : std::uint8_t
+{
+    Missing,
+    Present,
+    Unknown,
+};
+
+// Only a confirmed "not there" counts as missing. A stick that fails to answer
+// must never look empty, or the box would write over files it could not read.
+Presence presenceOf(const fs::path &path, std::error_code &error)
+{
+    const auto status = fs::symlink_status(path, error);
+    if (status.type() == fs::file_type::not_found)
+    {
+        error.clear();
+        return Presence::Missing;
+    }
+    return error ? Presence::Unknown : Presence::Present;
+}
+
+// Used when picking a new folder name. A folder that cannot be checked is
+// never treated as free, so an existing event is never replaced.
+bool isTaken(const fs::path &path)
+{
+    std::error_code error;
+    switch (presenceOf(path, error))
+    {
+    case Presence::Missing:
+        return false;
+    case Presence::Present:
+        return true;
+    case Presence::Unknown:
+        break;
+    }
+    throw fs::filesystem_error{"Could not check the settings folder", path, error};
+}
+
+// Creates a folder that did not exist before, so a failure later may remove it again.
+void createNewFolder(const fs::path &folder)
+{
+    if (not fs::create_directory(folder))
+    {
+        throw fs::filesystem_error{
+            "The event folder exists already", folder, std::make_error_code(std::errc::file_exists)};
+    }
+}
+
 void forgetProblemsOf(std::vector<SettingsProblem> &problems, const fs::path &file)
 {
     std::erase_if(problems, [&](const SettingsProblem &problem) { return problem.file == file; });
@@ -113,12 +162,13 @@ fs::path SettingsStore::eventFile(std::string_view id) const
 bool SettingsStore::eventExists(std::string_view id) const
 {
     std::error_code ignored;
-    return isEventId(id) and fs::is_regular_file(eventFile(id), ignored);
+    return isEventId(id) and presenceOf(eventFile(id), ignored) != Presence::Missing;
 }
 
 std::expected<EventSettings, std::vector<SettingsProblem>> SettingsStore::loadEvent(std::string_view id) const
 {
     const auto file = relativeEventFile(id);
+    // Anything that is there but cannot be read is reported by readText below.
     if (not eventExists(id))
     {
         return std::unexpected(std::vector{problemIn(file, std::format("the event '{}' does not exist", id))});
@@ -151,8 +201,14 @@ void SettingsStore::open()
 {
     // Only files that are missing or loaded fine may be written while opening.
     bool box_writable{true};
-    std::error_code ignored;
-    if (fs::exists(boxFile(), ignored))
+    std::error_code error;
+    const auto box_presence = presenceOf(boxFile(), error);
+    if (box_presence == Presence::Unknown)
+    {
+        problems_.push_back(problemIn(kBoxFile, std::format("could not be checked: {}", error.message())));
+        box_writable = false;
+    }
+    else if (box_presence == Presence::Present)
     {
         const auto text = readText(boxFile());
         auto box = text ? parseBoxSettings(*text) : std::unexpected(problemIn({}, text.error()));
@@ -184,7 +240,7 @@ void SettingsStore::open()
         }
         return;
     }
-    const bool box_missing = box_writable and not fs::exists(boxFile(), ignored);
+    const bool box_missing = box_presence == Presence::Missing;
     if (not wanted.empty())
     {
         problems_.push_back({.file = kBoxFile,
@@ -216,14 +272,12 @@ void SettingsStore::open()
 
     // There is no usable event at all, so the box starts a first one.
     const EventSettings first;
-    box_.current_event = eventIdFor(first.name, first.date, [this](std::string_view id) {
-        std::error_code error;
-        return fs::exists(root_ / kEventsFolder / id, error);
-    });
+    box_.current_event =
+        eventIdFor(first.name, first.date, [this](std::string_view id) { return isTaken(root_ / kEventsFolder / id); });
     event_ = first;
     if (box_writable)
     {
-        fs::create_directories(eventFile(box_.current_event).parent_path());
+        createNewFolder(eventFile(box_.current_event).parent_path());
         writeFileAtomically(eventFile(box_.current_event), toJson(event_));
         syncFolder(root_ / kEventsFolder);
         writeBox(box_);
@@ -257,7 +311,10 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(Event
     }
     try
     {
-        fs::create_directories(eventFolder());
+        if (fs::create_directories(eventFolder()))
+        {
+            syncFolder(root_ / kEventsFolder);
+        }
         writeFileAtomically(root_ / file, toJson(event));
     }
     catch (const fs::filesystem_error &error)
@@ -273,10 +330,14 @@ std::vector<EventSummary> SettingsStore::events() const
 {
     std::vector<EventSummary> result;
     std::error_code error;
-    for (const auto &entry : fs::directory_iterator{root_ / kEventsFolder, error})
+    // Advanced with error codes, because a failing stick must not turn listing into a crash.
+    fs::directory_iterator it{root_ / kEventsFolder, error};
+    for (; not error and it != fs::directory_iterator{}; it.increment(error))
     {
+        const auto &entry = *it;
         const auto id = entry.path().filename().string();
-        if (not entry.is_directory(error) or not isEventId(id))
+        std::error_code entry_error;
+        if (not entry.is_directory(entry_error) or not isEventId(id))
         {
             continue;
         }
@@ -309,21 +370,24 @@ std::vector<EventSummary> SettingsStore::events() const
 
 std::string SettingsStore::createEvent(std::string name, std::optional<std::chrono::year_month_day> date)
 {
-    const auto id = eventIdFor(name, date, [this](std::string_view candidate) {
-        std::error_code error;
-        return fs::exists(root_ / kEventsFolder / candidate, error);
-    });
     auto event = event_;
-    event.name = std::move(name);
+    event.name = name;
     event.date = date;
     event.camera.clear();
+    // Checked before anything is written, so the file always loads again.
+    if (const auto problems = validate(event); not problems.empty())
+    {
+        throw std::invalid_argument{describe(problems.front())};
+    }
+    const auto id = eventIdFor(
+        name, date, [this](std::string_view candidate) { return isTaken(root_ / kEventsFolder / candidate); });
 
     auto box = box_;
     box.current_event = id;
     const auto folder = eventFile(id).parent_path();
+    createNewFolder(folder);
     try
     {
-        fs::create_directories(folder);
         writeFileAtomically(eventFile(id), toJson(event));
         syncFolder(root_ / kEventsFolder);
         writeBox(box);
@@ -331,6 +395,7 @@ std::string SettingsStore::createEvent(std::string name, std::optional<std::chro
     catch (...)
     {
         // A half-created event would show up in the list without ever having been chosen.
+        // Only the folder this call created is removed.
         std::error_code ignored;
         fs::remove_all(folder, ignored);
         throw;

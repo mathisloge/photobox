@@ -1,2 +1,10 @@
 CompileFlags:
   Remove: [-mno-direct-extern-access,-fconcepts-diagnostics-depth=*]
+---
+# The settings JSON file uses C++26 reflection, which clangd cannot parse yet.
+If:
+  PathMatch: .*/Libs/Settings/Source/Json\.cpp
+CompileFlags:
+  Remove: [-freflection]
+Diagnostics:
+  Suppress: ["*"]

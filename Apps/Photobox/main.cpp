@@ -160,7 +160,14 @@ int run(int argc, char *argv[])
     }
     // Mistakes in the files never stop the box. They are only reported here
     // until the admin menu can show them.
-    const Pbox::SettingsStore settings{parser.value(data_option).toStdString()};
+    // An empty folder name would put the settings into whatever folder the box was started from.
+    const auto data_folder = parser.value(data_option).toStdString();
+    if (data_folder.empty())
+    {
+        LOG_CRITICAL(logger_app(), "There is no settings folder. Pass one with --data");
+        return EXIT_FAILURE;
+    }
+    const Pbox::SettingsStore settings{data_folder};
     for (const auto &problem : settings.problems())
     {
         LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
@@ -177,6 +184,7 @@ int run(int argc, char *argv[])
         LOG_CRITICAL(logger_app(), "--camera must be one of {}", cameraBackendNames().toStdString());
         return EXIT_FAILURE;
     }
+    LOG_INFO(logger_app(), "Using the {} camera", camera_name);
 
     // The core gets one thread so its state never needs locks. Blocking work
     // like decoding runs on the workers. libgphoto2 gets its own thread,
@@ -214,7 +222,7 @@ int run(int argc, char *argv[])
 
     auto parts = camera_backend->make(Pbox::ExecutorScheduler{camera_thread}, runtime);
     camera = std::move(parts.camera);
-    // Given before the core starts, so the first connect already applies them.
+    // A camera applies these on every connect and right away when it is connected already.
     parts.settings.setDesiredSettings(settings.event().camera);
     photobox.emplace(runtime, *camera, Pbox::toPhotoboxConfig(settings.event(), kPreviewSize));
 

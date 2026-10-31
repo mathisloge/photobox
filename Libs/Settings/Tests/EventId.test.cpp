@@ -58,3 +58,10 @@ TEST_CASE("slashes cannot leave the events folder", "[settings][eventid]")
     REQUIRE(idFor("../a/b") == "a-b");
     REQUIRE(idFor("..") == "event");
 }
+
+TEST_CASE("long names are shortened", "[settings][eventid]")
+{
+    const auto id = idFor(std::string(300, 'a'), kWedding);
+    REQUIRE(id == "2026-11-14-" + std::string(64, 'a'));
+    REQUIRE(idFor(std::string(63, 'a') + " b") == std::string(63, 'a'));
+}

@@ -93,3 +93,30 @@ TEST_CASE("all problems are reported together", "[settings][validation]")
     event.sessions = {{.id = "", .name = ""}};
     REQUIRE(Pbox::validate(event).size() == 3);
 }
+
+TEST_CASE("durations have sane upper limits", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.countdown = 61s;
+    event.preview_duration = 2h;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"countdown", "must be at most 60 seconds"},
+                                                             {"preview_duration", "must be at most 1 hour"}});
+}
+
+TEST_CASE("a date must be a real calendar date", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.date = std::chrono::year{2026} / std::chrono::February / 30;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"date", "must be a real calendar date"}});
+}
+
+TEST_CASE("text must be UTF-8 so it can be saved", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.name = "Bistro \xE9t\xE9";
+    event.camera = {{"iso", "\xFF"}};
+    REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
+                                     {"name", "must be valid UTF-8 text"}, {"camera.iso", "must be valid UTF-8 text"}});
+}

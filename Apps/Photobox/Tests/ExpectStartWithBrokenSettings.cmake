@@ -5,15 +5,20 @@
 # Starts the app on a settings folder and checks it copes:
 # MODE=broken writes a broken box.json, which must be reported and kept.
 # MODE=first starts on an empty folder, which must get a first event.
+# MODE=developer sets developer mode, which must pick the fake camera.
 file(REMOVE_RECURSE "${DATA}")
 file(MAKE_DIRECTORY "${DATA}")
 set(broken_box "{\"current_event\": \"x\",")
+set(camera_option --camera fake)
 if(MODE STREQUAL "broken")
     file(WRITE "${DATA}/box.json" "${broken_box}")
+elseif(MODE STREQUAL "developer")
+    file(WRITE "${DATA}/box.json" "{\"developer_mode\": true}")
+    set(camera_option "")
 endif()
 
 execute_process(
-    COMMAND "${APP}" --camera fake --data "${DATA}" --quit-after-ms 2000
+    COMMAND "${APP}" ${camera_option} --data "${DATA}" --quit-after-ms 2000
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
     ERROR_VARIABLE output
@@ -31,6 +36,13 @@ if(MODE STREQUAL "broken")
         message(
             FATAL_ERROR
             "The broken box.json was overwritten.\n${box_after}"
+        )
+    endif()
+elseif(MODE STREQUAL "developer")
+    if(NOT output MATCHES "Using the fake camera")
+        message(
+            FATAL_ERROR
+            "Developer mode did not pick the fake camera.\n${output}"
         )
     endif()
 elseif(MODE STREQUAL "first")

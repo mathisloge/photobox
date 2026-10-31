@@ -6,6 +6,7 @@
 #include <chrono>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <Pbox/Settings/SettingsStore.hpp>
 #include <Pbox/Testing/TempDir.hpp>
@@ -311,7 +312,9 @@ TEST_CASE("a folder where the event file belongs is a problem, not a crash", "[s
 
     const Pbox::SettingsStore store{dir.path()};
     REQUIRE_FALSE(store.problems().empty());
-    REQUIRE(store.currentEventId() == "mein-event");
+    // Something is there, so it is a broken event that stays current until it is fixed.
+    REQUIRE(store.currentEventId() == "party");
+    REQUIRE(store.event() == Pbox::EventSettings{});
     const auto events = store.events();
     REQUIRE(events.size() == 3);
     REQUIRE(std::ranges::count(events, false, &Pbox::EventSummary::readable) == 2);
@@ -392,4 +395,47 @@ TEST_CASE("saving forgets the problem it fixed", "[settings][store]")
     REQUIRE(store.problems().size() == 1);
     REQUIRE(store.saveEvent(Pbox::EventSettings{}).has_value());
     REQUIRE(store.problems().empty());
+}
+
+TEST_CASE("a failed box write removes only the half-created event", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    writeText(store.eventFolder() / "photo.jpg", "a guest photo");
+    // A folder where box.json belongs makes the final write fail.
+    fs::remove(dir.path() / "box.json");
+    fs::create_directory(dir.path() / "box.json");
+
+    REQUIRE_THROWS_AS(store.createEvent("Party", {}), fs::filesystem_error);
+    REQUIRE_FALSE(fs::exists(dir.path() / "events" / "party"));
+    REQUIRE(store.currentEventId() == "mein-event");
+    REQUIRE(contentOf(dir.path() / "events" / "mein-event" / "photo.jpg") == "a guest photo");
+}
+
+TEST_CASE("an invalid new event is refused before anything is written", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE_THROWS_AS(store.createEvent("Party", std::chrono::year{2026} / std::chrono::February / 30),
+                      std::invalid_argument);
+    REQUIRE(store.events().size() == 1);
+    REQUIRE(store.currentEventId() == "mein-event");
+}
+
+TEST_CASE("a folder that cannot be checked is never taken as free", "[settings][store]")
+{
+    if (runningAsRoot())
+    {
+        SKIP("root ignores file permissions");
+    }
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    store.createEvent("Party", {});
+    writeText(dir.path() / "events" / "party" / "photo.jpg", "a guest photo");
+    // Without the search permission, nothing inside events/ can be checked.
+    fs::permissions(dir.path() / "events", fs::perms::owner_read | fs::perms::owner_write);
+    REQUIRE_THROWS_AS(store.createEvent("Party", {}), fs::filesystem_error);
+    fs::permissions(dir.path() / "events", fs::perms::owner_all);
+    REQUIRE(contentOf(dir.path() / "events" / "party" / "photo.jpg") == "a guest photo");
+    REQUIRE(store.currentEventId() == "party");
 }

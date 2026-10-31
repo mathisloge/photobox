@@ -48,7 +48,7 @@ if(BUILD_TESTING)
             -DDATA=${test_data}/clean-failure -P
             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCleanFailure.cmake
     )
-    foreach(mode IN ITEMS broken first)
+    foreach(mode IN ITEMS broken first developer)
         add_test(
             NAME PhotoboxNext.${mode}Settings
             COMMAND
@@ -62,6 +62,7 @@ if(BUILD_TESTING)
         PhotoboxNext.cleanFailure
         PhotoboxNext.brokenSettings
         PhotoboxNext.firstSettings
+        PhotoboxNext.developerSettings
         PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             FIXTURES_REQUIRED photobox_test_data

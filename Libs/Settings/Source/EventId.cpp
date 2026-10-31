@@ -63,6 +63,16 @@ std::string eventIdFor(std::string_view name,
                        const std::function<bool(std::string_view)> &taken)
 {
     auto base = slug(transliterated(name));
+    // Folder names are limited to 255 bytes, and a long name in another script grows when spelled out.
+    constexpr std::size_t kMaxSlug = 64;
+    if (base.size() > kMaxSlug)
+    {
+        base.resize(kMaxSlug);
+        while (not base.empty() and base.back() == '-')
+        {
+            base.pop_back();
+        }
+    }
     if (base.empty())
     {
         base = "event";

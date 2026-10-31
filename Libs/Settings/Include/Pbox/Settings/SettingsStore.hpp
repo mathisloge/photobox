@@ -72,7 +72,9 @@ class SettingsStore
      *
      * It starts as a copy of the current event, except for the name, the date
      * and the camera values, which belong to the venue. Throws
-     * std::filesystem::filesystem_error.
+     * std::invalid_argument when the new event would not be valid, for example
+     * with an impossible date, and std::filesystem::filesystem_error when it
+     * cannot be written. Nothing changes then.
      *
      * @returns the new event's folder name.
      */

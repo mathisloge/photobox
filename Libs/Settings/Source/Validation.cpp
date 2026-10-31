@@ -9,6 +9,7 @@
 #include <set>
 #include <string_view>
 #include <Pbox/Core/CameraSettings.hpp>
+#include <simdjson.h>
 
 namespace Pbox
 {
@@ -28,6 +29,20 @@ void requireTimeout(std::vector<SettingsProblem> &problems, std::string_view fie
     {
         add(problems, std::string{field}, "must be at least 1 second");
     }
+    // Longer than any sensible wait, and far below where the core's clock arithmetic would overflow.
+    else if (value > std::chrono::hours{1})
+    {
+        add(problems, std::string{field}, "must be at most 1 hour");
+    }
+}
+
+// The JSON writer only accepts UTF-8, so text that is not would make a save fail later.
+void requireText(std::vector<SettingsProblem> &problems, std::string field, std::string_view text)
+{
+    if (not simdjson::validate_utf8(text.data(), text.size()))
+    {
+        add(problems, std::move(field), "must be valid UTF-8 text");
+    }
 }
 } // namespace
 
@@ -35,9 +50,18 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
 {
     std::vector<SettingsProblem> problems;
 
+    requireText(problems, "name", event.name);
+    if (event.date.has_value() and not event.date->ok())
+    {
+        add(problems, "date", "must be a real calendar date");
+    }
     if (event.countdown < std::chrono::seconds::zero())
     {
         add(problems, "countdown", "must not be negative");
+    }
+    else if (event.countdown > std::chrono::seconds{60})
+    {
+        add(problems, "countdown", "must be at most 60 seconds");
     }
     requireTimeout(problems, "preview_duration", event.preview_duration);
     requireTimeout(problems, "capture_timeout", event.capture_timeout);
@@ -63,10 +87,13 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         {
             add(problems, std::format("sessions[{}].name", i), "must not be empty");
         }
+        requireText(problems, std::format("sessions[{}].id", i), session.id);
+        requireText(problems, std::format("sessions[{}].name", i), session.name);
     }
 
     for (const auto &[id, value] : event.camera)
     {
+        requireText(problems, std::format("camera.{}", id), value);
         if (id == kAutofocus)
         {
             add(problems, std::format("camera.{}", id), "autofocus is an action and cannot be stored");
