@@ -103,7 +103,7 @@ TEST_CASE("a session with printing off offers no prints", "[settings][config][pr
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
-    Pbox::Photobox photobox{manual.runtime(), camera, &printer, std::move(prepared.config)};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .printer = &printer}, std::move(prepared.config)};
     std::optional<Pbox::GuestState> last;
     photobox.setObserver([&](const Pbox::GuestState &state) { last = state; });
     photobox.startSession("single");

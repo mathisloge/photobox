@@ -246,7 +246,8 @@ int run(int argc, char *argv[])
                                                 Pbox::CupsPrinterOptions{.destination = printer_settings->destination,
                                                                          .options = printer_settings->options});
     }
-    photobox.emplace(runtime, *camera, printer.get(), std::move(prepared.config));
+    photobox.emplace(
+        runtime, Pbox::PhotoboxDevices{.camera = *camera, .printer = printer.get()}, std::move(prepared.config));
 
     int exit_code{EXIT_FAILURE};
     {

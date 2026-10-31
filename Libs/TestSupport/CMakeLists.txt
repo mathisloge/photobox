@@ -24,12 +24,14 @@ target_sources(
                 Include/Pbox/Testing/TempDir.hpp
                 Include/Pbox/Testing/TestCamera.hpp
                 Include/Pbox/Testing/TestPrinter.hpp
+                Include/Pbox/Testing/TestStorage.hpp
     PRIVATE
         Source/ManualExecutor.cpp
         Source/PendingOperation.hpp
         Source/TempDir.cpp
         Source/TestCamera.cpp
         Source/TestPrinter.cpp
+        Source/TestStorage.cpp
 )
 target_link_libraries(
     PhotoboxTestSupport

@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Pbox/Testing/TestStorage.hpp"
+#include <cstdio>
+#include <exception>
+#include <stdexcept>
+#include <utility>
+
+namespace Pbox::Testing
+{
+namespace Detail
+{
+/// The part of a held keep the storage needs to finish it.
+struct HeldKeep
+{
+    HeldKeep() = default;
+    HeldKeep(const HeldKeep &) = delete;
+    HeldKeep &operator=(const HeldKeep &) = delete;
+    HeldKeep(HeldKeep &&) = delete;
+    HeldKeep &operator=(HeldKeep &&) = delete;
+    virtual void finish() noexcept = 0;
+
+  protected:
+    ~HeldKeep() = default;
+
+    /// Friendship is not inherited, so the operations reach the storage through here.
+    void holdIn(TestStorage &storage) noexcept
+    {
+        storage.held_ = this;
+    }
+};
+} // namespace Detail
+
+namespace
+{
+template <class Receiver>
+struct KeepOperation final : Detail::HeldKeep
+{
+    using operation_state_concept = stdexec::operation_state_t;
+
+    KeepOperation(TestStorage &storage, bool hold, EncodedImage image, Receiver receiver)
+        : storage{&storage}
+        , hold{hold}
+        , image{std::move(image)}
+        , receiver{std::move(receiver)}
+    {}
+
+    void start() & noexcept
+    {
+        if (hold)
+        {
+            holdIn(*storage);
+            return;
+        }
+        finish();
+    }
+
+    void finish() noexcept override
+    {
+        stdexec::set_value(std::move(receiver), std::move(image));
+    }
+
+    TestStorage *storage;
+    bool hold;
+    EncodedImage image;
+    Receiver receiver;
+};
+
+struct KeepSenderImpl
+{
+    using sender_concept = stdexec::sender_t;
+    using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(EncodedImage)>;
+
+    TestStorage *storage;
+    bool hold;
+    EncodedImage image;
+
+    template <stdexec::receiver Receiver>
+    KeepOperation<Receiver> connect(Receiver receiver) &&
+    {
+        return KeepOperation<Receiver>{*storage, hold, std::move(image), std::move(receiver)};
+    }
+};
+} // namespace
+
+TestStorage::~TestStorage()
+{
+    if (held_ != nullptr)
+    {
+        std::fputs("TestStorage destroyed while a keep is held. Release it first.\n", stderr);
+        std::terminate();
+    }
+}
+
+KeepSender TestStorage::keep(EncodedImage image, PhotoName name)
+{
+    const auto data = image.bytes();
+    bytes.emplace_back(data.begin(), data.end());
+    kept.push_back(std::move(name));
+    return KeepSenderImpl{this, std::exchange(hold_next_, false), std::move(image)};
+}
+
+void TestStorage::holdNext()
+{
+    hold_next_ = true;
+}
+
+void TestStorage::release()
+{
+    if (held_ == nullptr)
+    {
+        throw std::logic_error{"TestStorage: nothing is held"};
+    }
+    std::exchange(held_, nullptr)->finish();
+}
+
+bool TestStorage::holding() const
+{
+    return held_ != nullptr;
+}
+} // namespace Pbox::Testing

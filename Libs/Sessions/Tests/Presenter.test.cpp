@@ -41,7 +41,8 @@ Pbox::PhotoboxConfig twoSessions(PrintRules rules)
 struct Presenting
 {
     explicit Presenting(PrintRules rules = {}, bool with_printer = true)
-        : photobox{manual.runtime(), camera, with_printer ? &printer : nullptr, twoSessions(rules)}
+        : photobox{
+              manual.runtime(), {.camera = camera, .printer = with_printer ? &printer : nullptr}, twoSessions(rules)}
     {
         photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         photobox.startSession("single");
@@ -219,7 +220,7 @@ TEST_CASE("buzzers are ignored while a photo is being taken", "[presenter]")
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
-    Pbox::Photobox photobox{manual.runtime(), camera, &printer, twoSessions({})};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .printer = &printer}, twoSessions({})};
     std::vector<Pbox::GuestState> states;
     photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     photobox.startSession("single");

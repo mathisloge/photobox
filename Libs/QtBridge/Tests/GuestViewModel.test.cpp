@@ -29,8 +29,8 @@ struct Fixture
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
     Pbox::Photobox photobox{manual.runtime(),
-                            camera,
-                            &printer,
+                            {.camera = camera, .printer = &printer},
+
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;
@@ -232,7 +232,7 @@ struct WaitingFixture
     int presses{0};
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Photobox photobox{manual.runtime(), camera, nullptr, config()};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, config()};
     Pbox::Ui::PreviewImageProvider provider;
     GuestViewModel view_model{photobox, provider};
 };

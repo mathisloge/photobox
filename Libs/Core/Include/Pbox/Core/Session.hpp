@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 #include <Pbox/Imaging/Image.hpp>
 #include <exec/task.hpp>
@@ -57,6 +58,15 @@ class SessionContext
     virtual void after(std::chrono::milliseconds delay, std::move_only_function<void()> action) = 0;
     /// Runs work that starts on the core, so it resumes there after every await. An error ends the session.
     virtual void run(exec::task<void> work) = 0;
+
+    /**
+     * Saves a photo and hands it back once it is safe.
+     *
+     * The part tells the session's photos apart, such as "photo" or "shot-2".
+     * The wait is not cut short when the session ends, so a photo that is
+     * being written is always finished.
+     */
+    virtual exec::task<EncodedImage> keep(EncodedImage image, std::string part) = 0;
 
     /// True when the box has a printer, so a session can offer prints.
     virtual bool canPrint() const = 0;

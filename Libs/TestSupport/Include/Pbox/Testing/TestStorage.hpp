@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <cstddef>
+#include <vector>
+#include <Pbox/Core/PhotoStorage.hpp>
+
+namespace Pbox::Testing
+{
+namespace Detail
+{
+struct HeldKeep;
+}
+
+/**
+ * A storage that only records what it is asked to keep.
+ *
+ * It hands every photo straight back, unless the test holds the next one to
+ * see what happens while a photo is being written. Like the other test
+ * devices it must only be used from the test's thread.
+ */
+class TestStorage final : public PhotoStorage
+{
+  public:
+    TestStorage() = default;
+    /// Terminates while a keep is still held, because it would be left dangling.
+    ~TestStorage() override;
+
+    KeepSender keep(EncodedImage image, PhotoName name) override;
+
+    /// The next keep waits until release().
+    void holdNext();
+    void release();
+    bool holding() const;
+
+    std::vector<PhotoName> kept;
+    std::vector<std::vector<std::byte>> bytes;
+
+  private:
+    friend struct Detail::HeldKeep;
+
+    bool hold_next_{false};
+    Detail::HeldKeep *held_{nullptr};
+};
+} // namespace Pbox::Testing

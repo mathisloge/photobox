@@ -61,9 +61,14 @@ struct ForwardStop
 class Photobox::SessionHost final : public SessionContext
 {
   public:
-    SessionHost(Photobox &box, SessionTimings timings)
+    SessionHost(Photobox &box,
+                SessionTimings timings,
+                std::string session_id,
+                std::chrono::system_clock::time_point started)
         : box_{box}
         , timings_{timings}
+        , session_id_{std::move(session_id)}
+        , started_{started}
         , box_stopped_{box.scope_.get_stop_token(), ForwardStop{&stop_}}
     {}
 
@@ -85,6 +90,20 @@ class Photobox::SessionHost final : public SessionContext
     const SessionTimings &timings() const override
     {
         return timings_;
+    }
+
+    exec::task<EncodedImage> keep(EncodedImage image, std::string part) override
+    {
+        if (box_.storage_ == nullptr)
+        {
+            co_return image;
+        }
+        // A token nobody stops, so ending the session cannot cut the write short.
+        stdexec::inplace_stop_source never_stopped;
+        co_return co_await stdexec::write_env(
+            box_.storage_->keep(std::move(image),
+                                PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}),
+            stdexec::prop{stdexec::get_stop_token, never_stopped.get_token()});
     }
 
     bool canPrint() const override
@@ -187,16 +206,20 @@ class Photobox::SessionHost final : public SessionContext
 
     Photobox &box_;
     SessionTimings timings_;
+    std::string session_id_;
+    std::chrono::system_clock::time_point started_;
     stdexec::inplace_stop_source stop_;
     stdexec::inplace_stop_callback<ForwardStop> box_stopped_;
     bool ended_{false};
     std::size_t pending_{0};
 };
 
-Photobox::Photobox(Runtime runtime, Camera &camera, Printer *printer, PhotoboxConfig config)
+Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig config)
     : runtime_{runtime}
-    , camera_{camera}
-    , printer_{printer}
+    , camera_{devices.camera}
+    , printer_{devices.printer}
+    , storage_{devices.storage}
+    , wall_clock_{std::move(devices.wall_clock)}
     , config_{std::move(config)}
 {
     state_.sessions = config_.sessions;
@@ -389,7 +412,7 @@ void Photobox::handleStart(const std::string &session_id)
         LOG_WARNING(logger_photobox(), "Ignoring the unknown session '{}'", session_id);
         return;
     }
-    auto &host = *hosts_.emplace_back(std::make_unique<SessionHost>(*this, timings()));
+    auto &host = *hosts_.emplace_back(std::make_unique<SessionHost>(*this, timings(), session_id, wall_clock_()));
     current_ = &host;
     state_.active_session = session_id;
     try

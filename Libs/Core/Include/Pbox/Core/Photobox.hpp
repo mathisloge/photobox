@@ -16,6 +16,7 @@
 #include <exec/async_scope.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
+#include "PhotoStorage.hpp"
 #include "Printer.hpp"
 #include "Runtime.hpp"
 #include "Session.hpp"
@@ -36,6 +37,18 @@ struct PhotoboxConfig
     std::map<std::string, SessionFactory> session_types{};
 };
 
+/// The devices the box works with. Only the camera is required.
+struct PhotoboxDevices
+{
+    Camera &camera;
+    /// Without a printer, no session offers prints.
+    Printer *printer{nullptr};
+    /// Without storage, photos are only shown and printed.
+    PhotoStorage *storage{nullptr};
+    /// The time photos are named after. Tests set a fixed one.
+    std::function<std::chrono::system_clock::time_point()> wall_clock{[] { return std::chrono::system_clock::now(); }};
+};
+
 /// Called on the core executor with every new state. It must not throw, because a failure there cannot be undone.
 using StateObserver = std::function<void(const GuestState &)>;
 /// Receives each preview once. It must not throw, for the same reason.
@@ -49,14 +62,14 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * flow through the Session interface. All state lives on the core executor.
  * Public functions may be called from any thread and hop over to it, and
  * observers are called on it. The camera must be shut down before the box is
- * destroyed, because it reports its health into the box. The printer may only
- * be shut down after the box, because the box's print jobs run on it.
+ * destroyed, because it reports its health into the box. The printer and the
+ * storage may only be shut down after the box, because its print jobs and the
+ * photos being kept run on them.
  */
 class Photobox
 {
   public:
-    /// Without a printer, no session offers prints.
-    Photobox(Runtime runtime, Camera &camera, Printer *printer, PhotoboxConfig config);
+    Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig config);
     Photobox(const Photobox &) = delete;
     Photobox &operator=(const Photobox &) = delete;
     Photobox(Photobox &&) = delete;
@@ -144,6 +157,8 @@ class Photobox
     Runtime runtime_;
     Camera &camera_;
     Printer *printer_;
+    PhotoStorage *storage_;
+    std::function<std::chrono::system_clock::time_point()> wall_clock_;
     PhotoboxConfig config_;
     // Settings that arrived during a session. Only the newest one is kept.
     std::optional<PhotoboxConfig> pending_config_;

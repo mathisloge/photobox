@@ -53,8 +53,8 @@ struct Box
     Pbox::Testing::ManualRuntime manual;
     Pbox::GPhoto2Camera camera;
     Pbox::Photobox photobox{manual.runtime(),
-                            camera,
-                            nullptr,
+                            {.camera = camera},
+
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto"}}, .preview_size = {320, 240}})};
     std::vector<GuestScreen> screens;

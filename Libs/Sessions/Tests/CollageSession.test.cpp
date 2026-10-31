@@ -75,8 +75,8 @@ struct Fixture
 {
     explicit Fixture(Pbox::PhotoboxConfig config)
         : photobox{Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
-                   camera,
-                   &printer,
+                   {.camera = camera, .printer = &printer},
+
                    std::move(config)}
     {
         photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
