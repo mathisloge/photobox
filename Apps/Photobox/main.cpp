@@ -112,19 +112,11 @@ int run(int argc, char *argv[])
     Pbox::AsioExecutor camera_thread{"pbox-camera"};
     const Pbox::Runtime runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}};
 
+    // Created only after the guard below exists, so a failure while building
+    // one of them still shuts down the parts that were already built.
     std::optional<Pbox::FakeCamera> fake_camera;
     std::optional<Pbox::GPhoto2Camera> gphoto2_camera;
-    Pbox::Camera *camera{nullptr};
-    if (camera_kind == QStringLiteral("fake"))
-    {
-        camera = &fake_camera.emplace(runtime);
-    }
-    else
-    {
-        camera = &gphoto2_camera.emplace(
-            Pbox::ExecutorScheduler{camera_thread}, runtime, Pbox::GPhoto2::makeLibGPhoto2Factory());
-    }
-    Pbox::Photobox photobox{runtime, *camera, skeletonConfig()};
+    std::optional<Pbox::Photobox> photobox;
 
     // Everything that calls into the view model or the bridge stops before
     // they go away. The executors keep running until then, because the
@@ -135,7 +127,10 @@ int run(int argc, char *argv[])
         {
             return;
         }
-        stdexec::sync_wait(photobox.shutdown());
+        if (photobox.has_value())
+        {
+            stdexec::sync_wait(photobox->shutdown());
+        }
         if (fake_camera.has_value())
         {
             stdexec::sync_wait(fake_camera->shutdown());
@@ -148,11 +143,23 @@ int run(int argc, char *argv[])
     };
     const ShutdownGuard shutdown_before_exit{shutdown};
 
+    Pbox::Camera *camera{nullptr};
+    if (camera_kind == QStringLiteral("fake"))
+    {
+        camera = &fake_camera.emplace(runtime);
+    }
+    else
+    {
+        camera = &gphoto2_camera.emplace(
+            Pbox::ExecutorScheduler{camera_thread}, runtime, Pbox::GPhoto2::makeLibGPhoto2Factory());
+    }
+    photobox.emplace(runtime, *camera, skeletonConfig());
+
     int exit_code{EXIT_FAILURE};
     {
         // The engine takes ownership of the provider.
         auto *previews = new Pbox::Ui::PreviewImageProvider; // NOLINT(cppcoreguidelines-owning-memory)
-        Pbox::Ui::GuestViewModel guest{photobox, *previews};
+        Pbox::Ui::GuestViewModel guest{*photobox, *previews};
         Pbox::Ui::Backend backend{guest};
         Pbox::Ui::Backend::setInstance(&backend);
         camera->setLiveViewSink(guest.liveView()->sink());
