@@ -74,6 +74,7 @@ std::optional<PooledFrame> decodeJpegInto(std::span<const std::byte> jpeg, Size 
 }
 ```
 
+- [ ] **Step 0: Carry-over from plan 1's final review.** In `CMake/PhotoboxTargets.cmake`, narrow the Qt include scan to Qt headers only: module paths like `QtCore/…` and class headers like `QString` (`Qt[A-Za-z]*/` or `Q[A-Z]`), so a project header such as `Queue.hpp` passes. Check it by temporarily adding `#include "Queue.hpp"` and `#include <QtCore/QString>` to a Qt-free source: the first must configure, the second must fail. Commit it on its own as `build: only flag real qt headers in the qt-free check`.
 - [ ] **Step 1: Write the failing tests** in `Jpeg.test.cpp` (all with a 1600×1200 test-pattern JPEG)
   - `"decoding into a pool frame covers the target within the pool size"`: pool max `{1280, 960}`, target `{640, 360}` → frame size `{800, 600}`.
   - `"the largest fitting size wins when nothing covers the target"`: pool max `{1280, 720}`, target `{1280, 720}` → `{800, 600}` (3/4 gives 1200×900, which does not fit).
@@ -507,7 +508,10 @@ Behaviour (device calls on `camera_thread`):
   - `tst_WaitingOverlay.qml`: `test_visible_only_when_active`.
   - Keep `tst_IdleScreen.qml` green. GuestWindow sets `acceptsInput: screen === Idle && cameraReady`.
 - [ ] **Step 2: Run them to verify they fail.** Run `cmake --build --preset developer --target QtBridgeTests GuestUiQmlTests`. Expected: compile and QML errors.
-- [ ] **Step 3: Implement** the view model properties, the overlay, the GuestWindow wiring and the app option. Shutdown order in `main`: Photobox, camera, then executors.
+- [ ] **Step 3: Implement** the view model properties, the overlay, the GuestWindow wiring and the app option. Shutdown order in `main`: Photobox, camera, then executors. Also fix the carry-over from plan 1's final review:
+  - Wrap the body of `main` in a `try`/`catch` that logs the exception and returns `EXIT_FAILURE`, so the `ShutdownGuard`s really run during unwinding. Without a catch, GCC terminates without unwinding.
+  - Declare the inner guard after `QQmlApplicationEngine`, so the camera and Photobox shut down while the engine still exists.
+  - Add a smoke test variant that proves the catch path. A hidden `--throw-after-start` option in debug builds is enough. Expected: exit code 1, the logged message, no "destroyed before shutdown()".
 - [ ] **Step 4: Run all tests.** Run `cmake --build --preset developer && ctest --preset developer`, then the `asan` and `tsan` presets, then `nix flake check -L`. Expected: all pass.
 - [ ] **Step 5: Try it with a camera if one is available.** Run `./build/developer/runtime/PhotoboxNext`. Expected:
   - The status says the camera is connecting until one is plugged in, and then the live view appears.
