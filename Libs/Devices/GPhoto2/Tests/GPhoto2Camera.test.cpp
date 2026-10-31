@@ -335,3 +335,16 @@ TEST_CASE("the camera loop resumes on the camera thread after decoding on the wo
     REQUIRE(core.runReady() == 0);
     Pbox::Testing::drive(camera_thread, camera.shutdown());
 }
+
+TEST_CASE("shutdown finishes even when its caller is already stopping", "[gphoto2camera]")
+{
+    Rig rig;
+    rig.manual.executor.runReady();
+    stdexec::inplace_stop_source stop;
+    stop.request_stop();
+    rig.shut_down = true;
+    Pbox::Testing::drive(
+        rig.manual.executor,
+        stdexec::write_env(rig.camera.shutdown(), stdexec::prop{stdexec::get_stop_token, stop.get_token()}));
+    REQUIRE(rig.script->devices_destroyed == 1);
+}

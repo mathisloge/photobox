@@ -123,8 +123,11 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     {
         stopping_ = true;
         scope_.request_stop();
-        return scope_.on_empty() | stdexec::continues_on(camera_thread_) |
-               stdexec::then([this]() noexcept { finishShutdown(); });
+        // The hop to the camera thread ignores the caller's stop, because a
+        // shutdown that ends stopped would leave the device open.
+        return stdexec::write_env(scope_.on_empty() | stdexec::continues_on(camera_thread_) |
+                                      stdexec::then([this]() noexcept { finishShutdown(); }),
+                                  stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
     }
 
   private:
