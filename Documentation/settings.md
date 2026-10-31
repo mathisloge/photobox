@@ -56,7 +56,7 @@ A session takes a single photo unless it has a `collage`:
 |-----------------|----------------------------------------------------------------------|
 | `template_file` | The template, relative to the event folder, for example `templates/wedding.svg`. |
 | `slots`         | The photo slots to fill, in the order the photos are taken.          |
-| `capture`       | `"automatic"` counts down to each photo on its own. `"manual"` waits for a tap or a buzzer press. |
+| `capture`       | `"automatic"` counts down to each photo on its own. `"manual"` waits for a tap on the screen. |
 
 A collage whose template is missing, or lacks one of its slots, is left out
 and named in the log. The other sessions keep working.

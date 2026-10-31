@@ -69,7 +69,7 @@ struct GuestState
     GuestScreen screen{GuestScreen::Idle};
     std::vector<SessionDescription> sessions;
     std::optional<std::string> active_session;
-    /// What the running session shows, passed on as it is. Empty while idle.
+    /// What the running session shows, passed on as it is. Reset to its defaults while idle, where only screen counts.
     SessionView session{};
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
