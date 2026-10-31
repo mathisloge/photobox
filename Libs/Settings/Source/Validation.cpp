@@ -51,7 +51,9 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
     std::vector<SettingsProblem> problems;
 
     requireText(problems, "name", event.name);
-    if (event.date.has_value() and not event.date->ok())
+    // The file format writes four-digit years, so other years would not load again.
+    if (event.date.has_value() and
+        (not event.date->ok() or int{event.date->year()} < 0 or int{event.date->year()} > 9999))
     {
         add(problems, "date", "must be a real calendar date");
     }

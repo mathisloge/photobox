@@ -272,8 +272,17 @@ void SettingsStore::open()
 
     // There is no usable event at all, so the box starts a first one.
     const EventSettings first;
-    box_.current_event =
-        eventIdFor(first.name, first.date, [this](std::string_view id) { return isTaken(root_ / kEventsFolder / id); });
+    // When nothing is written, a folder that cannot be checked simply counts as
+    // taken, so a failing stick never stops the box from running on defaults.
+    box_.current_event = eventIdFor(first.name, first.date, [this, box_writable](std::string_view id) {
+        const auto folder = root_ / kEventsFolder / id;
+        if (box_writable)
+        {
+            return isTaken(folder);
+        }
+        std::error_code ignored;
+        return presenceOf(folder, ignored) != Presence::Missing;
+    });
     event_ = first;
     if (box_writable)
     {

@@ -97,6 +97,8 @@ std::string eventIdFor(std::string_view name,
 
 bool isEventId(std::string_view id)
 {
-    return not id.empty() and id != "." and id != ".." and not id.contains('/') and not id.contains('\0');
+    // 255 bytes is the longest folder name file systems accept.
+    return not id.empty() and id.size() <= 255 and id != "." and id != ".." and not id.contains('/') and
+           not id.contains('\0');
 }
 } // namespace Pbox

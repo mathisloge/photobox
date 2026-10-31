@@ -158,8 +158,6 @@ int run(int argc, char *argv[])
             return EXIT_FAILURE;
         }
     }
-    // Mistakes in the files never stop the box. They are only reported here
-    // until the admin menu can show them.
     // An empty folder name would put the settings into whatever folder the box was started from.
     const auto data_folder = parser.value(data_option).toStdString();
     if (data_folder.empty())
@@ -167,6 +165,8 @@ int run(int argc, char *argv[])
         LOG_CRITICAL(logger_app(), "There is no settings folder. Pass one with --data");
         return EXIT_FAILURE;
     }
+    // Mistakes in the files never stop the box. They are only reported here
+    // until the admin menu can show them.
     const Pbox::SettingsStore settings{data_folder};
     for (const auto &problem : settings.problems())
     {

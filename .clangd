@@ -3,7 +3,7 @@ CompileFlags:
 ---
 # The settings JSON file uses C++26 reflection, which clangd cannot parse yet.
 If:
-  PathMatch: .*/Libs/Settings/Source/Json\.cpp
+  PathMatch: Libs/Settings/Source/Json\.cpp
 CompileFlags:
   Remove: [-freflection]
 Diagnostics:

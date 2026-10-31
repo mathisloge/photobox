@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <string>
+#include <utility>
 #include <vector>
 #include <Pbox/Settings/Validation.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -108,6 +109,14 @@ TEST_CASE("a date must be a real calendar date", "[settings][validation]")
 {
     Pbox::EventSettings event;
     event.date = std::chrono::year{2026} / std::chrono::February / 30;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"date", "must be a real calendar date"}});
+}
+
+TEST_CASE("a date must have a four-digit year", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.date = std::chrono::year{10000} / std::chrono::January / 1;
     REQUIRE(problemsOf(event) ==
             std::vector<std::pair<std::string, std::string>>{{"date", "must be a real calendar date"}});
 }

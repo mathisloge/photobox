@@ -439,3 +439,15 @@ TEST_CASE("a folder that cannot be checked is never taken as free", "[settings][
     REQUIRE(contentOf(dir.path() / "events" / "party" / "photo.jpg") == "a guest photo");
     REQUIRE(store.currentEventId() == "party");
 }
+
+TEST_CASE("an over-long event name in box.json falls back to another event", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    writeText(dir.path() / "box.json", "{\"current_event\": \"" + std::string(300, 'x') + "\"}");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.currentEventId() == "mein-event");
+    REQUIRE(store.problems().size() == 1);
+}
