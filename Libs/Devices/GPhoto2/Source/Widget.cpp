@@ -5,6 +5,7 @@
 #include "Widget.hpp"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <stdexcept>
 #include <string>
@@ -100,6 +101,8 @@ Widget toWidget(CameraWidget *widget)
         check(gp_widget_get_value(widget, &value), "Could not read a setting value");
         result.kind = SettingKind::Text;
         result.value = std::to_string(value);
+        // Dates are shown but cannot be changed through a value.
+        result.read_only = true;
         break;
     }
     case GP_WIDGET_BUTTON:
@@ -149,7 +152,8 @@ void assignValue(CameraWidget *widget, std::string_view value)
         float max{0};
         float step{0};
         check(gp_widget_get_range(widget, &min, &max, &step), "Could not read a setting range");
-        if (error != std::errc{} or end != owned.data() + owned.size() or number < min or number > max)
+        if (error != std::errc{} or end != owned.data() + owned.size() or std::isnan(number) or number < min or
+            number > max)
         {
             throw std::invalid_argument{std::format("'{}' is not within {} and {}", owned, min, max)};
         }

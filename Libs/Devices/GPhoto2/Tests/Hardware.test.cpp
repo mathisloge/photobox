@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <optional>
+#include <string>
 #include <Pbox/Core/CameraSettings.hpp>
 #include <Pbox/Devices/GPhoto2/Device.hpp>
 #include <Pbox/Devices/GPhoto2/SettingNames.hpp>
@@ -28,15 +30,19 @@ TEST_CASE("a connected camera captures a preview", "[hardware]")
     auto device = connectOrSkip();
     // Some cameras need a moment after enabling live view, so a few tries are allowed.
     std::optional<Pbox::Size> size;
+    std::string last_error;
     for (int attempt = 0; attempt < 5 and not size.has_value(); ++attempt)
     {
         try
         {
             size = Pbox::readJpegSize(device->capturePreview().bytes());
         }
-        catch (const Pbox::GPhoto2::Error &)
-        {}
+        catch (const Pbox::GPhoto2::Error &error)
+        {
+            last_error = error.what();
+        }
     }
+    INFO("Last preview error: " << last_error);
     REQUIRE(size.has_value());
     REQUIRE(size->width > 0);
 }

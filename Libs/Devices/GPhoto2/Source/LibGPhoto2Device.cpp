@@ -10,7 +10,6 @@
 #include "Handles.hpp"
 #include "Pbox/Devices/GPhoto2/Device.hpp"
 #include "Widget.hpp"
-#include <gphoto2/gphoto2-port-result.h>
 #include <gphoto2/gphoto2-result.h>
 
 DEFINE_LOGGER(gphoto2);
@@ -124,12 +123,14 @@ class LibGPhoto2Device final : public Device
         const std::string owned{name};
         CameraWidget *raw{nullptr};
         const int result = gp_camera_get_single_config(camera_.get(), owned.c_str(), &raw, context_.get());
+        // libgphoto2 can hand out a widget even when it reports an error, so it
+        // is owned before the result is looked at.
+        const Detail::WidgetPtr widget{raw};
         if (result == GP_ERROR_BAD_PARAMETERS or result == GP_ERROR_NOT_SUPPORTED)
         {
             return std::nullopt;
         }
         check(result, "Could not read a camera setting");
-        const Detail::WidgetPtr widget{raw};
         return Detail::toWidget(widget.get());
     }
 
@@ -137,9 +138,9 @@ class LibGPhoto2Device final : public Device
     {
         const std::string owned{name};
         CameraWidget *raw{nullptr};
-        check(gp_camera_get_single_config(camera_.get(), owned.c_str(), &raw, context_.get()),
-              "Could not read a camera setting");
+        const int result = gp_camera_get_single_config(camera_.get(), owned.c_str(), &raw, context_.get());
         const Detail::WidgetPtr widget{raw};
+        check(result, "Could not read a camera setting");
         Detail::assignValue(widget.get(), value);
         check(gp_camera_set_single_config(camera_.get(), owned.c_str(), widget.get(), context_.get()),
               "Could not change a camera setting");
@@ -158,7 +159,11 @@ class LibGPhoto2Factory final : public DeviceFactory
     {
         auto context = makeContext();
         auto list = create<Detail::CameraListPtr>(gp_list_new, "Could not allocate a camera list");
-        if (gp_camera_autodetect(list.get(), context.get()) <= 0)
+        const int detected = gp_camera_autodetect(list.get(), context.get());
+        // A broken driver setup must not look like an empty USB port, or the
+        // reconnect loop would wait forever without saying why.
+        check(detected, "Could not look for cameras");
+        if (detected == 0)
         {
             return nullptr;
         }

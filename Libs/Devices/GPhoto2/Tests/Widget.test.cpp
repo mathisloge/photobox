@@ -35,9 +35,9 @@ WidgetPtr makeIso(const char *value)
     auto widget = makeWidget(GP_WIDGET_RADIO, "iso", "ISO Speed");
     for (const char *choice : {"Auto", "100", "200"})
     {
-        gp_widget_add_choice(widget.get(), choice);
+        REQUIRE(gp_widget_add_choice(widget.get(), choice) == GP_OK);
     }
-    gp_widget_set_value(widget.get(), value);
+    REQUIRE(gp_widget_set_value(widget.get(), value) == GP_OK);
     return widget;
 }
 } // namespace
@@ -129,4 +129,49 @@ TEST_CASE("assigning a read-only widget is rejected", "[gphoto2]")
     auto widget = makeIso("Auto");
     gp_widget_set_readonly(widget.get(), 1);
     REQUIRE_THROWS_AS(assignValue(widget.get(), "100"), std::invalid_argument);
+}
+
+TEST_CASE("menu widgets become choices too", "[gphoto2]")
+{
+    auto menu = makeWidget(GP_WIDGET_MENU, "focusmode", "Focus Mode");
+    REQUIRE(gp_widget_add_choice(menu.get(), "One Shot") == GP_OK);
+    REQUIRE(gp_widget_add_choice(menu.get(), "AI Servo") == GP_OK);
+    REQUIRE(gp_widget_set_value(menu.get(), "One Shot") == GP_OK);
+    const auto widget = toWidget(menu.get());
+    REQUIRE(widget.kind == Pbox::SettingKind::Choice);
+    REQUIRE(widget.choices.size() == 2);
+}
+
+TEST_CASE("text widgets read and write any value", "[gphoto2]")
+{
+    auto text = makeWidget(GP_WIDGET_TEXT, "artist", "Artist");
+    REQUIRE(gp_widget_set_value(text.get(), "Anna") == GP_OK);
+    REQUIRE(toWidget(text.get()).value == "Anna");
+    assignValue(text.get(), "Ben");
+    REQUIRE(toWidget(text.get()).value == "Ben");
+}
+
+TEST_CASE("a toggle that is off reads as 0", "[gphoto2]")
+{
+    auto toggle = makeWidget(GP_WIDGET_TOGGLE, "autofocusdrive", "Autofocus");
+    int off{0};
+    REQUIRE(gp_widget_set_value(toggle.get(), &off) == GP_OK);
+    REQUIRE(toWidget(toggle.get()).value == "0");
+}
+
+TEST_CASE("not-a-number is rejected for ranges", "[gphoto2]")
+{
+    auto range = makeWidget(GP_WIDGET_RANGE, "exposurecompensation", "Exposure Compensation");
+    REQUIRE(gp_widget_set_range(range.get(), -2.0F, 2.0F, 0.5F) == GP_OK);
+    REQUIRE_THROWS_AS(assignValue(range.get(), "nan"), std::invalid_argument);
+}
+
+TEST_CASE("dates are shown as read-only", "[gphoto2]")
+{
+    auto date = makeWidget(GP_WIDGET_DATE, "datetime", "Camera Date and Time");
+    int now{1700000000};
+    REQUIRE(gp_widget_set_value(date.get(), &now) == GP_OK);
+    const auto widget = toWidget(date.get());
+    REQUIRE(widget.value == "1700000000");
+    REQUIRE(widget.read_only);
 }

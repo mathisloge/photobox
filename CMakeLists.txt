@@ -30,6 +30,11 @@ option(
     "Build the old Photobox tree until the rewrite reaches parity"
     ON
 )
+option(
+    PHOTOBOX_HARDWARE_TESTS
+    "Build tests that need a real camera attached"
+    OFF
+)
 
 find_package(Boost 1.86 CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
