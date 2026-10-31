@@ -192,3 +192,37 @@ TEST_CASE("problems are described in one line", "[settings][json]")
             "event.json: countdown: m");
     REQUIRE(Pbox::describe({.file = {}, .line = {}, .field = "countdown", .message = "m"}) == "countdown: m");
 }
+
+TEST_CASE("a collage session round-trips", "[settings][json][collage]")
+{
+    Pbox::EventSettings event;
+    event.sessions.push_back({.id = "duo",
+                              .name = "Collage",
+                              .color = {0x00897B},
+                              .collage = Pbox::CollageSettings{.template_file = "templates/wedding.svg",
+                                                               .slots = {"photo1", "photo2"},
+                                                               .capture = Pbox::CaptureMode::Manual}});
+    const auto json = toJson(event);
+    REQUIRE(json.contains("\"capture\": \"manual\""));
+    REQUIRE(json.contains("\"template_file\": \"templates/wedding.svg\""));
+    const auto back = parseEventSettings(json);
+    REQUIRE(back.has_value());
+    REQUIRE(*back == event);
+}
+
+TEST_CASE("enum names are checked", "[settings][json][collage]")
+{
+    const auto problem = eventProblem(
+        R"({"sessions":[{"id":"a","name":"A","collage":{"template_file":"t.svg","slots":["p"],"capture":"Manual"}}]})");
+    REQUIRE(problem.field == "sessions[0].collage.capture");
+    REQUIRE(problem.message == "expected one of: automatic, manual");
+}
+
+TEST_CASE("old files without collage fields still load", "[settings][json][collage]")
+{
+    const auto event = parseEventSettings(R"({"sessions":[{"id":"a","name":"A"}],"countdown":4})");
+    REQUIRE(event.has_value());
+    REQUIRE_FALSE(event->sessions.front().collage.has_value());
+    REQUIRE(event->shot_preview_duration == 2s);
+    REQUIRE(event->next_shot_timeout == 60s);
+}

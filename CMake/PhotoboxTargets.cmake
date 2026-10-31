@@ -10,6 +10,12 @@ function(photobox_library target)
     target_compile_features(${target} PUBLIC cxx_std_26)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
     add_sanitizers(${target})
+    if(arg_QT)
+        # Qt's slots, signals and emit macros would break plain C++ names such
+        # as the collage settings' "slots". Everything that links a Qt library
+        # of ours gets this too.
+        target_compile_definitions(${target} PUBLIC QT_NO_KEYWORDS)
+    endif()
     if(NOT arg_QT)
         set_target_properties(
             ${target}

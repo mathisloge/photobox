@@ -44,6 +44,42 @@ void requireText(std::vector<SettingsProblem> &problems, std::string field, std:
         add(problems, std::move(field), "must be valid UTF-8 text");
     }
 }
+// The template must live in the event folder, so the event can be copied as a whole.
+bool insideEventFolder(const std::filesystem::path &file)
+{
+    return file.is_relative() and not file.has_root_name() and
+           std::ranges::none_of(file, [](const std::filesystem::path &part) { return part == ".."; });
+}
+
+void validateCollage(std::vector<SettingsProblem> &problems, const std::string &path, const CollageSettings &collage)
+{
+    if (collage.template_file.empty())
+    {
+        add(problems, path + ".template_file", "must not be empty");
+    }
+    else if (not insideEventFolder(collage.template_file))
+    {
+        add(problems, path + ".template_file", "must be a file inside the event folder");
+    }
+    if (collage.slots.empty())
+    {
+        add(problems, path + ".slots", "add at least one photo slot");
+    }
+    std::set<std::string_view> slots;
+    for (std::size_t i = 0; i < collage.slots.size(); ++i)
+    {
+        const auto &slot = collage.slots[i];
+        const auto field = std::format("{}.slots[{}]", path, i);
+        if (slot.empty())
+        {
+            add(problems, field, "must not be empty");
+        }
+        else if (not slots.insert(slot).second)
+        {
+            add(problems, field, std::format("'{}' is used twice", slot));
+        }
+    }
+}
 } // namespace
 
 std::vector<SettingsProblem> validate(const EventSettings &event)
@@ -68,6 +104,8 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
     requireTimeout(problems, "preview_duration", event.preview_duration);
     requireTimeout(problems, "capture_timeout", event.capture_timeout);
     requireTimeout(problems, "camera_recovery_timeout", event.camera_recovery_timeout);
+    requireTimeout(problems, "shot_preview_duration", event.shot_preview_duration);
+    requireTimeout(problems, "next_shot_timeout", event.next_shot_timeout);
 
     if (event.sessions.empty())
     {
@@ -91,6 +129,10 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         }
         requireText(problems, std::format("sessions[{}].id", i), session.id);
         requireText(problems, std::format("sessions[{}].name", i), session.name);
+        if (session.collage.has_value())
+        {
+            validateCollage(problems, std::format("sessions[{}].collage", i), *session.collage);
+        }
     }
 
     for (const auto &[id, value] : event.camera)

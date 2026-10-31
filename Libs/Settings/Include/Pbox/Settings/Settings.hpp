@@ -5,10 +5,12 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
 #include <vector>
+#include <Pbox/Core/CaptureMode.hpp>
 
 /**
  * @file
@@ -25,6 +27,17 @@ struct Color
     bool operator==(const Color &) const = default;
 };
 
+/// A session that takes several photos and puts them into a template.
+struct CollageSettings
+{
+    /// The Inkscape SVG, relative to the event folder so the event stays self-contained.
+    std::filesystem::path template_file;
+    /// The ids of the template's photo slots, in the order the photos are taken.
+    std::vector<std::string> slots;
+    CaptureMode capture{CaptureMode::Automatic};
+    bool operator==(const CollageSettings &) const = default;
+};
+
 /// One button on the idle screen and what it starts.
 struct SessionSettings
 {
@@ -32,6 +45,8 @@ struct SessionSettings
     std::string id;
     std::string name;
     Color color{0xC2185B};
+    /// Set for a collage. A session without it takes a single photo.
+    std::optional<CollageSettings> collage{};
     bool operator==(const SessionSettings &) const = default;
 };
 
@@ -45,6 +60,10 @@ struct EventSettings
     std::chrono::seconds capture_timeout{10};
     /// How long a session waits for a camera that went away before it ends.
     std::chrono::seconds camera_recovery_timeout{30};
+    /// How long each collage photo stays big before the next one.
+    std::chrono::seconds shot_preview_duration{2};
+    /// How long a manual collage waits for the next press before it ends.
+    std::chrono::seconds next_shot_timeout{60};
     std::vector<SessionSettings> sessions{{.id = "single", .name = "Einzelfoto", .color = {0xC2185B}}};
     /// Camera values by curated setting id, applied every time the camera connects.
     std::map<std::string, std::string> camera;

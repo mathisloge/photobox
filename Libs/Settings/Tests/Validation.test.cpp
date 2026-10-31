@@ -129,3 +129,50 @@ TEST_CASE("text must be UTF-8 so it can be saved", "[settings][validation]")
     REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
                                      {"name", "must be valid UTF-8 text"}, {"camera.iso", "must be valid UTF-8 text"}});
 }
+
+namespace
+{
+Pbox::EventSettings withCollage(Pbox::CollageSettings collage)
+{
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "duo", .name = "Collage", .collage = std::move(collage)}};
+    return event;
+}
+} // namespace
+
+TEST_CASE("a collage needs a template and slots", "[settings][validation][collage]")
+{
+    REQUIRE(
+        problemsOf(withCollage({.template_file = {}, .slots = {}})) ==
+        std::vector<std::pair<std::string, std::string>>{{"sessions[0].collage.template_file", "must not be empty"},
+                                                         {"sessions[0].collage.slots", "add at least one photo slot"}});
+}
+
+TEST_CASE("collage slots must be set and unique", "[settings][validation][collage]")
+{
+    REQUIRE(problemsOf(withCollage({.template_file = "t.svg", .slots = {"a", ""}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"sessions[0].collage.slots[1]", "must not be empty"}});
+    REQUIRE(problemsOf(withCollage({.template_file = "t.svg", .slots = {"a", "a"}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"sessions[0].collage.slots[1]", "'a' is used twice"}});
+}
+
+TEST_CASE("templates stay inside the event folder", "[settings][validation][collage]")
+{
+    for (const auto *file : {"/tmp/x.svg", "../x.svg", "templates/../../x.svg"})
+    {
+        REQUIRE(problemsOf(withCollage({.template_file = file, .slots = {"a"}})) ==
+                std::vector<std::pair<std::string, std::string>>{
+                    {"sessions[0].collage.template_file", "must be a file inside the event folder"}});
+    }
+    REQUIRE(Pbox::validate(withCollage({.template_file = "templates/wedding.svg", .slots = {"a"}})).empty());
+}
+
+TEST_CASE("collage timings must be at least one second", "[settings][validation][collage]")
+{
+    Pbox::EventSettings event;
+    event.shot_preview_duration = 0s;
+    event.next_shot_timeout = 0s;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"shot_preview_duration", "must be at least 1 second"},
+                                                             {"next_shot_timeout", "must be at least 1 second"}});
+}

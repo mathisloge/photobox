@@ -11,6 +11,7 @@
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <meta>
 #include <stdexcept>
@@ -127,6 +128,40 @@ std::optional<Color> parseColor(std::string_view text)
     const auto *const last = text.data() + text.size();
     const auto [end, error] = std::from_chars(text.data() + 1, last, rgb, 16);
     return error == std::errc{} and end == last ? std::optional{Color{rgb}} : std::nullopt;
+}
+
+// "OnRequest" becomes "on_request", so enum values read like the field names around them.
+std::string snakeCase(std::string_view name)
+{
+    std::string result;
+    for (const char c : name)
+    {
+        if (c >= 'A' and c <= 'Z')
+        {
+            if (not result.empty())
+            {
+                result += '_';
+            }
+            result += static_cast<char>(c - 'A' + 'a');
+        }
+        else
+        {
+            result += c;
+        }
+    }
+    return result;
+}
+
+template <class Enum>
+std::string enumChoices()
+{
+    std::string names;
+    template for (constexpr auto kEnumerator : std::define_static_array(std::meta::enumerators_of(^^Enum)))
+    {
+        names += names.empty() ? "" : ", ";
+        names += snakeCase(std::meta::identifier_of(kEnumerator));
+    }
+    return std::format("expected one of: {}", names);
 }
 
 template <class T>
@@ -246,6 +281,36 @@ Result read(od::value value, T &out, const std::string &path)
             return wrong(path, kColor);
         }
         out = *color;
+    }
+    else if constexpr (std::is_enum_v<T>)
+    {
+        std::string text;
+        if (auto failure = read(value, text, path))
+        {
+            return failure->syntax != simdjson::SUCCESS ? failure : Result{wrong(path, enumChoices<T>())};
+        }
+        bool found{false};
+        template for (constexpr auto kEnumerator : std::define_static_array(std::meta::enumerators_of(^^T)))
+        {
+            if (not found and text == snakeCase(std::meta::identifier_of(kEnumerator)))
+            {
+                out = [:kEnumerator:];
+                found = true;
+            }
+        }
+        if (not found)
+        {
+            return wrong(path, enumChoices<T>());
+        }
+    }
+    else if constexpr (std::is_same_v<T, std::filesystem::path>)
+    {
+        std::string text;
+        if (auto failure = read(value, text, path))
+        {
+            return failure;
+        }
+        out = std::filesystem::path{text};
     }
     else if constexpr (kIsOptional<T>)
     {
@@ -375,6 +440,23 @@ void write(Builder &out, const T &value)
     {
         // Only the colour bits are written, so the reader always accepts the result.
         out.escape_and_append_with_quotes(std::format("#{:06X}", value.rgb & 0xFFFFFFU));
+    }
+    else if constexpr (std::is_enum_v<T>)
+    {
+        template for (constexpr auto kEnumerator : std::define_static_array(std::meta::enumerators_of(^^T)))
+        {
+            if (value == [:kEnumerator:])
+            {
+                out.escape_and_append_with_quotes(snakeCase(std::meta::identifier_of(kEnumerator)));
+                return;
+            }
+        }
+        throw std::logic_error{"A settings enum holds a value it does not name"};
+    }
+    else if constexpr (std::is_same_v<T, std::filesystem::path>)
+    {
+        // Forward slashes on every system, so a hand-edited file looks the same everywhere.
+        out.escape_and_append_with_quotes(value.generic_string());
     }
     else if constexpr (kIsOptional<T>)
     {
