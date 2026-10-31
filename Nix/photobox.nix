@@ -77,6 +77,9 @@ stdenv.mkDerivation (finalAttrs: {
 
   # The package build sets its own flags instead of using CMakePresets.json.
   cmakeFlags = [
+    # The cmake setup hook passes variables every package gets, such as the C
+    # compiler of this C++ only project.
+    "--no-warn-unused-cli"
     (lib.cmakeBool "BUILD_TESTING" finalAttrs.doCheck)
   ]
   # libgphoto2's virtual camera lets the gphoto2 layer be tested without hardware.
