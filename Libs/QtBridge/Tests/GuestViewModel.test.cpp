@@ -131,3 +131,29 @@ TEST_CASE("the provider keeps only the two newest previews", "[viewmodel]")
     REQUIRE_FALSE(provider.requestImage(QStringLiteral("3"), &size, {}).isNull());
     REQUIRE(provider.requestImage(QStringLiteral("garbage"), &size, {}).isNull());
 }
+
+TEST_CASE("camera readiness follows the camera health", "[viewmodel]")
+{
+    Fixture f;
+    REQUIRE(f.view_model.cameraReady());
+    QSignalSpy spy{&f.view_model, &GuestViewModel::cameraReadyChanged};
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.settle();
+    REQUIRE_FALSE(f.view_model.cameraReady());
+    REQUIRE(spy.count() == 1);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.settle();
+    REQUIRE(f.view_model.cameraReady());
+    REQUIRE(spy.count() == 2);
+}
+
+TEST_CASE("waiting for the camera is a screen", "[viewmodel]")
+{
+    Fixture f;
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Countdown);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::WaitingForCamera);
+}

@@ -13,6 +13,7 @@ target_link_libraries(
         Qt6::Quick
         Photobox::Core2
         Photobox::FakeCamera
+        Photobox::GPhoto2Camera
         Photobox::GuestUi
         Photobox::GuestUiPlugin
         Photobox::Logging2
@@ -21,9 +22,19 @@ target_link_libraries(
 )
 
 if(BUILD_TESTING)
-    add_test(NAME PhotoboxNext.smoke COMMAND PhotoboxNext --quit-after-ms 3000)
+    add_test(
+        NAME PhotoboxNext.smoke
+        COMMAND PhotoboxNext --camera fake --quit-after-ms 3000
+    )
+    add_test(
+        NAME PhotoboxNext.cleanFailure
+        COMMAND
+            ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext> -P
+            ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCleanFailure.cmake
+    )
     set_tests_properties(
         PhotoboxNext.smoke
+        PhotoboxNext.cleanFailure
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

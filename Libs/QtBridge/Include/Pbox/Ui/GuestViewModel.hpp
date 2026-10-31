@@ -33,6 +33,8 @@ class GuestViewModel : public QObject
     Q_PROPERTY(Pbox::Ui::SessionListModel *sessions READ sessions CONSTANT FINAL)
     Q_PROPERTY(QString previewSource READ previewSource NOTIFY previewSourceChanged FINAL)
     Q_PROPERTY(Pbox::Ui::LiveViewBridge *liveView READ liveView CONSTANT FINAL)
+    /// True while the camera can take photos. Guests cannot start a session without it.
+    Q_PROPERTY(bool cameraReady READ cameraReady NOTIFY cameraReadyChanged FINAL)
 
   public:
     enum class Screen
@@ -52,6 +54,7 @@ class GuestViewModel : public QObject
     SessionListModel *sessions();
     QString previewSource() const;
     LiveViewBridge *liveView();
+    bool cameraReady() const;
 
     Q_INVOKABLE void startSession(const QString &session_id);
 
@@ -59,6 +62,7 @@ class GuestViewModel : public QObject
     void screenChanged();
     void countdownChanged();
     void previewSourceChanged();
+    void cameraReadyChanged();
 
   private:
     void apply(const GuestState &state);
@@ -70,5 +74,6 @@ class GuestViewModel : public QObject
     Screen screen_{Screen::Idle};
     int countdown_{0};
     QString preview_source_;
+    bool camera_ready_{false};
 };
 } // namespace Pbox::Ui

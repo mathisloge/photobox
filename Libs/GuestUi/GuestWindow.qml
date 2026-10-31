@@ -21,7 +21,7 @@ ApplicationWindow {
         id: idleScreen
         anchors.fill: parent
         sessions: window.guest.sessions
-        acceptsInput: window.guest.screen === GuestViewModel.Idle
+        acceptsInput: window.guest.screen === GuestViewModel.Idle && window.guest.cameraReady
         visible: window.guest.screen !== GuestViewModel.Preview
         onSessionRequested: sessionId => window.guest.startSession(sessionId)
     }
@@ -41,5 +41,12 @@ ApplicationWindow {
         anchors.fill: parent
         source: window.guest.previewSource
         visible: window.guest.screen === GuestViewModel.Preview
+    }
+
+    WaitingOverlay {
+        anchors.fill: parent
+        // Also shown before a session, so guests know why they cannot start one.
+        active: window.guest.screen === GuestViewModel.WaitingForCamera
+                || (window.guest.screen === GuestViewModel.Idle && !window.guest.cameraReady)
     }
 }

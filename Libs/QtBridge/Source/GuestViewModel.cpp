@@ -78,6 +78,11 @@ LiveViewBridge *GuestViewModel::liveView()
     return &live_view_;
 }
 
+bool GuestViewModel::cameraReady() const
+{
+    return camera_ready_;
+}
+
 void GuestViewModel::startSession(const QString &session_id)
 {
     photobox_.startSession(session_id.toStdString());
@@ -105,6 +110,11 @@ void GuestViewModel::apply(const GuestState &state)
     {
         preview_source_ = source;
         Q_EMIT previewSourceChanged();
+    }
+    if (const bool ready = state.camera_health == DeviceHealth::Ok; ready != camera_ready_)
+    {
+        camera_ready_ = ready;
+        Q_EMIT cameraReadyChanged();
     }
 }
 } // namespace Pbox::Ui
