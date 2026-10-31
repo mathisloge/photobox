@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+add_library(PhotoboxCore2 STATIC)
+add_library(Photobox::Core2 ALIAS PhotoboxCore2)
+photobox_library(PhotoboxCore2)
+
+target_sources(
+    PhotoboxCore2
+    PUBLIC
+        FILE_SET headers
+            TYPE HEADERS
+            BASE_DIRS Include
+            FILES
+                Include/Pbox/Core/AsioExecutor.hpp
+                Include/Pbox/Core/Executor.hpp
+                Include/Pbox/Core/Runtime.hpp
+                Include/Pbox/Core/Scheduler.hpp
+    PRIVATE Source/AsioExecutor.cpp
+)
+target_link_libraries(
+    PhotoboxCore2
+    PUBLIC STDEXEC::stdexec Boost::headers Photobox::Logging2
+)
+
+photobox_add_tests(
+    CoreTests
+    SOURCES Tests/AsioExecutor.test.cpp Tests/Scheduler.test.cpp
+    LIBS Photobox::Core2
+)

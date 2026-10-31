@@ -3,3 +3,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_subdirectory(Logging)
+add_subdirectory(Core)
