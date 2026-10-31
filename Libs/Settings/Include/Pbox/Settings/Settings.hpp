@@ -87,15 +87,37 @@ struct PrinterSettings
     bool operator==(const PrinterSettings &) const = default;
 };
 
+/// A WebDAV folder the box copies its photos into, such as one in Nextcloud.
+struct WebDavSettings
+{
+    /// The full address of the folder. The box makes one folder per event in it.
+    std::string url;
+    std::string user;
+    /// For Nextcloud an app password, so the account password never sits on the box.
+    std::string password;
+    bool operator==(const WebDavSettings &) const = default;
+};
+
+/// One place besides the event folder where photos are copied to.
+struct StorageTargetSettings
+{
+    /// Names the target in the upload queue, so it must not change while uploads wait.
+    std::string id;
+    std::optional<WebDavSettings> webdav{};
+    bool operator==(const StorageTargetSettings &) const = default;
+};
+
 /// Everything that belongs to the hardware and travels with the box.
 struct BoxSettings
 {
     /// The folder name of the event guests see.
-    std::string current_event;
+    std::string current_event{};
     /// Runs the fake camera, so the box can be tried without one.
     bool developer_mode{false};
     /// Without a printer, no session offers prints.
     std::optional<PrinterSettings> printer{};
+    /// Every photo is copied to all of these in the background.
+    std::vector<StorageTargetSettings> storage{};
     bool operator==(const BoxSettings &) const = default;
 };
 } // namespace Pbox

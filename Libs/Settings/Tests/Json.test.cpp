@@ -270,3 +270,21 @@ TEST_CASE("old files without print fields still load", "[settings][json][print]"
     REQUIRE(box.has_value());
     REQUIRE_FALSE(box->printer.has_value());
 }
+
+TEST_CASE("storage targets round-trip", "[settings][json][storage]")
+{
+    const Pbox::BoxSettings box{.current_event = "x",
+                                .storage = {{.id = "cloud",
+                                             .webdav = Pbox::WebDavSettings{
+                                                 .url = "https://cloud.example.org/remote.php/dav/files/anna/Fotobox",
+                                                 .user = "anna",
+                                                 .password = "abcde-fghij"}}}};
+    const auto json = toJson(box);
+    REQUIRE(json.contains("\"password\": \"abcde-fghij\""));
+    const auto back = parseBoxSettings(json);
+    REQUIRE(back.has_value());
+    REQUIRE(*back == box);
+    const auto old = parseBoxSettings(R"({"current_event":"x","printer":null})");
+    REQUIRE(old.has_value());
+    REQUIRE(old->storage.empty());
+}

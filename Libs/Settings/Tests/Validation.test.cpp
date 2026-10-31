@@ -220,3 +220,43 @@ TEST_CASE("a printer needs a destination", "[settings][validation][print]")
             std::vector<std::pair<std::string, std::string>>{{"printer.destination", "must not be empty"},
                                                              {"printer.options", "option names must not be empty"}});
 }
+
+namespace
+{
+Pbox::BoxSettings withTargets(std::vector<Pbox::StorageTargetSettings> targets)
+{
+    return {.storage = std::move(targets)};
+}
+
+Pbox::WebDavSettings webdav(std::string url = "https://cloud.example.org/dav")
+{
+    return {.url = std::move(url), .user = "anna", .password = "secret"};
+}
+} // namespace
+
+TEST_CASE("a storage target needs an id and one kind", "[settings][validation][storage]")
+{
+    REQUIRE(Pbox::validate(withTargets({{.id = "cloud", .webdav = webdav()}})).empty());
+    REQUIRE(problemsOf(withTargets({{.id = "", .webdav = webdav()}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"storage[0].id", "must not be empty"}});
+    REQUIRE(problemsOf(withTargets({{.id = "Cloud 1", .webdav = webdav()}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"storage[0].id", "may only use a-z, 0-9, - and _"}});
+    REQUIRE(problemsOf(withTargets({{.id = "cloud", .webdav = webdav()}, {.id = "cloud", .webdav = webdav()}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"storage[1].id", "'cloud' is used twice"}});
+    REQUIRE(
+        problemsOf(withTargets({{.id = "cloud"}})) ==
+        std::vector<std::pair<std::string, std::string>>{{"storage[0]", "choose a kind of target, such as webdav"}});
+}
+
+TEST_CASE("a WebDAV target needs its address and login", "[settings][validation][storage]")
+{
+    REQUIRE(problemsOf(withTargets({{.id = "cloud", .webdav = webdav("cloud.example.org")}})) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"storage[0].webdav.url", "must start with https:// or http://"}});
+    REQUIRE(problemsOf(withTargets({{.id = "cloud", .webdav = webdav("https://")}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"storage[0].webdav.url", "must name a server"}});
+    REQUIRE(problemsOf(withTargets(
+                {{.id = "cloud", .webdav = Pbox::WebDavSettings{.url = "http://nas", .user = "", .password = ""}}})) ==
+            std::vector<std::pair<std::string, std::string>>{{"storage[0].webdav.user", "must not be empty"},
+                                                             {"storage[0].webdav.password", "must not be empty"}});
+}

@@ -25,6 +25,7 @@ from the admin menu.
 | `current_event`  | The folder name of the event guests see.                 |
 | `developer_mode` | `true` runs the fake camera, so the box works without one. `--camera` overrides it. |
 | `printer`        | The printer for prints, see [Printer](#printer). Left out or `null`, no session offers prints. |
+| `storage`        | Where photos are copied besides the event folder, see [Storage](#storage). |
 
 ### Printer
 
@@ -58,6 +59,35 @@ What guests see after a photo or collage depends on the session's `print`:
 Copies that were counted always print, even when the next guest starts a
 new session right away. A single photo prints the camera's own picture. A
 collage prints the finished collage.
+
+### Storage
+
+Every photo and collage is saved in the `photos` folder of its event before
+guests see it. That folder is the one that counts. The targets in `storage`
+get a copy in the background:
+
+```json
+"storage": [{"id": "cloud",
+             "webdav": {"url": "https://cloud.example.org/remote.php/dav/files/anna/Photobox",
+                        "user": "anna",
+                        "password": "xxxxx-xxxxx-xxxxx-xxxxx-xxxxx"}}]
+```
+
+| Field             | Meaning                                                          |
+|-------------------|------------------------------------------------------------------|
+| `id`              | A short name using a–z, 0–9, `-` and `_`. Keep it while uploads are waiting. |
+| `webdav.url`      | The full address of a WebDAV folder. For Nextcloud it is `https://<server>/remote.php/dav/files/<user>/<folder>`. |
+| `webdav.user`     | The user name.                                                   |
+| `webdav.password` | The password. For Nextcloud, create an app password under Settings → Security → Devices & sessions instead of using your own. |
+
+The folder in the address must exist. The box creates one folder per event in
+it. The password is stored as plain text in box.json, which is why an app
+password that can be revoked on its own is the better choice.
+
+Uploads that fail wait in `uploads.txt` in the event folder and are tried
+again, first after 10 seconds and then less often, up to every 10 minutes.
+They survive a restart. A target that is offline never holds up guests or the
+other targets.
 
 ## event.json
 

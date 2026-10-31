@@ -54,6 +54,67 @@ bool insideEventFolder(const std::filesystem::path &file)
            std::ranges::none_of(file, [](const std::filesystem::path &part) { return part == ".."; });
 }
 
+// The id goes into the upload queue file, where tabs and line breaks would break it.
+bool isTargetId(std::string_view id)
+{
+    return std::ranges::all_of(
+        id, [](char c) { return (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '-' or c == '_'; });
+}
+
+void validateWebDav(std::vector<SettingsProblem> &problems, const std::string &path, const WebDavSettings &webdav)
+{
+    const std::string_view url = webdav.url;
+    const auto scheme = url.starts_with("https://")  ? std::string_view{"https://"}
+                        : url.starts_with("http://") ? std::string_view{"http://"}
+                                                     : std::string_view{};
+    if (scheme.empty())
+    {
+        add(problems, path + ".url", "must start with https:// or http://");
+    }
+    else if (const auto host = url.substr(scheme.size()); host.empty() or host.starts_with('/'))
+    {
+        add(problems, path + ".url", "must name a server");
+    }
+    requireText(problems, path + ".url", webdav.url);
+    if (webdav.user.empty())
+    {
+        add(problems, path + ".user", "must not be empty");
+    }
+    requireText(problems, path + ".user", webdav.user);
+    if (webdav.password.empty())
+    {
+        add(problems, path + ".password", "must not be empty");
+    }
+    requireText(problems, path + ".password", webdav.password);
+}
+
+void validateStorageTarget(std::vector<SettingsProblem> &problems,
+                           const std::string &path,
+                           const StorageTargetSettings &target,
+                           std::set<std::string_view> &ids)
+{
+    if (target.id.empty())
+    {
+        add(problems, path + ".id", "must not be empty");
+    }
+    else if (not isTargetId(target.id))
+    {
+        add(problems, path + ".id", "may only use a-z, 0-9, - and _");
+    }
+    else if (not ids.insert(target.id).second)
+    {
+        add(problems, path + ".id", std::format("'{}' is used twice", target.id));
+    }
+    if (target.webdav.has_value())
+    {
+        validateWebDav(problems, path + ".webdav", *target.webdav);
+    }
+    else
+    {
+        add(problems, path, "choose a kind of target, such as webdav");
+    }
+}
+
 void validateCollage(std::vector<SettingsProblem> &problems, const std::string &path, const CollageSettings &collage)
 {
     requireText(problems, path + ".template_file", collage.template_file.generic_string());
@@ -190,6 +251,11 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
         {
             add(problems, "printer.options", "option names must not be empty");
         }
+    }
+    std::set<std::string_view> target_ids;
+    for (std::size_t i = 0; i < box.storage.size(); ++i)
+    {
+        validateStorageTarget(problems, std::format("storage[{}]", i), box.storage[i], target_ids);
     }
     return problems;
 }
