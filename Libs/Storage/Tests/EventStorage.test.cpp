@@ -292,3 +292,17 @@ TEST_CASE("shutdown finishes a photo being written", "[storage]")
     REQUIRE(textOf(folder.event / "uploads.txt") ==
             std::format("a\tphotos/{}\nb\tphotos/{}\n", kFirstName, kFirstName));
 }
+
+TEST_CASE("a photo deleted while it waits is dropped", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("1", "shot-1");
+    rig.keep("2", "shot-2");
+    rig.a->failUpload(offline());
+    rig.thread.runReady();
+    std::filesystem::remove(folder.event / "photos" / "2026-11-14_20-15-03_single_shot-1.jpg");
+    rig.thread.advanceBy(10s);
+    // The next try skips the deleted photo and goes on with the one behind it.
+    REQUIRE(rig.a->oldestUpload().remote_path == "mein-event/2026-11-14_20-15-03_single_shot-2.jpg");
+}

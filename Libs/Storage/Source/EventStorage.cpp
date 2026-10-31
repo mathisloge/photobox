@@ -215,7 +215,12 @@ std::optional<std::string> EventStorage::write(const EncodedImage &image, const 
     try
     {
         const auto folder = options_.event_folder / kPhotoFolder;
-        std::filesystem::create_directories(folder);
+        if (std::filesystem::create_directories(folder))
+        {
+            // New folders only survive a power cut once their parents are flushed too.
+            syncFolder(options_.event_folder);
+            syncFolder(options_.event_folder.parent_path());
+        }
         const auto file = freeName(folder, photoFileName(name));
         writeFileAtomically(file, image.bytes());
         return std::format("{}/{}", kPhotoFolder, file.filename().string());
@@ -272,10 +277,13 @@ void EventStorage::startIdleTargets()
         const bool waiting = std::ranges::any_of(queue_, [&](const auto &entry) { return entry.first == target.id; });
         if (waiting and not std::exchange(target.running, true))
         {
+            // A loop that ends early may start again with the next photo.
             scope_.spawn(stdexec::starts_on(storage_thread_, runTarget(target)) |
-                         stdexec::upon_error([](std::exception_ptr error) noexcept {
+                         stdexec::upon_error([&target](std::exception_ptr error) noexcept {
+                             target.running = false;
                              LOG_ERROR(logger_storage(), "An upload loop stopped unexpectedly: {}", describe(error));
-                         }));
+                         }) |
+                         stdexec::upon_stopped([&target]() noexcept { target.running = false; }));
         }
     }
 }
@@ -292,6 +300,17 @@ exec::task<void> EventStorage::runTarget(Target &target)
             co_return;
         }
         const auto file = next->second;
+        std::error_code missing;
+        if (not std::filesystem::is_regular_file(options_.event_folder / file, missing))
+        {
+            // A photo deleted by hand would otherwise hold up every photo behind it.
+            LOG_WARNING(
+                logger_storage(), "An upload of '{}' to '{}' was dropped, because the file is gone", file, target.id);
+            queue_.erase(next);
+            save();
+            updateBacklog();
+            continue;
+        }
         const Upload upload{
             .file = options_.event_folder / file,
             .remote_path = std::format("{}/{}", options_.event_id, std::filesystem::path{file}.filename().string())};
@@ -337,7 +356,15 @@ exec::task<void> EventStorage::shutDownTargets()
     co_await scope_.on_empty();
     for (auto &target : targets_)
     {
-        co_await target.target->shutdown();
+        // Every target is shut down, even when one of them fails to.
+        try
+        {
+            co_await target.target->shutdown();
+        }
+        catch (const std::exception &error)
+        {
+            LOG_ERROR(logger_storage(), "The target '{}' could not be shut down: {}", target.id, error.what());
+        }
     }
     shut_down_ = true;
 }

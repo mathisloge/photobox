@@ -31,7 +31,9 @@ struct EventStorageOptions
     std::filesystem::path event_folder;
     /// Names the event's folder on every target.
     std::string event_id;
+    /// How long a target waits after its first failure. Every further failure doubles it.
     std::chrono::seconds first_retry{10};
+    /// The longest wait between two tries, so a target that is back is found soon.
     std::chrono::seconds max_retry{600};
 };
 
@@ -65,8 +67,9 @@ class EventStorage final : public PhotoStorage
     /**
      * Finishes photos being written, stops the uploads and shuts the targets down.
      *
-     * Uploads that did not finish stay in the queue for the next start. No
-     * other call is allowed afterwards.
+     * The stop is requested when this is called. Uploads that did not finish
+     * stay in the queue for the next start. No other call is allowed
+     * afterwards.
      */
     ShutdownSender shutdown();
 

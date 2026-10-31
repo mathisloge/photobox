@@ -33,10 +33,11 @@ TEST_CASE("unknown targets and missing files are dropped", "[storage][queue]")
 {
     const Pbox::Testing::TempDir dir;
     touch(dir.path() / "photos/a.jpg");
+    touch(dir.path() / "photos/b.jpg");
     std::ofstream{dir.path() / "uploads.txt"}
-        << "cloud\tphotos/a.jpg\nold\tphotos/a.jpg\ncloud\tphotos/gone.jpg\nbroken line\n";
+        << "cloud\tphotos/b.jpg\nold\tphotos/a.jpg\ncloud\tphotos/gone.jpg\nbroken line\ncloud\tphotos/a.jpg\n";
     const auto loaded = Pbox::loadUploadQueue(dir.path() / "uploads.txt", dir.path(), {"cloud"});
-    REQUIRE(loaded.uploads == std::vector<Pbox::QueuedUpload>{{"cloud", "photos/a.jpg"}});
+    REQUIRE(loaded.uploads == std::vector<Pbox::QueuedUpload>{{"cloud", "photos/b.jpg"}, {"cloud", "photos/a.jpg"}});
     REQUIRE(loaded.dropped.size() == 3);
     REQUIRE(loaded.dropped[1].contains("photos/gone.jpg"));
     REQUIRE(loaded.dropped[1].contains("dropped"));
