@@ -4,6 +4,7 @@
 
 add_subdirectory(Logging)
 add_subdirectory(Imaging)
+add_subdirectory(Collage)
 add_subdirectory(Core)
 add_subdirectory(Settings)
 add_subdirectory(TestSupport)

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm" viewBox="0 0 150 100">
+  <rect x="0" y="0" width="150" height="100" fill="#336699"/>
+  <image id="photo1" x="10" y="10" width="60" height="80"/>
+  <image id="photo2" x="80" y="10" width="60" height="80"/>
+  <rect id="frame" x="80" y="10" width="60" height="8" fill="#000000"/>
+</svg>
