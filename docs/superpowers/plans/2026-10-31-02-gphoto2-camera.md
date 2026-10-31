@@ -22,6 +22,8 @@
   - Test files are named `<Name>.test.cpp`.
   - Comments explain intent in short real sentences, never join sentences with `;`, and use Doxygen for docs.
   - Commits use Conventional Commits with no Claude co-author or attribution line.
+- Use coroutines (`exec::task`) where a sequential flow reads more clearly than a sender chain. This applies to the camera loop (connect, apply settings, preview or capture, wait) and the session's capture attempts in `Photobox`. Spawn them into the component's async scope with an environment whose `get_scheduler` is the executor they belong to, so every `co_await` resumes there. Prove that with a test before relying on it. Plain sender pipelines stay where they are short.
+- `Camera.hpp` documents promises every camera must keep. A stop request completes a capture promptly with `set_stopped`. A device call already running finishes inside the camera's own scope and its result is dropped. `GPhoto2Camera` must keep these promises for queued and in-flight captures alike.
 - Only `Libs/Devices/GPhoto2` includes gphoto2 headers. Its public headers expose no gphoto2 types.
 - Every libgphoto2 call for one camera happens on that camera's executor, which has exactly one thread. libgphoto2 is not thread-safe per camera.
 - The camera's JPEG is never decoded at full size. Live view frames are decoded straight into `FramePool` buffers.
@@ -422,7 +424,7 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
   - The next step comes after `live_view_interval`.
 - **Device and nothing to do:** wait `live_view_interval`.
 - **Captures without a device:** they wait in the queue until a device is connected. The core bounds that wait with its own timeouts.
-- **Stopping a capture:** it leaves the queue and completes with `set_stopped`.
+- **Stopping a capture:** a queued capture leaves the queue and completes with `set_stopped` right away. A capture whose `capturePhoto()` is already running also completes with `set_stopped` right away. The device call finishes on the camera thread and its photo is dropped, so the core's capture timeout and `shutdown()` never wait for a slow camera.
 - **Health observer:** called on `camera_thread`, right away with the current value and on every change.
 
 - [ ] **Step 1: Write the failing tests** with `ManualRuntime` used for both the camera thread and the runtime, and a scripted `FakeDevice`. The fake device has queues of preview results and capture results (an `EncodedImage` or an exception) and counts calls. `FakeFactory` returns a scripted sequence of nothing, a device or a throw.
@@ -435,6 +437,7 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
   - `"repeated preview failures reconnect"`: 5 failures → health `Connecting` and connect is called again.
   - `"a failed capture reports the error and reconnects"`.
   - `"a stopped capture leaves the queue"`.
+  - `"stopping a capture that is already running completes at once"`: the fake device blocks `capturePhoto` until the test releases it. Stop the capture, and it completes stopped before the release. After the release, the dropped photo goes nowhere and the loop continues.
   - `"shutdown closes the device and stops all timers"`: the device destructor ran, `pendingTimers() == 0`, and a pending capture completed stopped.
 - [ ] **Step 2: Run them to verify they fail.** Run `cmake --build --preset developer --target GPhoto2Tests`. Expected: compile errors.
 - [ ] **Step 3: Implement.** The capture queue holds operation pointers like TestCamera, but it is only touched on `camera_thread`. Start and stop hop there through the scheduler. The loop is a chain of `onCameraAfter(delay, step)` spawns in an `exec::async_scope`.
