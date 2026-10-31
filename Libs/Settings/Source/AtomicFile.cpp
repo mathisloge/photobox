@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "AtomicFile.hpp"
+#include <cerrno>
+#include <cstdio>
+#include <system_error>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace Pbox
+{
+namespace
+{
+[[noreturn]] void fail(const char *what, const std::filesystem::path &path)
+{
+    throw std::filesystem::filesystem_error{what, path, std::error_code{errno, std::generic_category()}};
+}
+
+class Descriptor
+{
+  public:
+    explicit Descriptor(int fd)
+        : fd_{fd}
+    {}
+    Descriptor(const Descriptor &) = delete;
+    Descriptor &operator=(const Descriptor &) = delete;
+    Descriptor(Descriptor &&) = delete;
+    Descriptor &operator=(Descriptor &&) = delete;
+    ~Descriptor()
+    {
+        if (fd_ >= 0)
+        {
+            ::close(fd_);
+        }
+    }
+
+    int get() const noexcept
+    {
+        return fd_;
+    }
+
+    /// Closing can report a late write error, so it is checked where the data matters.
+    int release() noexcept
+    {
+        const int result = ::close(fd_);
+        fd_ = -1;
+        return result;
+    }
+
+  private:
+    int fd_;
+};
+
+void writeAll(const Descriptor &file, std::string_view content, const std::filesystem::path &path)
+{
+    while (not content.empty())
+    {
+        const auto written = ::write(file.get(), content.data(), content.size());
+        if (written < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            fail("Could not write the settings file", path);
+        }
+        content.remove_prefix(static_cast<std::size_t>(written));
+    }
+}
+} // namespace
+
+void writeFileAtomically(const std::filesystem::path &file, std::string_view content)
+{
+    auto temp = file;
+    temp += ".tmp";
+    {
+        Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)};
+        if (out.get() < 0)
+        {
+            fail("Could not create the settings file", temp);
+        }
+        try
+        {
+            writeAll(out, content, temp);
+            if (::fsync(out.get()) != 0)
+            {
+                fail("Could not save the settings file to the disk", temp);
+            }
+            if (out.release() != 0)
+            {
+                fail("Could not finish the settings file", temp);
+            }
+        }
+        catch (...)
+        {
+            std::error_code ignored;
+            std::filesystem::remove(temp, ignored);
+            throw;
+        }
+    }
+    if (std::rename(temp.c_str(), file.c_str()) != 0)
+    {
+        const int error = errno;
+        std::error_code ignored;
+        std::filesystem::remove(temp, ignored);
+        throw std::filesystem::filesystem_error{
+            "Could not replace the settings file", file, std::error_code{error, std::generic_category()}};
+    }
+    // The rename itself lives in the folder, so the folder is flushed too.
+    const auto folder = file.has_parent_path() ? file.parent_path() : std::filesystem::path{"."};
+    const Descriptor directory{::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+    if (directory.get() < 0 or ::fsync(directory.get()) != 0)
+    {
+        fail("Could not save the settings folder to the disk", folder);
+    }
+}
+} // namespace Pbox

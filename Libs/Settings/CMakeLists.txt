@@ -17,8 +17,17 @@ target_sources(
                 Include/Pbox/Settings/Json.hpp
                 Include/Pbox/Settings/Settings.hpp
                 Include/Pbox/Settings/SettingsProblem.hpp
+                Include/Pbox/Settings/SettingsStore.hpp
                 Include/Pbox/Settings/Validation.hpp
-    PRIVATE Source/Json.cpp Source/SettingsProblem.cpp Source/Validation.cpp
+    PRIVATE
+        Source/AtomicFile.cpp
+        Source/AtomicFile.hpp
+        Source/EventId.cpp
+        Source/EventId.hpp
+        Source/Json.cpp
+        Source/SettingsProblem.cpp
+        Source/SettingsStore.cpp
+        Source/Validation.cpp
 )
 # Reflection stays in this one file, because clangd and clang-tidy cannot parse it.
 # simdjson's own reflection stays off, so this file sees the same simdjson as
@@ -37,6 +46,15 @@ target_link_libraries(
 
 photobox_add_tests(
     Settings2Tests
-    SOURCES Tests/Json.test.cpp Tests/Validation.test.cpp
-    LIBS Photobox::Settings2
+    SOURCES
+        Tests/AtomicFile.test.cpp
+        Tests/EventId.test.cpp
+        Tests/Json.test.cpp
+        Tests/SettingsStore.test.cpp
+        Tests/Validation.test.cpp
+    LIBS Photobox::Settings2 Photobox::TestSupport
 )
+if(TARGET Settings2Tests)
+    # The tests also check the helpers that are not part of the public headers.
+    target_include_directories(Settings2Tests PRIVATE Source)
+endif()

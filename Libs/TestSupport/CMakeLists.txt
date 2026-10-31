@@ -20,8 +20,9 @@ target_sources(
             FILES
                 Include/Pbox/Testing/Drive.hpp
                 Include/Pbox/Testing/ManualExecutor.hpp
+                Include/Pbox/Testing/TempDir.hpp
                 Include/Pbox/Testing/TestCamera.hpp
-    PRIVATE Source/ManualExecutor.cpp Source/TestCamera.cpp
+    PRIVATE Source/ManualExecutor.cpp Source/TempDir.cpp Source/TestCamera.cpp
 )
 target_link_libraries(PhotoboxTestSupport PUBLIC Photobox::Core2)
 
