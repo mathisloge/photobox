@@ -44,6 +44,8 @@ class TestPrinter final : public Printer
     /// The printer accepts the oldest pending job.
     void completeJob();
     void failJob(std::exception_ptr error);
+    /// The next call to print() throws instead of returning a sender.
+    void refuseNextJob();
 
   private:
     template <class Receiver>
@@ -72,5 +74,6 @@ class TestPrinter final : public Printer
 
     std::deque<PendingJob *> pending_;
     HealthObserver health_observer_;
+    bool refuse_next_job_{false};
 };
 } // namespace Pbox::Testing

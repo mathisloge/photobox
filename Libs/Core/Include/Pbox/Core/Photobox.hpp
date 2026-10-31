@@ -119,6 +119,8 @@ class Photobox
     void onCore(Function function);
 
     void handleStart(const std::string &session_id);
+    /// Starts the session while idle. Otherwise the running session is asked to make way first.
+    void startOrHandOver(const std::string &session_id);
     /// Asks the running session to make way, then starts the new one without showing Idle in between.
     void handOver(const std::string &session_id);
     bool canStart(const std::string &session_id) const;

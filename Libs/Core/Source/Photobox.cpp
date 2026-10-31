@@ -227,16 +227,7 @@ void Photobox::onCore(Function function)
 
 void Photobox::startSession(std::string session_id)
 {
-    onCore([this, id = std::move(session_id)] {
-        if (current_ == nullptr)
-        {
-            handleStart(id);
-        }
-        else if (canStart(id))
-        {
-            handOver(id);
-        }
-    });
+    onCore([this, id = std::move(session_id)] { startOrHandOver(id); });
 }
 
 void Photobox::press()
@@ -252,21 +243,11 @@ void Photobox::press()
 void Photobox::trigger(std::string session_id)
 {
     onCore([this, id = std::move(session_id)] {
-        if (current_ == nullptr)
+        if (current_ != nullptr and state_.active_session == id and current_->session->press())
         {
-            handleStart(id);
+            return;
         }
-        else if (state_.active_session == id)
-        {
-            if (not current_->session->press() and canStart(id))
-            {
-                handOver(id);
-            }
-        }
-        else if (canStart(id))
-        {
-            handOver(id);
-        }
+        startOrHandOver(id);
     });
 }
 
@@ -323,23 +304,44 @@ bool Photobox::canStart(const std::string &session_id) const
     return state_.camera_health == DeviceHealth::Ok and known and config_.session_types.contains(session_id);
 }
 
+void Photobox::startOrHandOver(const std::string &session_id)
+{
+    if (current_ == nullptr)
+    {
+        handleStart(session_id);
+    }
+    else if (canStart(session_id))
+    {
+        handOver(session_id);
+    }
+}
+
 void Photobox::handOver(const std::string &session_id)
 {
+    const auto revision = state_.revision;
+    bool made_way{false};
     handing_over_ = true;
-    const bool made_way = current_->session->makeWay();
-    handing_over_ = false;
-    if (not made_way)
+    try
     {
-        return;
+        made_way = current_->session->makeWay();
     }
+    catch (...)
+    {
+        LOG_ERROR(logger_photobox(), "The running session failed to make way: {}", describe(std::current_exception()));
+    }
+    handing_over_ = false;
+    // Only a session that finished has made way, whatever it returned.
     if (current_ != nullptr)
     {
-        LOG_ERROR(logger_photobox(), "A session made way but kept running, so '{}' does not start", session_id);
+        if (made_way)
+        {
+            LOG_ERROR(logger_photobox(), "A session made way but kept running, so '{}' does not start", session_id);
+        }
         return;
     }
     handleStart(session_id);
-    // Idle was held back for the next session. If that one shows nothing yet, guests see Idle now.
-    if (state_.screen == GuestScreen::Idle)
+    // Idle was held back for the next session. If nothing was shown since, guests see where the box is now.
+    if (state_.revision == revision)
     {
         publish();
     }

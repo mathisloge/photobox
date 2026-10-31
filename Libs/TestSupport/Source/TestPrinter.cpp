@@ -69,7 +69,16 @@ TestPrinter::~TestPrinter()
 
 PrintSender TestPrinter::print(PrintJob job)
 {
+    if (std::exchange(refuse_next_job_, false))
+    {
+        throw std::runtime_error{"TestPrinter refused the job"};
+    }
     return TestPrintSender{this, std::move(job)};
+}
+
+void TestPrinter::refuseNextJob()
+{
+    refuse_next_job_ = true;
 }
 
 void TestPrinter::setHealthObserver(HealthObserver observer)

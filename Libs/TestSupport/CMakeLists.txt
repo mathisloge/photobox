@@ -38,6 +38,6 @@ target_link_libraries(
 
 photobox_add_tests(
     TestSupportTests
-    SOURCES Tests/ManualExecutor.test.cpp Tests/TestCamera.test.cpp
+    SOURCES Tests/ManualExecutor.test.cpp Tests/TestCamera.test.cpp Tests/TestPrinter.test.cpp
     LIBS Photobox::TestSupport
 )

@@ -660,8 +660,14 @@ struct ProbeLog
 {
     std::vector<std::string> calls;
     bool destroyed{false};
-    /// What press() returns. A press that means something also ends the session.
+    /// What press() returns.
     bool press_means_something{true};
+    /// A press that means something ends the session.
+    bool press_finishes{true};
+    /// makeWay() throws instead of answering.
+    bool make_way_throws{false};
+    /// The session cannot be created, as with a broken template.
+    bool start_fails{false};
     /// A presenting session makes way for another one.
     bool presenting{false};
     /// Copies the session orders when a press ends it.
@@ -707,12 +713,19 @@ class ProbeSession final : public Pbox::Session
             context_.print({.image = Pbox::EncodedImage{std::vector<std::byte>(3, std::byte{0x42})},
                             .copies = *log_.print_copies});
         }
-        context_.finish();
+        if (log_.press_finishes)
+        {
+            context_.finish();
+        }
         return true;
     }
     bool makeWay() override
     {
         record("makeWay");
+        if (log_.make_way_throws)
+        {
+            throw std::runtime_error{"lost its print job"};
+        }
         if (not log_.presenting)
         {
             return false;
@@ -757,6 +770,10 @@ Pbox::PhotoboxConfig probeConfig(ProbeLog &log, const std::vector<std::string> &
     {
         config.sessions.push_back({.id = id, .name = id});
         config.session_types.emplace(id, [&log, id](Pbox::SessionContext &context) -> std::unique_ptr<Pbox::Session> {
+            if (log.start_fails)
+            {
+                throw std::runtime_error{"broken template"};
+            }
             return std::make_unique<ProbeSession>(context, log, id);
         });
     }
@@ -928,9 +945,53 @@ TEST_CASE("a busy session is not interrupted", "[photobox][input]")
 TEST_CASE("the own buzzer presses first", "[photobox][input]")
 {
     ProbeBox box;
+    box.log.press_finishes = false;
     box.run([](auto &photobox) { photobox.startSession("a"); });
     box.run([](auto &photobox) { photobox.trigger("a"); });
     REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:press"});
+    REQUIRE(box.states.back().active_session == "a");
+    REQUIRE(box.states.back().screen == GuestScreen::WaitingForPress);
+}
+
+TEST_CASE("the own buzzer does not start again while the camera is away", "[photobox][input]")
+{
+    ProbeBox box;
+    box.log.press_means_something = false;
+    box.log.presenting = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.camera.setHealth(Pbox::DeviceHealth::Error);
+    box.manual.executor.runReady();
+    box.run([](auto &photobox) { photobox.trigger("a"); });
+    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:lost", "a:press"});
+}
+
+TEST_CASE("a session that throws while making way keeps the box working", "[photobox][input]")
+{
+    ProbeBox box;
+    box.log.make_way_throws = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.states.back().active_session == "a");
+    // Later sessions still end on Idle, so the failed hand-over left nothing behind.
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    box.log.make_way_throws = false;
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("a hand-over to a session that cannot start ends on Idle once", "[photobox][input]")
+{
+    ProbeBox box;
+    box.log.presenting = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.log.start_fails = true;
+    const auto before = box.states.size();
+    box.run([](auto &photobox) { photobox.trigger("b"); });
+    REQUIRE(box.states.size() == before + 1);
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    REQUIRE_FALSE(box.states.back().active_session.has_value());
 }
 
 TEST_CASE("the own buzzer starts again when the press means nothing", "[photobox][input]")
@@ -993,6 +1054,17 @@ TEST_CASE("a failed print job leaves the box running", "[photobox][print]")
     box.manual.executor.runReady();
     box.run([](auto &photobox) { photobox.startSession("b"); });
     REQUIRE(box.states.back().active_session == "b");
+}
+
+TEST_CASE("a printer that refuses a job leaves the box running", "[photobox][print]")
+{
+    ProbeBox box;
+    box.log.print_copies = 1;
+    box.printer.refuseNextJob();
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    REQUIRE(box.printer.pendingJobs() == 0);
 }
 
 TEST_CASE("shutdown stops a job that is still being sent", "[photobox][print]")
