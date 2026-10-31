@@ -194,9 +194,16 @@ struct Connection
     std::string resource;
 };
 
+// libcups gives no text at all when a call was cancelled, for example by a shutdown.
+std::string lastCupsError()
+{
+    const char *reason = cupsLastErrorString();
+    return reason != nullptr ? reason : "no reason given";
+}
+
 [[noreturn]] void fail(std::string_view destination, std::string_view step)
 {
-    throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, cupsLastErrorString())};
+    throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, lastCupsError())};
 }
 
 /**
@@ -389,12 +396,12 @@ void CupsPrinter::send(const Detail::PrintRequest &request) const
         LOG_WARNING(logger_cups_printer(),
                     "The printer '{}' changed some options of the job: {}",
                     destination,
-                    cupsLastErrorString());
+                    lastCupsError());
     }
     // A job that failed halfway is cancelled, so the printer does not wait for the rest of it.
     // A printer that stopped answering would not answer the cancel either, so it is skipped then.
     const auto fail_job = [&](std::string_view step) {
-        const std::string reason = cupsLastErrorString();
+        const std::string reason = lastCupsError();
         // During a shutdown the printer may be gone, and libcups would reconnect for the cancel.
         if (not stopping_ and httpError(connection.http.get()) != ETIMEDOUT)
         {
@@ -465,7 +472,7 @@ PrinterState CupsPrinter::check() const
         const Cups::Ipp response{cupsDoRequest(connection.http.get(), request, connection.resource.c_str())};
         if (not response or not accepted(ippGetStatusCode(response.get())))
         {
-            return {.health = DeviceHealth::Error, .problem = cupsLastErrorString()};
+            return {.health = DeviceHealth::Error, .problem = lastCupsError()};
         }
         auto *state = ippFindAttribute(response.get(), "printer-state", IPP_TAG_ENUM);
         return printerState(state != nullptr ? ippGetInteger(state, 0) : 0,
