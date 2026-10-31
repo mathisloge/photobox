@@ -4,6 +4,7 @@
 
 #include "Pbox/Sessions/CollageSession.hpp"
 #include <expected>
+#include <format>
 #include <utility>
 #include <Pbox/Collage/Render.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
@@ -34,7 +35,8 @@ class CollageSession final : public Session
                   view_,
                   {.taken =
                        [this](TakenShot shot) {
-                           // The collage is what prints, so the camera original is not needed.
+                           // Each shot is saved right away, so an aborted collage still keeps it.
+                           context_.run(keepShot(std::move(shot.original), view_.shot));
                            taken(std::move(shot.preview), std::move(*shot.slot_photo));
                        },
                    .failed = [this](std::string reason) { failed(reason); },
@@ -154,6 +156,12 @@ class CollageSession final : public Session
         context_.run(render());
     }
 
+    // The collage prints, so the shot's original is only saved.
+    exec::task<void> keepShot(EncodedImage original, int shot)
+    {
+        co_await context_.keep(std::move(original), std::format("shot-{}", shot));
+    }
+
     exec::task<void> render()
     {
         auto rendered = co_await (
@@ -184,7 +192,12 @@ class CollageSession final : public Session
             context_.finish();
             co_return;
         }
-        presenter_.show(std::move(rendered->preview), std::move(rendered->jpeg));
+        auto collage = co_await context_.keep(std::move(rendered->jpeg), "collage");
+        if (context_.ended())
+        {
+            co_return;
+        }
+        presenter_.show(std::move(rendered->preview), std::move(collage));
     }
 
     SessionContext &context_;

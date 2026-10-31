@@ -18,6 +18,7 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
+#include <Pbox/Testing/TestStorage.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace std::chrono_literals;
@@ -41,8 +42,9 @@ Pbox::PhotoboxConfig twoSessions(PrintRules rules)
 struct Presenting
 {
     explicit Presenting(PrintRules rules = {}, bool with_printer = true)
-        : photobox{
-              manual.runtime(), {.camera = camera, .printer = with_printer ? &printer : nullptr}, twoSessions(rules)}
+        : photobox{manual.runtime(),
+                   {.camera = camera, .printer = with_printer ? &printer : nullptr, .storage = &storage},
+                   twoSessions(rules)}
     {
         photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         photobox.startSession("single");
@@ -97,6 +99,7 @@ struct Presenting
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
+    Pbox::Testing::TestStorage storage;
     Pbox::Photobox photobox;
     std::vector<Pbox::GuestState> states;
     bool shut_down{false};
@@ -239,4 +242,17 @@ TEST_CASE("buzzers are ignored while a photo is being taken", "[presenter]")
     REQUIRE(camera.pendingCaptures() == 1);
     camera.abandonCapture();
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("a single photo is kept before it is shown", "[presenter][storage]")
+{
+    Presenting box;
+    REQUIRE(box.storage.kept.size() == 1);
+    REQUIRE(box.storage.kept.front().session_id == "single");
+    REQUIRE(box.storage.kept.front().part == "photo");
+    REQUIRE(box.storage.bytes.front() == box.photo_bytes);
+    box.press();
+    box.advance(4s);
+    const auto printed = box.printer.oldestJob().image.bytes();
+    REQUIRE(std::vector<std::byte>(printed.begin(), printed.end()) == box.photo_bytes);
 }

@@ -15,6 +15,7 @@
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
+#include <Pbox/Testing/TestStorage.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <exec/async_scope.hpp>
 
@@ -75,7 +76,7 @@ struct Fixture
 {
     explicit Fixture(Pbox::PhotoboxConfig config)
         : photobox{Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
-                   {.camera = camera, .printer = &printer},
+                   {.camera = camera, .printer = &printer, .storage = &storage},
 
                    std::move(config)}
     {
@@ -146,6 +147,7 @@ struct Fixture
     Pbox::Testing::ManualExecutor workers;
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
+    Pbox::Testing::TestStorage storage;
     Pbox::Photobox photobox;
     std::vector<Pbox::GuestState> states;
     std::vector<Pbox::Preview> previews;
@@ -233,6 +235,42 @@ TEST_CASE("a collage does not make way or count copies before it presents", "[co
     f.settle();
     REQUIRE(f.last().active_session == "duo");
     REQUIRE_FALSE(f.last().session.print.has_value());
+}
+
+TEST_CASE("a collage keeps every shot and the collage", "[collage][storage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    auto red = solid({255, 0, 0});
+    const std::vector<std::byte> red_bytes(red.bytes().begin(), red.bytes().end());
+    f.takeShot(std::move(red));
+    f.advance(2s);
+    f.takeShot(solid({0, 0, 255}));
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
+    std::vector<std::string> parts;
+    for (const auto &name : f.storage.kept)
+    {
+        parts.push_back(name.part);
+        REQUIRE(name.session_id == "duo");
+    }
+    REQUIRE(parts == std::vector<std::string>{"shot-1", "shot-2", "collage"});
+    REQUIRE(f.storage.bytes.front() == red_bytes);
+    REQUIRE(Pbox::readJpegSize(f.storage.bytes.back()) == Pbox::Size{1772, 1181});
+}
+
+TEST_CASE("shots of an aborted collage are kept", "[collage][storage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.takeShot(solid({255, 0, 0}));
+    f.advance(2s);
+    f.camera.setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    f.advance(31s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.storage.kept.size() == 1);
+    REQUIRE(f.storage.kept.front().part == "shot-1");
 }
 
 TEST_CASE("each shot lands in its own slot", "[collage]")

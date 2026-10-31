@@ -20,11 +20,7 @@ class SingleSession final : public Session
         , presenter_{context, view_, print}
         , runner_{context,
                   view_,
-                  {.taken =
-                       [this](TakenShot shot) {
-                           // A single photo prints from the camera's own JPEG, at its full quality.
-                           presenter_.show(std::move(shot.preview), std::move(shot.original));
-                       },
+                  {.taken = [this](TakenShot shot) { context_.run(present(std::move(shot))); },
                    .failed =
                        [this](std::string reason) {
                            LOG_WARNING(logger_single_session(), "The photo failed: {}", reason);
@@ -63,6 +59,18 @@ class SingleSession final : public Session
     }
 
   private:
+    // The photo is saved before guests see it, so it is never lost after it was shown.
+    exec::task<void> present(TakenShot shot)
+    {
+        auto photo = co_await context_.keep(std::move(shot.original), "photo");
+        if (context_.ended())
+        {
+            co_return;
+        }
+        // A single photo prints from the camera's own JPEG, at its full quality.
+        presenter_.show(std::move(shot.preview), std::move(photo));
+    }
+
     SessionContext &context_;
     SessionView view_{.shot = 1, .shots = 1};
     Presenter presenter_;
