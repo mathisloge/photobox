@@ -45,6 +45,13 @@ TestCase {
         compare(label.text, "2 Abzüge · Tippe für einen weiteren · Druck in 4 s");
     }
 
+    function test_counts_when_the_delay_arrives_late() {
+        // Always mode opens with a copy before the view model passes on the delay.
+        const block = createBlock({ copies: 1, confirmMs: 0 });
+        block.confirmMs = 4000;
+        compare(findChild(block, "printLabel").text, "1 Abzug · Tippe für einen weiteren · Druck in 4 s");
+    }
+
     function test_says_when_it_prints() {
         const block = createBlock({ copies: 2, sent: true });
         compare(findChild(block, "printLabel").text, "2 Abzüge werden gedruckt …");

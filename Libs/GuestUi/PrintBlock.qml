@@ -38,15 +38,18 @@ Rectangle {
     implicitWidth: 420
     implicitHeight: content.implicitHeight + 64
 
+    // The view model may hand over the copies before the delay, so either one restarts the timer.
     onCopiesChanged: restartTimer()
     onSentChanged: restartTimer()
+    onConfirmMsChanged: restartTimer()
     Component.onCompleted: restartTimer()
 
     Timer {
         id: secondsTimer
         interval: 1000
         repeat: true
-        onTriggered: block.secondsLeft = Math.max(0, block.secondsLeft - 1)
+        // The core prints when its own timer ends, so the label never claims less than a second.
+        onTriggered: block.secondsLeft = Math.max(1, block.secondsLeft - 1)
     }
 
     Column {
@@ -83,7 +86,8 @@ Rectangle {
             height: 8
             radius: 4
             color: "#404040"
-            visible: block.counting
+            // Hidden without taking its space away, so the text does not jump on the first tap.
+            opacity: block.counting ? 1 : 0
 
             Rectangle {
                 id: fill
