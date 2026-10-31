@@ -38,6 +38,7 @@ find_package(cpptrace CONFIG REQUIRED)
 find_package(stdexec CONFIG REQUIRED)
 find_package(quill CONFIG REQUIRED)
 find_package(lunasvg CONFIG REQUIRED)
+find_package(libjpeg-turbo CONFIG REQUIRED)
 
 if(BUILD_TESTING)
     find_package(Catch2 3 CONFIG REQUIRED)

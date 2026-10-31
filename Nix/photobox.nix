@@ -17,6 +17,7 @@
   lunasvg,
   plutovg,
   libgphoto2,
+  libjpeg_turbo,
   libusb1,
   catch2_3,
 }:
@@ -59,6 +60,7 @@ stdenv.mkDerivation (finalAttrs: {
     lunasvg
     plutovg
     libgphoto2
+    libjpeg_turbo
     libusb1
   ];
 

@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <algorithm>
+#include <vector>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+TEST_CASE("Scaled decoding picks the smallest size that still covers the target", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1600, 1200}, 1).view());
+    REQUIRE(Pbox::readJpegSize(jpeg.bytes()) == Pbox::Size{1600, 1200});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {400, 300}).size() == Pbox::Size{400, 300});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {390, 290}).size() == Pbox::Size{400, 300});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {401, 300}).size() == Pbox::Size{600, 450});
+    REQUIRE(Pbox::decodeJpegScaled(jpeg.bytes(), {4000, 4000}).size() == Pbox::Size{1600, 1200});
+}
+
+TEST_CASE("Decoded buffers are tightly packed RGBA", "[imaging]")
+{
+    const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({64, 32}, 7).view());
+    const auto pixels = Pbox::decodeJpegScaled(jpeg.bytes(), {64, 32});
+    REQUIRE(pixels.view().rgba.size() == 64U * 32U * 4U);
+}
+
+TEST_CASE("Invalid JPEG bytes are reported as ImagingError", "[imaging]")
+{
+    const std::vector<std::byte> garbage(100, std::byte{0x42});
+    REQUIRE_THROWS_AS(Pbox::readJpegSize(garbage), Pbox::ImagingError);
+    REQUIRE_THROWS_AS(Pbox::decodeJpegScaled(garbage, {10, 10}), Pbox::ImagingError);
+    REQUIRE_THROWS_AS(Pbox::readJpegSize({}), Pbox::ImagingError);
+    REQUIRE_THROWS_AS(Pbox::decodeJpegScaled({}, {10, 10}), Pbox::ImagingError);
+}
+
+TEST_CASE("Test patterns are deterministic per seed", "[imaging]")
+{
+    const auto same = [](std::uint32_t a, std::uint32_t b) {
+        const auto first = Pbox::makeTestPattern({8, 8}, a);
+        const auto second = Pbox::makeTestPattern({8, 8}, b);
+        return std::ranges::equal(first.view().rgba, second.view().rgba);
+    };
+    REQUIRE(same(3, 3));
+    REQUIRE_FALSE(same(3, 4));
+}
+
+TEST_CASE("Encoding a view whose size does not match its pixels is an error", "[imaging]")
+{
+    const std::vector<std::uint8_t> too_small(12);
+    REQUIRE_THROWS_AS(Pbox::encodeJpeg(Pbox::ImageView{{10, 10}, too_small}), Pbox::ImagingError);
+}
+
+TEST_CASE("Releasing an encoded image hands over its bytes", "[imaging]")
+{
+    std::vector<std::byte> bytes(16, std::byte{0x7});
+    const auto *data = bytes.data();
+    Pbox::EncodedImage image{std::move(bytes)};
+    REQUIRE(image.bytes().data() == data);
+    auto released = std::move(image).release();
+    REQUIRE(released.data() == data);
+    REQUIRE(image.bytes().empty()); // NOLINT(bugprone-use-after-move): checks the moved-from state on purpose
+}
