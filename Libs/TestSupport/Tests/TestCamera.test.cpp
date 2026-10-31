@@ -75,6 +75,7 @@ TEST_CASE("a capture started after stop completes stopped right away", "[testcam
     scope.request_stop();
     CaptureResult result;
     spawnCapture(scope, camera, result);
+    REQUIRE(result.stopped);
     REQUIRE(camera.pendingCaptures() == 0);
 }
 
@@ -90,4 +91,18 @@ TEST_CASE("frames reach the sink until it is cleared", "[testcamera]")
     camera.pushFrame(*pool.acquire({4, 4}));
     REQUIRE(frames == 2);
     REQUIRE(pool.available() == 4);
+}
+
+TEST_CASE("a sink may clear itself while it runs", "[testcamera]")
+{
+    TestCamera camera;
+    Pbox::FramePool pool{{4, 4}, 2};
+    int frames{0};
+    camera.setLiveViewSink([&](Pbox::PooledFrame) {
+        ++frames;
+        camera.setLiveViewSink({});
+    });
+    camera.pushFrame(*pool.acquire({4, 4}));
+    camera.pushFrame(*pool.acquire({4, 4}));
+    REQUIRE(frames == 1);
 }

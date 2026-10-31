@@ -4,24 +4,32 @@
 
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <exception>
-#include <mutex>
 #include <Pbox/Core/Camera.hpp>
 
 namespace Pbox::Testing
 {
+namespace Detail
+{
+template <class Receiver>
+struct TestCaptureOperation;
+}
+
 /**
  * A camera the test drives by hand.
  *
  * Captures wait until the test completes or fails them, so a test decides
- * exactly when the camera answers. It expects all calls from the test's
- * thread, like the manual executor it is used with.
+ * exactly when the camera answers. It is not thread-safe. Every call,
+ * including stop requests, must come from the test's thread, like the manual
+ * executor it is used with.
  */
 class TestCamera final : public Camera
 {
   public:
     TestCamera() = default;
+    /// Terminates if a capture is still pending, because it would be left dangling.
     ~TestCamera() override;
 
     CaptureSender capture() override;
@@ -33,9 +41,14 @@ class TestCamera final : public Camera
     void completeCapture(EncodedImage image);
     void failCapture(std::exception_ptr error);
 
-    /// Hands the frame to the sink if one is set. Otherwise the frame is dropped.
+    /// Hands the frame to the sink if one is set. The sink may replace or clear itself.
     void pushFrame(PooledFrame frame);
 
+  private:
+    template <class Receiver>
+    friend struct Detail::TestCaptureOperation;
+
+    /// The part of a capture operation the camera needs to finish it.
     struct PendingCapture
     {
         PendingCapture() = default;
@@ -51,12 +64,10 @@ class TestCamera final : public Camera
     void enqueue(PendingCapture &capture);
     /// Returns false if the capture was already completed.
     bool remove(PendingCapture &capture);
+    PendingCapture &takeOldest();
 
-  private:
-    PendingCapture *takeOldest();
-
-    mutable std::mutex mutex_;
     std::deque<PendingCapture *> pending_;
     LiveViewSink sink_;
+    std::uint64_t sink_generation_{0};
 };
 } // namespace Pbox::Testing

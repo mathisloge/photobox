@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Devices/FakeCamera.hpp"
+#include <cstdio>
+#include <exception>
+#include <utility>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
 
@@ -12,15 +15,18 @@ FakeCamera::FakeCamera(Runtime runtime, FakeCameraOptions options)
     : runtime_{runtime}
     , options_{options}
     , pool_{options.live_view_size, options.live_view_buffers}
+    , next_frame_{runtime.core.now() + options.frame_interval}
 {
     scheduleNextFrame();
 }
 
 FakeCamera::~FakeCamera()
 {
-    // Owners should await shutdown() first. This only catches the case where
-    // they did not, and it needs a running executor to finish.
-    stdexec::sync_wait(shutdown());
+    if (not shut_down_)
+    {
+        std::fputs("FakeCamera destroyed before shutdown() completed.\n", stderr);
+        std::terminate();
+    }
 }
 
 CaptureSender FakeCamera::capture()
@@ -33,43 +39,49 @@ CaptureSender FakeCamera::capture()
 
 void FakeCamera::setLiveViewSink(LiveViewSink sink)
 {
-    const std::scoped_lock lock{sink_mutex_};
-    sink_ = std::move(sink);
+    scope_.spawn(stdexec::schedule(runtime_.core) | stdexec::then([this, sink = std::move(sink)]() mutable noexcept {
+                     sink_ = std::move(sink);
+                     ++sink_generation_;
+                 }));
 }
 
 void FakeCamera::scheduleNextFrame()
 {
-    // Frames are only drawn while someone is watching, and only into a free
-    // pool buffer. Drawing happens on the workers to keep the core responsive.
-    scope_.spawn(runtime_.core.schedule_after(options_.frame_interval) | stdexec::then([this]() noexcept {
-                     const std::scoped_lock lock{sink_mutex_};
-                     return sink_ ? pool_.acquire(options_.live_view_size) : std::nullopt;
-                 }) |
-                 stdexec::continues_on(runtime_.workers) |
-                 stdexec::then([seed = frame_counter_++](std::optional<PooledFrame> frame) noexcept {
-                     if (frame.has_value())
-                     {
-                         drawTestPattern(frame->rgba(), frame->size(), seed);
-                     }
-                     return frame;
-                 }) |
-                 stdexec::continues_on(runtime_.core) |
-                 stdexec::then([this](std::optional<PooledFrame> frame) noexcept {
-                     deliver(std::move(frame));
-                     scheduleNextFrame();
-                 }));
+    // Deadlines advance by a fixed step, so the time spent drawing does not
+    // stretch the interval. Frames are only drawn while someone is watching,
+    // into a free pool buffer, and on the workers to keep the core responsive.
+    const auto deadline = std::exchange(next_frame_, next_frame_ + options_.frame_interval);
+    scope_.spawn(
+        runtime_.core.schedule_at(deadline) |
+        stdexec::then([this]() noexcept { return sink_ ? pool_.acquire(options_.live_view_size) : std::nullopt; }) |
+        stdexec::continues_on(runtime_.workers) |
+        stdexec::then([seed = frame_counter_++](std::optional<PooledFrame> frame) noexcept {
+            if (frame.has_value())
+            {
+                drawTestPattern(frame->rgba(), frame->size(), seed);
+            }
+            return frame;
+        }) |
+        stdexec::continues_on(runtime_.core) | stdexec::then([this](std::optional<PooledFrame> frame) noexcept {
+            deliver(std::move(frame));
+            scheduleNextFrame();
+        }));
 }
 
 void FakeCamera::deliver(std::optional<PooledFrame> frame)
 {
-    if (not frame.has_value())
+    if (not frame.has_value() or not sink_)
     {
         return;
     }
-    const std::scoped_lock lock{sink_mutex_};
-    if (sink_)
+    // The sink is moved out while it runs, so it may safely replace or clear
+    // itself. It is put back only if it did not.
+    auto active = std::exchange(sink_, {});
+    const auto generation = sink_generation_;
+    active(std::move(*frame));
+    if (sink_generation_ == generation)
     {
-        sink_(std::move(*frame));
+        sink_ = std::move(active);
     }
 }
 } // namespace Pbox

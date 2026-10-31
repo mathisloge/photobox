@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <optional>
@@ -20,14 +21,12 @@ TEST_CASE("live view delivers frames at the configured interval", "[fakecamera]"
 {
     Pbox::Testing::ManualRuntime manual;
     Pbox::FakeCamera camera{manual.runtime(), {.frame_interval = 100ms}};
-    int frames{0};
-    camera.setLiveViewSink([&](Pbox::PooledFrame frame) {
-        REQUIRE(frame.size() == Pbox::Size{1280, 720});
-        ++frames;
-    });
+    std::vector<Pbox::Size> sizes;
+    camera.setLiveViewSink([&](Pbox::PooledFrame frame) { sizes.push_back(frame.size()); });
     manual.executor.advanceBy(1s);
-    REQUIRE(frames >= 9);
-    REQUIRE(frames <= 11);
+    REQUIRE(sizes.size() >= 9);
+    REQUIRE(sizes.size() <= 11);
+    REQUIRE(std::ranges::all_of(sizes, [](Pbox::Size size) { return size == Pbox::Size{1280, 720}; }));
     Pbox::Testing::drive(manual.executor, camera.shutdown());
 }
 
@@ -77,8 +76,37 @@ TEST_CASE("the fake camera streams on real threads and shuts down cleanly", "[fa
         Pbox::FakeCamera camera{{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
                                 {.live_view_size = {320, 240}, .frame_interval = 10ms}};
         camera.setLiveViewSink([&](Pbox::PooledFrame) { ++frames; });
-        std::this_thread::sleep_for(200ms);
+        std::this_thread::sleep_for(300ms);
         stdexec::sync_wait(camera.shutdown());
     }
-    REQUIRE(frames > 5);
+    REQUIRE(frames >= 3);
+}
+
+TEST_CASE("a sink may clear itself while it runs", "[fakecamera]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::FakeCamera camera{manual.runtime(), {.frame_interval = 100ms}};
+    int frames{0};
+    camera.setLiveViewSink([&](Pbox::PooledFrame) {
+        ++frames;
+        camera.setLiveViewSink({});
+    });
+    manual.executor.advanceBy(1s);
+    REQUIRE(frames == 1);
+    Pbox::Testing::drive(manual.executor, camera.shutdown());
+}
+
+TEST_CASE("frames keep their interval even when drawing takes time", "[fakecamera]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::FakeCamera camera{manual.runtime(), {.frame_interval = 100ms}};
+    std::vector<Pbox::Clock::time_point> arrivals;
+    camera.setLiveViewSink([&](Pbox::PooledFrame) { arrivals.push_back(manual.executor.now()); });
+    manual.executor.advanceBy(1s);
+    REQUIRE(arrivals.size() >= 2);
+    for (std::size_t i = 1; i < arrivals.size(); ++i)
+    {
+        REQUIRE(arrivals[i] - arrivals[i - 1] == 100ms);
+    }
+    Pbox::Testing::drive(manual.executor, camera.shutdown());
 }

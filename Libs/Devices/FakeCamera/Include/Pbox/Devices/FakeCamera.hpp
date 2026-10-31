@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
+#include <optional>
 #include <Pbox/Core/Camera.hpp>
 #include <Pbox/Core/Runtime.hpp>
 #include <Pbox/Imaging/FramePool.hpp>
@@ -23,21 +24,28 @@ struct FakeCameraOptions
     std::size_t live_view_buffers{3};
 };
 
-/// Stands in for a real camera in developer mode and tests. Live view is a moving test pattern.
+/**
+ * Stands in for a real camera in developer mode and tests.
+ *
+ * Live view is a moving test pattern. The sink is only ever called on the
+ * core executor, so it may replace or clear itself.
+ */
 class FakeCamera final : public Camera
 {
   public:
     explicit FakeCamera(Runtime runtime, FakeCameraOptions options = {});
+    /// Terminates unless shutdown() has completed, because frame work would outlive the camera.
     ~FakeCamera() override;
 
     CaptureSender capture() override;
+    /// Takes effect on the core executor, so one more frame may still reach the old sink.
     void setLiveViewSink(LiveViewSink sink) override;
 
     /// Stops the frame loop. Completes once no frame work is left.
     auto shutdown()
     {
         scope_.request_stop();
-        return scope_.on_empty();
+        return scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; });
     }
 
   private:
@@ -47,10 +55,12 @@ class FakeCamera final : public Camera
     Runtime runtime_;
     FakeCameraOptions options_;
     FramePool pool_;
-    std::mutex sink_mutex_;
     LiveViewSink sink_;
+    std::uint64_t sink_generation_{0};
+    Clock::time_point next_frame_;
     std::uint32_t frame_counter_{0};
-    std::uint32_t capture_counter_{0};
+    std::atomic_uint32_t capture_counter_{0};
+    std::atomic_bool shut_down_{false};
     exec::async_scope scope_;
 };
 } // namespace Pbox

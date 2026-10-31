@@ -16,8 +16,8 @@ using CaptureCompletions = stdexec::completion_signatures<stdexec::set_value_t(E
                                                           stdexec::set_error_t(std::exception_ptr),
                                                           stdexec::set_stopped_t()>;
 
-// The receiver forwards its stop token, so a capture that takes too long can be
-// cancelled through the erased sender.
+/// The receiver forwards its stop token, so a capture that takes too long can be
+/// cancelled through the erased sender.
 using CaptureReceiver =
     exec::any_receiver<CaptureCompletions,
                        exec::queries<stdexec::inplace_stop_token(stdexec::get_stop_token_t) noexcept>>;
@@ -41,10 +41,10 @@ class Camera
     Camera &operator=(Camera &&) = delete;
     virtual ~Camera() = default;
 
-    /// Takes one photo. The sender may complete on any thread.
+    /// Takes one photo. It may be called from any thread, and the sender may complete on any thread.
     virtual CaptureSender capture() = 0;
 
-    /// Frames arrive on any thread. An empty sink stops the delivery.
+    /// Frames arrive on any thread. An empty sink stops the delivery. A sink may replace or clear itself.
     virtual void setLiveViewSink(LiveViewSink sink) = 0;
 };
 } // namespace Pbox

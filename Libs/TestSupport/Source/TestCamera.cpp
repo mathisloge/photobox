@@ -4,30 +4,31 @@
 
 #include "Pbox/Testing/TestCamera.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <optional>
 #include <stdexcept>
 #include <utility>
 
 namespace Pbox::Testing
 {
-namespace
+namespace Detail
 {
 template <class Receiver>
-struct CaptureOperation final : TestCamera::PendingCapture
+struct TestCaptureOperation final : TestCamera::PendingCapture
 {
     using operation_state_concept = stdexec::operation_state_t;
     using StopToken = stdexec::stop_token_of_t<stdexec::env_of_t<Receiver>>;
 
     struct OnStop
     {
-        CaptureOperation *self;
+        TestCaptureOperation *self;
         void operator()() const noexcept
         {
             self->requestStop();
         }
     };
 
-    CaptureOperation(TestCamera &camera, Receiver receiver)
+    TestCaptureOperation(TestCamera &camera, Receiver receiver)
         : camera{&camera}
         , receiver{std::move(receiver)}
     {}
@@ -85,7 +86,10 @@ struct CaptureOperation final : TestCamera::PendingCapture
         stdexec::set_error(std::move(receiver), std::move(error));
     }
 };
+} // namespace Detail
 
+namespace
+{
 struct TestCaptureSender
 {
     using sender_concept = stdexec::sender_t;
@@ -94,14 +98,21 @@ struct TestCaptureSender
     TestCamera *camera;
 
     template <stdexec::receiver Receiver>
-    CaptureOperation<Receiver> connect(Receiver receiver) const
+    Detail::TestCaptureOperation<Receiver> connect(Receiver receiver) const
     {
-        return CaptureOperation<Receiver>{*camera, std::move(receiver)};
+        return Detail::TestCaptureOperation<Receiver>{*camera, std::move(receiver)};
     }
 };
 } // namespace
 
-TestCamera::~TestCamera() = default;
+TestCamera::~TestCamera()
+{
+    if (not pending_.empty())
+    {
+        std::fputs("TestCamera destroyed with pending captures. Complete or stop them first.\n", stderr);
+        std::terminate();
+    }
+}
 
 CaptureSender TestCamera::capture()
 {
@@ -110,44 +121,49 @@ CaptureSender TestCamera::capture()
 
 void TestCamera::setLiveViewSink(LiveViewSink sink)
 {
-    const std::scoped_lock lock{mutex_};
     sink_ = std::move(sink);
+    ++sink_generation_;
 }
 
 std::size_t TestCamera::pendingCaptures() const
 {
-    const std::scoped_lock lock{mutex_};
     return pending_.size();
 }
 
 void TestCamera::completeCapture(EncodedImage image)
 {
-    takeOldest()->complete(std::move(image));
+    takeOldest().complete(std::move(image));
 }
 
 void TestCamera::failCapture(std::exception_ptr error)
 {
-    takeOldest()->fail(std::move(error));
+    takeOldest().fail(std::move(error));
 }
 
 void TestCamera::pushFrame(PooledFrame frame)
 {
-    const std::scoped_lock lock{mutex_};
-    if (sink_)
+    if (not sink_)
     {
-        sink_(std::move(frame));
+        return;
+    }
+    // The sink is moved out while it runs, so it may safely replace or clear
+    // itself. It is put back only if it did not.
+    auto active = std::exchange(sink_, {});
+    const auto generation = sink_generation_;
+    active(std::move(frame));
+    if (sink_generation_ == generation)
+    {
+        sink_ = std::move(active);
     }
 }
 
 void TestCamera::enqueue(PendingCapture &capture)
 {
-    const std::scoped_lock lock{mutex_};
     pending_.push_back(&capture);
 }
 
 bool TestCamera::remove(PendingCapture &capture)
 {
-    const std::scoped_lock lock{mutex_};
     const auto it = std::ranges::find(pending_, &capture);
     if (it == pending_.end())
     {
@@ -157,15 +173,14 @@ bool TestCamera::remove(PendingCapture &capture)
     return true;
 }
 
-TestCamera::PendingCapture *TestCamera::takeOldest()
+TestCamera::PendingCapture &TestCamera::takeOldest()
 {
-    const std::scoped_lock lock{mutex_};
     if (pending_.empty())
     {
         throw std::logic_error{"TestCamera: there is no pending capture"};
     }
     auto *capture = pending_.front();
     pending_.pop_front();
-    return capture;
+    return *capture;
 }
 } // namespace Pbox::Testing

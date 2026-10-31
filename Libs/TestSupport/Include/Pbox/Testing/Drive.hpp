@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <cstdio>
 #include <exception>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <exec/async_scope.hpp>
 #include <stdexec/execution.hpp>
@@ -16,8 +18,9 @@ namespace Pbox::Testing
  * Runs the manual executor until the sender completes.
  *
  * This is the test counterpart of waiting for a sender on real threads. It
- * fails loudly instead of hanging when the sender can no longer make progress.
- * Errors are rethrown, values are discarded.
+ * never advances virtual time, so a sender that waits for a timer counts as
+ * stuck. A stuck sender is a broken test and terminates the run instead of
+ * hanging it. Errors are rethrown, values are discarded.
  */
 template <stdexec::sender Sender>
 void drive(ManualExecutor &executor, Sender &&sender)
@@ -42,9 +45,10 @@ void drive(ManualExecutor &executor, Sender &&sender)
     {
         if (executor.runReady() == 0)
         {
-            scope.request_stop();
-            executor.runReady();
-            throw std::runtime_error{"drive: the sender is stuck and nothing is left to run"};
+            // The scope still holds the sender, so there is no clean way to
+            // unwind from here.
+            std::fputs("drive: the sender is stuck and nothing is left to run\n", stderr);
+            std::terminate();
         }
     }
     if (error)
