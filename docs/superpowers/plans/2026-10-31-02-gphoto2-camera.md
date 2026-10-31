@@ -396,6 +396,8 @@ struct GPhoto2CameraOptions {
     std::size_t live_view_buffers{3};
     std::chrono::milliseconds live_view_interval{40};
     std::chrono::milliseconds reconnect_interval{1000};
+    std::chrono::milliseconds busy_retry_interval{250};
+    std::chrono::milliseconds busy_retry_limit{3000};
     int preview_failures_before_reconnect{5};
 };
 
@@ -418,7 +420,9 @@ Behaviour of the camera loop (one step at a time on `camera_thread`):
   - It returns a device: health becomes `Ok`, apply the desired settings (Task 7), and continue right away.
 - **Device and a pending capture:** `capturePhoto()` completes the oldest capture with its `EncodedImage`.
   - If it throws, the device is dropped and health becomes `Connecting` **first**, then that capture fails with the error, and the loop reconnects. The order matters: the core must see the camera loss before the failure, so it waits for the camera instead of ending the session (ledger R4). Test: `"a failed capture reports the camera loss before the error"`.
-  - A capture that fails with `GP_ERROR_CAMERA_BUSY` ("I/O in progress") keeps the device. Canon bodies report this when autofocus cannot lock, so it is a failed photo, not a lost camera (ledger R5). Test: `"a busy camera fails the capture but stays connected"`.
+  - A capture that fails with `GP_ERROR_CAMERA_BUSY` ("I/O in progress") keeps the device and is retried every 250 ms for up to 3 s. Only then does that capture fail, and the device still stays connected. The user's EOS 1300D reports this now and then when a photo follows live view, and it reports it when autofocus cannot lock (ledger R5). Tests:
+    - `"a busy camera is asked again until it takes the photo"`: busy twice, then a photo → the capture completes with the photo, health stays Ok, connect was called once.
+    - `"a camera that stays busy fails the capture but stays connected"`: busy for over 3 s → the capture fails, and health is still Ok.
   - Captures always go before previews.
 - **Device and a live view sink:** `capturePreview()`, then `decodeJpegInto` on `runtime.workers` into the pool, then deliver to the sink (same pattern as FakeCamera).
   - A frame that does not fit or finds the pool empty is skipped and logged at debug level.
