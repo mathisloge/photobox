@@ -75,7 +75,7 @@ TEST_CASE("starts idle and lists the sessions", "[photobox]")
     REQUIRE(f.states.size() == 1);
     REQUIRE(f.last().screen == GuestScreen::Idle);
     REQUIRE(f.last().sessions.size() == 1);
-    REQUIRE(f.last().revision == 0);
+    REQUIRE(f.last().camera_health == Pbox::DeviceHealth::Ok);
 
     // A full cycle touches every place that publishes.
     f.start();
@@ -293,4 +293,158 @@ TEST_CASE("a new session can start after every way a session ends", "[photobox]"
 
     f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();
+}
+
+TEST_CASE("a session cannot start while the camera is not ready", "[photobox][recovery]")
+{
+    Fixture f;
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    f.start();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.last().camera_health == Pbox::DeviceHealth::Connecting);
+}
+
+TEST_CASE("losing the camera during the countdown waits and then continues", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.advance(1s);
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.advance(5s);
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    REQUIRE(f.last().countdown_remaining == 2);
+    f.advance(1s);
+    REQUIRE(f.last().countdown_remaining == 1);
+    f.advance(1s);
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+}
+
+TEST_CASE("losing the camera during a capture asks again after the reconnect", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    REQUIRE(f.camera.pendingCaptures() == 0);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Preview);
+    REQUIRE(f.previews.size() == 1);
+}
+
+TEST_CASE("a capture timeout does not fire while waiting for the camera", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    f.advance(20s);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+}
+
+TEST_CASE("a camera that does not come back ends the session", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    f.advance(29s);
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    f.advance(1s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    f.start();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+}
+
+TEST_CASE("health changes are published", "[photobox][recovery]")
+{
+    Fixture f;
+    REQUIRE(f.last().camera_health == Pbox::DeviceHealth::Ok);
+    const auto before = f.last().revision;
+    f.camera.setHealth(Pbox::DeviceHealth::Error);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().camera_health == Pbox::DeviceHealth::Error);
+    REQUIRE(f.last().revision == before + 1);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().camera_health == Pbox::DeviceHealth::Ok);
+    REQUIRE(f.last().revision == before + 2);
+}
+
+TEST_CASE("losing the camera during the preview keeps the preview", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Preview);
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("a late photo from a stopped capture attempt is ignored", "[photobox][recovery]")
+{
+    // The test camera completes stopped captures right away, so this pins the
+    // case where the core already moved on when an old attempt's result comes in.
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    REQUIRE(f.camera.pendingCaptures() == 1);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    REQUIRE(f.previews.size() == 1);
+}
+
+TEST_CASE("the capture attempt resumes on the core after decoding on the workers", "[photobox][coroutine]")
+{
+    Pbox::Testing::ManualExecutor core;
+    Pbox::Testing::ManualExecutor workers;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Photobox photobox{
+        Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
+        camera,
+        {.sessions = {{.id = "single", .name = "Einzelfoto"}}}};
+    std::vector<Pbox::Preview> previews;
+    photobox.setPreviewObserver([&](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
+    photobox.startSession("single");
+    core.advanceBy(3s);
+    REQUIRE(camera.pendingCaptures() == 1);
+    camera.completeCapture(cameraPhoto());
+    core.runReady();
+    REQUIRE(workers.runReady() > 0);
+    // The decode ran on the workers. Everything after it belongs to the core.
+    REQUIRE(previews.empty());
+    core.runReady();
+    REQUIRE(previews.size() == 1);
+    Pbox::Testing::drive(core, photobox.shutdown());
 }

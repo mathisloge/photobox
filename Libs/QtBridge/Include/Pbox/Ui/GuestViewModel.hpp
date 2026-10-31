@@ -41,6 +41,7 @@ class GuestViewModel : public QObject
         Countdown,
         Capturing,
         Preview,
+        WaitingForCamera,
     };
     Q_ENUM(Screen)
 

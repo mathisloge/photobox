@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <Pbox/Imaging/Image.hpp>
+#include "DeviceHealth.hpp"
 
 namespace Pbox
 {
@@ -26,6 +27,8 @@ enum class GuestScreen : std::uint8_t
     Countdown,
     Capturing,
     Preview,
+    /// The camera went away during a session. Guests wait while it reconnects.
+    WaitingForCamera,
 };
 
 /// A preview is delivered once per capture and moved to its receiver, which owns it from then on.
@@ -48,6 +51,8 @@ struct GuestState
     std::optional<std::string> active_session;
     int countdown_remaining{0};
     std::optional<std::uint64_t> preview_id;
+    /// Connecting until the camera reports. Sessions only start while it is Ok.
+    DeviceHealth camera_health{DeviceHealth::Connecting};
     std::uint64_t revision{0};
 };
 } // namespace Pbox

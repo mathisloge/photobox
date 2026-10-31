@@ -45,6 +45,14 @@ Photobox::Photobox(Runtime runtime, Camera &camera, PhotoboxConfig config)
     , config_{std::move(config)}
 {
     state_.sessions = config_.sessions;
+    // The camera reports right away and then from its own thread. Once the box
+    // shuts down, late reports are dropped instead of starting new work.
+    camera_.setHealthObserver([this](DeviceHealth health) {
+        if (not stopping_)
+        {
+            onCore([this, health] { handleHealth(health); });
+        }
+    });
 }
 
 Photobox::~Photobox()
@@ -107,6 +115,11 @@ void Photobox::handleStart(const std::string &session_id)
     {
         return;
     }
+    if (state_.camera_health != DeviceHealth::Ok)
+    {
+        LOG_INFO(logger_photobox(), "Ignoring a start while the camera is not ready");
+        return;
+    }
     const bool known =
         std::ranges::any_of(config_.sessions, [&](const SessionDescription &s) { return s.id == session_id; });
     if (not known)
@@ -115,6 +128,7 @@ void Photobox::handleStart(const std::string &session_id)
         return;
     }
     state_.active_session = session_id;
+    ++phase_;
     if (config_.countdown <= std::chrono::seconds::zero())
     {
         capture();
@@ -131,7 +145,11 @@ void Photobox::tick()
 {
     // Ticks follow fixed deadlines, so a busy core does not stretch the countdown.
     next_tick_ += std::chrono::seconds{1};
-    onCoreAt(next_tick_, [this] {
+    onCoreAt(next_tick_, [this, phase = phase_] {
+        if (phase != phase_)
+        {
+            return;
+        }
         if (state_.countdown_remaining > 1)
         {
             --state_.countdown_remaining;
@@ -145,11 +163,99 @@ void Photobox::tick()
     });
 }
 
+void Photobox::handleHealth(DeviceHealth health)
+{
+    if (state_.camera_health == health)
+    {
+        return;
+    }
+    state_.camera_health = health;
+    const bool in_session = state_.screen == GuestScreen::Countdown or state_.screen == GuestScreen::Capturing;
+    if (health != DeviceHealth::Ok and in_session)
+    {
+        // The countdown pauses and a running capture is stopped. Guests wait
+        // for the camera, but not forever.
+        resume_screen_ = state_.screen;
+        ++phase_;
+        stopCaptureAttempt();
+        state_.screen = GuestScreen::WaitingForCamera;
+        publish();
+        onCoreAt(runtime_.core.now() + config_.camera_recovery_timeout, [this, phase = phase_] {
+            if (phase == phase_ and state_.screen == GuestScreen::WaitingForCamera)
+            {
+                LOG_WARNING(logger_photobox(), "The camera did not come back, the session ends");
+                returnToIdle();
+            }
+        });
+        return;
+    }
+    if (health == DeviceHealth::Ok and state_.screen == GuestScreen::WaitingForCamera)
+    {
+        state_.screen = resume_screen_;
+        ++phase_;
+        publish();
+        if (state_.screen == GuestScreen::Countdown)
+        {
+            next_tick_ = runtime_.core.now();
+            tick();
+        }
+        else
+        {
+            startCaptureAttempt();
+        }
+        return;
+    }
+    publish();
+}
+
 void Photobox::capture()
 {
     state_.screen = GuestScreen::Capturing;
     state_.countdown_remaining = 0;
     publish();
+    startCaptureAttempt();
+}
+
+void Photobox::startCaptureAttempt()
+{
+    current_attempt_ = next_attempt_id_++;
+    attempt_stop_ = std::make_shared<stdexec::inplace_stop_source>();
+    // Started on the core, so the coroutine resumes there after every await.
+    scope_.spawn(stdexec::starts_on(runtime_.core, captureAttempt(current_attempt_, attempt_stop_)) |
+                 stdexec::upon_error([this](std::exception_ptr error) noexcept {
+                     // The coroutine runs on the core, so this does too.
+                     LOG_ERROR(logger_photobox(), "Showing the preview failed: {}", describe(error));
+                     returnToIdle();
+                 }));
+}
+
+void Photobox::stopCaptureAttempt()
+{
+    if (attempt_stop_ != nullptr)
+    {
+        attempt_stop_->request_stop();
+        attempt_stop_.reset();
+    }
+    current_attempt_ = 0;
+}
+
+namespace
+{
+struct ForwardStop
+{
+    stdexec::inplace_stop_source *target;
+    void operator()() const noexcept
+    {
+        target->request_stop();
+    }
+};
+} // namespace
+
+exec::task<void> Photobox::captureAttempt(std::uint64_t attempt, std::shared_ptr<stdexec::inplace_stop_source> stop)
+{
+    // Shutting the box down stops the attempt too.
+    auto outer = co_await stdexec::read_env(stdexec::get_stop_token);
+    const stdexec::stop_callback_for_t<decltype(outer), ForwardStop> forward_stop{outer, ForwardStop{stop.get()}};
 
     std::optional<CaptureSender> request;
     try
@@ -160,7 +266,7 @@ void Photobox::capture()
     {
         LOG_WARNING(logger_photobox(), "The camera refused the capture: {}", describe(std::current_exception()));
         returnToIdle();
-        return;
+        co_return;
     }
     // A camera may give up on its own, for example when it disconnects. That
     // must end the session like any other failure instead of leaving it stuck.
@@ -176,38 +282,44 @@ void Photobox::capture()
                        return Result<EncodedImage>{std::unexpected(std::string{"the camera did not answer in time"})};
                    });
 
-    scope_.spawn(
-        exec::when_any(std::move(from_camera), std::move(timeout)) | stdexec::continues_on(runtime_.workers) |
-        stdexec::then([size = config_.preview_size](Result<EncodedImage> photo) noexcept -> Result<PixelBuffer> {
-            if (not photo.has_value())
-            {
-                return std::unexpected(std::move(photo.error()));
-            }
-            try
-            {
-                // Only a screen-sized preview is kept. The camera bytes are
-                // dropped here until storage takes them over.
-                return decodeJpegScaled(photo->bytes(), size);
-            }
-            catch (...)
-            {
-                return std::unexpected(describe(std::current_exception()));
-            }
-        }) |
-        stdexec::continues_on(runtime_.core) | stdexec::then([this](Result<PixelBuffer> preview) {
-            if (not preview.has_value())
-            {
-                LOG_WARNING(logger_photobox(), "The capture failed: {}", preview.error());
-                returnToIdle();
-                return;
-            }
-            showPreview(std::move(*preview));
-        }) |
-        stdexec::upon_error([this](std::exception_ptr error) noexcept {
-            // This runs on the core, right after the step that failed there.
-            LOG_ERROR(logger_photobox(), "Showing the preview failed: {}", describe(error));
-            returnToIdle();
-        }));
+    // A stopped attempt ends here without running anything below.
+    auto photo = co_await stdexec::write_env(exec::when_any(std::move(from_camera), std::move(timeout)),
+                                             stdexec::prop{stdexec::get_stop_token, stop->get_token()});
+    if (attempt != current_attempt_)
+    {
+        co_return;
+    }
+    if (not photo.has_value())
+    {
+        LOG_WARNING(logger_photobox(), "The capture failed: {}", photo.error());
+        returnToIdle();
+        co_return;
+    }
+
+    // Only a screen-sized preview is kept. The camera bytes are dropped with
+    // the photo until storage takes them over.
+    auto preview = co_await (stdexec::schedule(runtime_.workers) |
+                             stdexec::then([&photo, size = config_.preview_size]() noexcept -> Result<PixelBuffer> {
+                                 try
+                                 {
+                                     return decodeJpegScaled(photo->bytes(), size);
+                                 }
+                                 catch (...)
+                                 {
+                                     return std::unexpected(describe(std::current_exception()));
+                                 }
+                             }));
+    if (attempt != current_attempt_)
+    {
+        co_return;
+    }
+    if (not preview.has_value())
+    {
+        LOG_WARNING(logger_photobox(), "The capture failed: {}", preview.error());
+        returnToIdle();
+        co_return;
+    }
+    showPreview(std::move(*preview));
 }
 
 void Photobox::showPreview(PixelBuffer image)
@@ -220,11 +332,18 @@ void Photobox::showPreview(PixelBuffer image)
     state_.screen = GuestScreen::Preview;
     state_.preview_id = capture_id;
     publish();
-    onCoreAt(runtime_.core.now() + config_.preview_duration, [this] { returnToIdle(); });
+    onCoreAt(runtime_.core.now() + config_.preview_duration, [this, phase = phase_] {
+        if (phase == phase_)
+        {
+            returnToIdle();
+        }
+    });
 }
 
 void Photobox::returnToIdle()
 {
+    ++phase_;
+    stopCaptureAttempt();
     state_.screen = GuestScreen::Idle;
     state_.active_session.reset();
     state_.countdown_remaining = 0;

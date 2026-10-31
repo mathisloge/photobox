@@ -22,6 +22,8 @@ namespace Pbox
 class ExecutorScheduler
 {
   public:
+    using scheduler_concept = stdexec::scheduler_t;
+
     explicit ExecutorScheduler(Executor &executor) noexcept
         : executor_{&executor}
     {}
