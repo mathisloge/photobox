@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <exec/async_scope.hpp>
@@ -101,12 +102,14 @@ class Photobox
     void showPreview(PixelBuffer image);
     /// Every path out of a session ends here, so the box can never get stuck outside Idle.
     void returnToIdle();
+    /// Only called while idle, so no running session sees its settings change.
     void applyConfig(PhotoboxConfig config);
     void publish();
 
     Runtime runtime_;
     Camera &camera_;
     PhotoboxConfig config_;
+    // Settings that arrived during a session. Only the newest one is kept.
     std::optional<PhotoboxConfig> pending_config_;
     GuestState state_;
     std::uint64_t next_capture_id_{1};

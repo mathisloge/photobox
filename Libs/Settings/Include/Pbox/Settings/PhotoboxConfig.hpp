@@ -4,10 +4,10 @@
 
 #pragma once
 #include <Pbox/Core/Photobox.hpp>
-#include "Settings.hpp"
+#include <Pbox/Settings/Settings.hpp>
 
 namespace Pbox
 {
-/// The part of an event the core runs sessions with. The preview size comes from the screen, not the event.
+/// The sessions and timings of an event, as the core runs them. The preview size comes from the screen.
 PhotoboxConfig toPhotoboxConfig(const EventSettings &event, Size preview_size);
 } // namespace Pbox
