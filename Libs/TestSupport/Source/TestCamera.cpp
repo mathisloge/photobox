@@ -225,4 +225,9 @@ TestCamera::PendingCapture &TestCamera::takeOldest()
     pending_.pop_front();
     return *capture;
 }
+
+ShutdownSender TestCamera::shutdown()
+{
+    return stdexec::just();
+}
 } // namespace Pbox::Testing

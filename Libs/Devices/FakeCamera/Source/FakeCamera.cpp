@@ -71,6 +71,12 @@ FakeCamera::~FakeCamera()
     }
 }
 
+ShutdownSender FakeCamera::shutdown()
+{
+    scope_.request_stop();
+    return scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; });
+}
+
 CaptureSender FakeCamera::capture()
 {
     const auto seed = ++capture_counter_;

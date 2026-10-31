@@ -23,6 +23,10 @@ using CaptureCompletions = stdexec::completion_signatures<stdexec::set_value_t(E
 using CaptureReceiver = exec::any_receiver<CaptureCompletions, StopQuery>;
 using CaptureSender = exec::any_sender<CaptureReceiver>;
 
+/// Shutting a camera down cannot fail, so the sender only completes with a value.
+using ShutdownSender =
+    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t()>, StopQuery>>;
+
 using LiveViewSink = std::move_only_function<void(PooledFrame)>;
 
 /**
@@ -65,5 +69,13 @@ class Camera
      * lock around it.
      */
     virtual void setHealthObserver(HealthObserver observer) = 0;
+
+    /**
+     * Stops all camera work and releases the device.
+     *
+     * It must complete before the camera is destroyed, because camera work
+     * would otherwise outlive the camera. No other call is allowed afterwards.
+     */
+    virtual ShutdownSender shutdown() = 0;
 };
 } // namespace Pbox

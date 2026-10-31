@@ -119,16 +119,7 @@ class GPhoto2Camera final : public Camera, public CameraSettings
      * and the device is closed on the camera thread. Stop the captures you still
      * wait for before calling this. No other call is allowed afterwards.
      */
-    auto shutdown()
-    {
-        stopping_ = true;
-        scope_.request_stop();
-        // The hop to the camera thread ignores the caller's stop, because a
-        // shutdown that ends stopped would leave the device open.
-        return stdexec::write_env(scope_.on_empty() | stdexec::continues_on(camera_thread_) |
-                                      stdexec::then([this]() noexcept { finishShutdown(); }),
-                                  stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
-    }
+    ShutdownSender shutdown() override;
 
   private:
     template <class Receiver>

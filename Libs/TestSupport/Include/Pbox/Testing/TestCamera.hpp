@@ -35,6 +35,8 @@ class TestCamera final : public Camera
     CaptureSender capture() override;
     void setLiveViewSink(LiveViewSink sink) override;
     void setHealthObserver(HealthObserver observer) override;
+    /// Nothing runs in the background, so there is nothing to wait for.
+    ShutdownSender shutdown() override;
 
     /// Starts as Ok. The observer only hears about real changes.
     void setHealth(DeviceHealth health);

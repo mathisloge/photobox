@@ -55,11 +55,7 @@ class FakeCamera final : public Camera, public CameraSettings
     void setDesiredSettings(std::map<std::string, std::string> settings) override;
 
     /// Stops the frame loop. Completes once no frame work is left. No other call is allowed afterwards.
-    auto shutdown()
-    {
-        scope_.request_stop();
-        return scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; });
-    }
+    ShutdownSender shutdown() override;
 
   private:
     void scheduleNextFrame();

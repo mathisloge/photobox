@@ -230,6 +230,19 @@ GPhoto2Camera::~GPhoto2Camera()
     }
 }
 
+ShutdownSender GPhoto2Camera::shutdown()
+{
+    stopping_ = true;
+    scope_.request_stop();
+    // The hop to the camera thread ignores the caller's stop, because a
+    // shutdown that ends stopped would leave the device open. Its stopped path
+    // therefore never runs. It still closes the device rather than leak it.
+    return stdexec::write_env(scope_.on_empty() | stdexec::continues_on(camera_thread_) |
+                                  stdexec::then([this]() noexcept { finishShutdown(); }) |
+                                  stdexec::upon_stopped([this]() noexcept { finishShutdown(); }),
+                              stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+}
+
 CaptureSender GPhoto2Camera::capture()
 {
     return GPhoto2CaptureSender{this};

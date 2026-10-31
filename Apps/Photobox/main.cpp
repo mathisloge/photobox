@@ -7,10 +7,14 @@
 #include <QQmlApplicationEngine>
 #include <QTimer>
 #include <QWindow>
+#include <algorithm>
+#include <array>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <Pbox/Core/AsioExecutor.hpp>
 #include <Pbox/Core/Photobox.hpp>
@@ -52,6 +56,43 @@ class ShutdownGuard
     std::function<void()> &shutdown_;
 };
 
+// One camera the app can run. The camera thread is only used by cameras that
+// block on their device.
+struct CameraBackend
+{
+    std::string_view name;
+    std::unique_ptr<Pbox::Camera> (*make)(Pbox::ExecutorScheduler camera_thread, Pbox::Runtime runtime);
+};
+
+// Supporting another camera means adding it here. The first one is the default.
+constexpr std::array kCameraBackends{
+    CameraBackend{
+        .name = "gphoto2",
+        .make = [](Pbox::ExecutorScheduler camera_thread, Pbox::Runtime runtime) -> std::unique_ptr<Pbox::Camera> {
+            return std::make_unique<Pbox::GPhoto2Camera>(
+                camera_thread, runtime, Pbox::GPhoto2::makeLibGPhoto2Factory());
+        }},
+    CameraBackend{.name = "fake",
+                  .make = [](Pbox::ExecutorScheduler /*camera_thread*/, Pbox::Runtime runtime)
+                      -> std::unique_ptr<Pbox::Camera> { return std::make_unique<Pbox::FakeCamera>(runtime); }},
+};
+
+const CameraBackend *findCameraBackend(std::string_view name)
+{
+    const auto it = std::ranges::find(kCameraBackends, name, &CameraBackend::name);
+    return it == kCameraBackends.end() ? nullptr : &*it;
+}
+
+QString cameraBackendNames()
+{
+    QStringList names;
+    for (const auto &backend : kCameraBackends)
+    {
+        names.append(QString::fromUtf8(backend.name));
+    }
+    return names.join(QStringLiteral(", "));
+}
+
 // Until settings arrive, the skeleton offers two fixed sessions.
 Pbox::PhotoboxConfig skeletonConfig()
 {
@@ -69,9 +110,9 @@ int run(int argc, char *argv[])
     const QCommandLineOption fullscreen_option{QStringList{QStringLiteral("f"), QStringLiteral("fullscreen")},
                                                QStringLiteral("Show the guest screen in fullscreen.")};
     const QCommandLineOption camera_option{QStringLiteral("camera"),
-                                           QStringLiteral("The camera to use: gphoto2 or fake."),
+                                           QStringLiteral("The camera to use: %1.").arg(cameraBackendNames()),
                                            QStringLiteral("camera"),
-                                           QStringLiteral("gphoto2")};
+                                           QString::fromUtf8(kCameraBackends.front().name)};
     const QCommandLineOption quit_option{QStringLiteral("quit-after-ms"),
                                          QStringLiteral("Quit after the given time. Used by the smoke test."),
                                          QStringLiteral("milliseconds")};
@@ -97,10 +138,11 @@ int run(int argc, char *argv[])
             return EXIT_FAILURE;
         }
     }
-    const auto camera_kind = parser.value(camera_option);
-    if (camera_kind != QStringLiteral("gphoto2") and camera_kind != QStringLiteral("fake"))
+    const auto camera_name = parser.value(camera_option).toStdString();
+    const auto *camera_backend = findCameraBackend(camera_name);
+    if (camera_backend == nullptr)
     {
-        LOG_CRITICAL(logger_app(), "--camera must be gphoto2 or fake");
+        LOG_CRITICAL(logger_app(), "--camera must be one of {}", cameraBackendNames().toStdString());
         return EXIT_FAILURE;
     }
 
@@ -114,8 +156,7 @@ int run(int argc, char *argv[])
 
     // Created only after the guard below exists, so a failure while building
     // one of them still shuts down the parts that were already built.
-    std::optional<Pbox::FakeCamera> fake_camera;
-    std::optional<Pbox::GPhoto2Camera> gphoto2_camera;
+    std::unique_ptr<Pbox::Camera> camera;
     std::optional<Pbox::Photobox> photobox;
 
     // Everything that calls into the view model or the bridge stops before
@@ -131,28 +172,15 @@ int run(int argc, char *argv[])
         {
             stdexec::sync_wait(photobox->shutdown());
         }
-        if (fake_camera.has_value())
+        if (camera != nullptr)
         {
-            stdexec::sync_wait(fake_camera->shutdown());
-        }
-        if (gphoto2_camera.has_value())
-        {
-            stdexec::sync_wait(gphoto2_camera->shutdown());
+            stdexec::sync_wait(camera->shutdown());
         }
         Pbox::Ui::Backend::setInstance(nullptr);
     };
     const ShutdownGuard shutdown_before_exit{shutdown};
 
-    Pbox::Camera *camera{nullptr};
-    if (camera_kind == QStringLiteral("fake"))
-    {
-        camera = &fake_camera.emplace(runtime);
-    }
-    else
-    {
-        camera = &gphoto2_camera.emplace(
-            Pbox::ExecutorScheduler{camera_thread}, runtime, Pbox::GPhoto2::makeLibGPhoto2Factory());
-    }
+    camera = camera_backend->make(Pbox::ExecutorScheduler{camera_thread}, runtime);
     photobox.emplace(runtime, *camera, skeletonConfig());
 
     int exit_code{EXIT_FAILURE};
