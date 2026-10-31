@@ -305,7 +305,7 @@ TEST_CASE("a session cannot start while the camera is not ready", "[photobox][re
     REQUIRE(f.last().camera_health == Pbox::DeviceHealth::Connecting);
 }
 
-TEST_CASE("losing the camera during the countdown waits and then continues", "[photobox][recovery]")
+TEST_CASE("losing the camera during the countdown waits and then counts down again", "[photobox][recovery]")
 {
     Fixture f;
     f.start();
@@ -320,8 +320,8 @@ TEST_CASE("losing the camera during the countdown waits and then continues", "[p
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.manual.executor.runReady();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
-    REQUIRE(f.last().countdown_remaining == 2);
-    f.advance(1s);
+    REQUIRE(f.last().countdown_remaining == 3);
+    f.advance(2s);
     REQUIRE(f.last().countdown_remaining == 1);
     f.advance(1s);
     REQUIRE(f.last().screen == GuestScreen::Capturing);
@@ -339,6 +339,8 @@ TEST_CASE("losing the camera during a capture asks again after the reconnect", "
     REQUIRE(f.camera.pendingCaptures() == 0);
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    f.advance(3s);
     REQUIRE(f.last().screen == GuestScreen::Capturing);
     REQUIRE(f.camera.pendingCaptures() == 1);
     f.camera.completeCapture(cameraPhoto());
@@ -357,6 +359,7 @@ TEST_CASE("a capture timeout does not fire while waiting for the camera", "[phot
     f.advance(20s);
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.manual.executor.runReady();
+    f.advance(3s);
     REQUIRE(f.last().screen == GuestScreen::Capturing);
     REQUIRE(f.camera.pendingCaptures() == 1);
     f.camera.completeCapture(cameraPhoto());
@@ -377,6 +380,56 @@ TEST_CASE("a camera that does not come back ends the session", "[photobox][recov
     f.manual.executor.runReady();
     f.start();
     REQUIRE(f.last().screen == GuestScreen::Countdown);
+}
+
+TEST_CASE("a camera that keeps dropping out still ends the session in time", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    int rounds{0};
+    // Every round loses the camera during the capture and gets it back 5 s later.
+    while (f.last().screen != GuestScreen::Idle and rounds < 10)
+    {
+        f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+        f.manual.executor.runReady();
+        f.advance(5s);
+        f.camera.setHealth(Pbox::DeviceHealth::Ok);
+        f.manual.executor.runReady();
+        f.advance(3s);
+        ++rounds;
+    }
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    // The deadline is 30 s after the first loss. The fourth round gets the
+    // camera back just before it, so the loss in the fifth round ends the session.
+    REQUIRE(rounds == 5);
+}
+
+TEST_CASE("each shot gets the full recovery time", "[photobox][recovery]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    f.advance(20s);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.manual.executor.runReady();
+    f.advance(3s);
+    f.camera.completeCapture(cameraPhoto());
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Preview);
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+
+    // The next session starts with a fresh deadline, not the one left over.
+    f.start();
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.manual.executor.runReady();
+    f.advance(25s);
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
 }
 
 TEST_CASE("health changes are published", "[photobox][recovery]")
@@ -422,6 +475,7 @@ TEST_CASE("a late photo from a stopped capture attempt is ignored", "[photobox][
     REQUIRE(f.previews.empty());
     f.camera.setHealth(Pbox::DeviceHealth::Ok);
     f.manual.executor.runReady();
+    f.advance(3s);
     REQUIRE(f.camera.pendingCaptures() == 1);
     f.camera.completeCapture(cameraPhoto());
     f.manual.executor.runReady();

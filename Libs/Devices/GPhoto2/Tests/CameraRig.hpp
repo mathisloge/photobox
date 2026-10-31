@@ -33,7 +33,13 @@ inline std::exception_ptr busy()
     return std::make_exception_ptr(Pbox::GPhoto2::Error{"I/O in progress", Pbox::GPhoto2::Error::kBusy});
 }
 
-/// Any other device error, which means the camera is gone.
+/// What a Canon answers when autofocus finds nothing to focus on. The camera stays usable.
+inline std::exception_ptr focusFailed()
+{
+    return std::make_exception_ptr(Pbox::GPhoto2::Error{"Canon EOS Auto-Focus failed, could not capture.", -1});
+}
+
+/// An I/O error, which means the camera is gone.
 inline std::exception_ptr broken()
 {
     return std::make_exception_ptr(Pbox::GPhoto2::Error{"I/O problem", -7});

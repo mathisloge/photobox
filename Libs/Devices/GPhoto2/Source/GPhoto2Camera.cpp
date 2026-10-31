@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Devices/GPhoto2/GPhoto2Camera.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <format>
@@ -165,6 +166,9 @@ void stopUnlessClaimed(Detail::CaptureRequest &request) noexcept
         request.stop();
     }
 }
+
+// The curated id that focusNow() drives.
+constexpr std::string_view kAutofocusAction = "autofocus";
 
 void requireKnownSetting(std::string_view id)
 {
@@ -341,7 +345,13 @@ exec::task<void> GPhoto2Camera::connect()
     }
     if (failure)
     {
-        LOG_ERROR(logger_gphoto2_camera(), "The camera could not be opened: {}", describe(failure));
+        // Retries happen every second, so only a new reason is worth an error line.
+        auto reason = describe(failure);
+        if (reason != last_connect_error_)
+        {
+            LOG_ERROR(logger_gphoto2_camera(), "The camera could not be opened: {}", reason);
+            last_connect_error_ = std::move(reason);
+        }
         setHealth(DeviceHealth::Error);
         co_await camera_thread_.schedule_after(options_.reconnect_interval);
         co_return;
@@ -353,6 +363,7 @@ exec::task<void> GPhoto2Camera::connect()
         co_return;
     }
     LOG_INFO(logger_gphoto2_camera(), "Connected to {}", device_->model());
+    last_connect_error_.clear();
     preview_failures_ = 0;
     // Applied before reporting Ok, so the first photo already uses the event's settings.
     applyDesiredSettings();
@@ -365,6 +376,7 @@ exec::task<void> GPhoto2Camera::captureOldest()
     std::optional<EncodedImage> photo;
     std::exception_ptr failure;
     bool busy{false};
+    bool lost{false};
     try
     {
         photo = device_->capturePhoto();
@@ -373,6 +385,7 @@ exec::task<void> GPhoto2Camera::captureOldest()
     {
         failure = std::current_exception();
         busy = error.busy();
+        lost = error.deviceLost();
     }
     catch (...)
     {
@@ -387,6 +400,12 @@ exec::task<void> GPhoto2Camera::captureOldest()
         if (request->tryClaim())
         {
             request->deliver(std::move(*photo));
+        }
+        else
+        {
+            LOG_WARNING(logger_gphoto2_camera(),
+                        "A photo of {} bytes arrived after its capture was stopped and is dropped",
+                        photo->bytes().size());
         }
         co_return;
     }
@@ -415,12 +434,21 @@ exec::task<void> GPhoto2Camera::captureOldest()
         co_return;
     }
 
-    // Anything else means the camera is gone. The core hears about the loss
-    // before the failure, so it waits for the camera instead of giving up.
-    LOG_WARNING(logger_gphoto2_camera(), "Taking a photo failed, reconnecting: {}", describe(failure));
     queue_.pop_front();
     busy_since_.reset();
-    dropDevice();
+    if (lost)
+    {
+        // The core hears about the loss before the failure, so it waits for
+        // the camera instead of giving up.
+        LOG_WARNING(logger_gphoto2_camera(), "Taking a photo failed, reconnecting: {}", describe(failure));
+        dropDevice();
+    }
+    else
+    {
+        // The camera is still there, for example after a failed autofocus.
+        // Only this photo fails, and the next one may work.
+        LOG_WARNING(logger_gphoto2_camera(), "The camera could not take the photo: {}", describe(failure));
+    }
     if (request->tryClaim())
     {
         request->fail(failure);
@@ -435,14 +463,21 @@ exec::task<void> GPhoto2Camera::previewOnce()
         preview = device_->capturePreview();
         preview_failures_ = 0;
     }
-    catch (...)
+    catch (const GPhoto2::Error &error)
     {
-        LOG_DEBUG(logger_gphoto2_camera(), "A live view frame failed: {}", describe(std::current_exception()));
-        if (++preview_failures_ >= options_.preview_failures_before_reconnect)
+        LOG_DEBUG(logger_gphoto2_camera(), "A live view frame failed: {}", error.what());
+        // Other errors only cost a frame. Reconnecting for them would pause
+        // every running countdown for nothing.
+        if (error.deviceLost() and ++preview_failures_ >= options_.preview_failures_before_reconnect)
         {
             LOG_WARNING(logger_gphoto2_camera(), "Live view keeps failing, reconnecting");
             dropDevice();
         }
+        co_return;
+    }
+    catch (const std::exception &error)
+    {
+        LOG_DEBUG(logger_gphoto2_camera(), "A live view frame failed: {}", error.what());
         co_return;
     }
     auto frame = co_await (
@@ -514,9 +549,18 @@ void GPhoto2Camera::applySettingTo(GPhoto2::Device &device, std::string_view id,
 
 void GPhoto2Camera::applyDesiredSettings()
 {
-    // A setting the camera rejects must not keep the camera from being used.
-    for (const auto &[id, value] : desired_settings_)
+    // Applied in the curated order, so a setting that depends on another one
+    // comes after it. Autofocus is an action, not a value an event keeps, so it
+    // is never driven on connect. A setting the camera rejects must not keep
+    // the camera from being used.
+    for (const auto id : kCuratedSettings)
     {
+        const auto it = desired_settings_.find(std::string{id});
+        if (it == desired_settings_.end() or id == kAutofocusAction)
+        {
+            continue;
+        }
+        const auto &value = it->second;
         try
         {
             applySettingTo(*device_, id, value);
@@ -524,6 +568,13 @@ void GPhoto2Camera::applyDesiredSettings()
         catch (const std::exception &error)
         {
             LOG_WARNING(logger_gphoto2_camera(), "Could not set {} to {}: {}", id, value, error.what());
+        }
+    }
+    for (const auto &[id, value] : desired_settings_)
+    {
+        if (not std::ranges::contains(kCuratedSettings, id))
+        {
+            LOG_WARNING(logger_gphoto2_camera(), "Skipping the unknown camera setting {}", id);
         }
     }
 }
@@ -560,7 +611,7 @@ DoneSender GPhoto2Camera::applySetting(std::string id, std::string value)
 
 DoneSender GPhoto2Camera::focusNow()
 {
-    return applySetting("autofocus", "1");
+    return applySetting(std::string{kAutofocusAction}, "1");
 }
 
 void GPhoto2Camera::setDesiredSettings(std::map<std::string, std::string> settings)

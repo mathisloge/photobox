@@ -27,6 +27,13 @@ class Error : public std::runtime_error
     int code() const noexcept;
     /// A busy camera is still connected and may succeed when asked again.
     bool busy() const noexcept;
+    /**
+     * True when the camera or its connection is gone, so only reconnecting helps.
+     *
+     * Other errors leave the camera usable. A Canon reports a failed autofocus
+     * as a plain error, for example, and asking again later may work.
+     */
+    bool deviceLost() const noexcept;
 
   private:
     int code_;

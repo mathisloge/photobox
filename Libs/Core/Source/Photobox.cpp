@@ -128,7 +128,13 @@ void Photobox::handleStart(const std::string &session_id)
         return;
     }
     state_.active_session = session_id;
+    recovery_deadline_.reset();
     ++phase_;
+    startCountdown();
+}
+
+void Photobox::startCountdown()
+{
     if (config_.countdown <= std::chrono::seconds::zero())
     {
         capture();
@@ -175,12 +181,15 @@ void Photobox::handleHealth(DeviceHealth health)
     {
         // The countdown pauses and a running capture is stopped. Guests wait
         // for the camera, but not forever.
-        resume_screen_ = state_.screen;
         ++phase_;
         stopCaptureAttempt();
         state_.screen = GuestScreen::WaitingForCamera;
         publish();
-        onCoreAt(runtime_.core.now() + config_.camera_recovery_timeout, [this, phase = phase_] {
+        if (not recovery_deadline_.has_value())
+        {
+            recovery_deadline_ = runtime_.core.now() + config_.camera_recovery_timeout;
+        }
+        onCoreAt(*recovery_deadline_, [this, phase = phase_] {
             if (phase == phase_ and state_.screen == GuestScreen::WaitingForCamera)
             {
                 LOG_WARNING(logger_photobox(), "The camera did not come back, the session ends");
@@ -191,18 +200,10 @@ void Photobox::handleHealth(DeviceHealth health)
     }
     if (health == DeviceHealth::Ok and state_.screen == GuestScreen::WaitingForCamera)
     {
-        state_.screen = resume_screen_;
+        // Guests have usually turned away while waiting, so the shot starts
+        // over with a full countdown.
         ++phase_;
-        publish();
-        if (state_.screen == GuestScreen::Countdown)
-        {
-            next_tick_ = runtime_.core.now();
-            tick();
-        }
-        else
-        {
-            startCaptureAttempt();
-        }
+        startCountdown();
         return;
     }
     publish();
@@ -338,6 +339,7 @@ void Photobox::showPreview(PixelBuffer image)
     {
         preview_observer_(Preview{.capture_id = capture_id, .image = std::move(image)});
     }
+    recovery_deadline_.reset();
     state_.screen = GuestScreen::Preview;
     state_.preview_id = capture_id;
     publish();
@@ -353,6 +355,7 @@ void Photobox::returnToIdle()
 {
     ++phase_;
     stopCaptureAttempt();
+    recovery_deadline_.reset();
     state_.screen = GuestScreen::Idle;
     state_.active_session.reset();
     state_.countdown_remaining = 0;

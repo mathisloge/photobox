@@ -159,6 +159,7 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     std::deque<std::shared_ptr<Detail::CaptureRequest>> queue_;
     std::optional<Clock::time_point> busy_since_;
     int preview_failures_{0};
+    std::string last_connect_error_;
     LiveViewSink sink_;
     std::map<std::string, std::string> desired_settings_;
 

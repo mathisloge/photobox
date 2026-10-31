@@ -31,6 +31,28 @@ bool Error::busy() const noexcept
     return code_ == kBusy;
 }
 
+bool Error::deviceLost() const noexcept
+{
+    switch (code_)
+    {
+    case GP_ERROR_UNKNOWN_PORT:
+    case GP_ERROR_IO:
+    case GP_ERROR_TIMEOUT:
+    case GP_ERROR_IO_INIT:
+    case GP_ERROR_IO_READ:
+    case GP_ERROR_IO_WRITE:
+    case GP_ERROR_IO_UPDATE:
+    case GP_ERROR_IO_USB_CLEAR_HALT:
+    case GP_ERROR_IO_USB_FIND:
+    case GP_ERROR_IO_USB_CLAIM:
+    case GP_ERROR_IO_LOCK:
+    case GP_ERROR_MODEL_NOT_FOUND:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static_assert(Error::kBusy == GP_ERROR_CAMERA_BUSY);
 static_assert(Error::kNotConnected == GP_ERROR_MODEL_NOT_FOUND);
 

@@ -34,7 +34,8 @@ ApplicationWindow {
 
     CountdownOverlay {
         anchors.centerIn: parent
-        value: window.guest.countdown
+        // A paused countdown keeps its number, which must not show through the waiting overlay.
+        value: window.guest.screen === GuestViewModel.Countdown ? window.guest.countdown : 0
     }
 
     PreviewScreen {

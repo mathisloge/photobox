@@ -38,6 +38,7 @@ photobox_add_tests(
         Tests/FakeDevice.hpp
         Tests/GPhoto2Camera.test.cpp
         Tests/GPhoto2CameraSettings.test.cpp
+        Tests/PhotoboxWithGPhoto2.test.cpp
         Tests/SettingNames.test.cpp
         Tests/Widget.test.cpp
     LIBS Photobox::GPhoto2Camera PkgConfig::gphoto2 Photobox::TestSupport

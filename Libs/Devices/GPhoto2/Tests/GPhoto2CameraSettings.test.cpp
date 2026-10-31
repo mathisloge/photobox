@@ -220,3 +220,11 @@ TEST_CASE("settings work that has not run when shutdown begins completes stopped
     rig.shutdown();
     REQUIRE(was_stopped);
 }
+
+TEST_CASE("desired settings follow the curated order and never drive autofocus", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.camera.setDesiredSettings({{"aperture", "f/4"}, {"autofocus", "1"}, {"iso", "400"}});
+    rig.manual.executor.runReady();
+    REQUIRE(rig.writes() == std::vector<Write>{{"iso", "400"}, {"f-number", "f/4"}});
+}

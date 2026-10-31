@@ -83,6 +83,7 @@ class Photobox
     void onCoreAt(Clock::time_point deadline, Function function);
 
     void handleStart(const std::string &session_id);
+    void startCountdown();
     void handleHealth(DeviceHealth health);
     void tick();
     void capture();
@@ -103,7 +104,9 @@ class Photobox
     // Bumped whenever a session moves on in a way that makes pending ticks and
     // timers meaningless, for example when it starts waiting for the camera.
     std::uint64_t phase_{0};
-    GuestScreen resume_screen_{GuestScreen::Idle};
+    // Taken from the first camera loss of a shot and kept until the shot ends,
+    // so a camera that keeps dropping out cannot hold a session forever.
+    std::optional<Clock::time_point> recovery_deadline_;
     std::uint64_t next_attempt_id_{1};
     std::uint64_t current_attempt_{0};
     // An attempt may finish after a newer one started, so its stop source must

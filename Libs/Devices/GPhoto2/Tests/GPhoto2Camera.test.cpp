@@ -25,6 +25,7 @@ using Pbox::DeviceHealth;
 using Pbox::Testing::broken;
 using Pbox::Testing::busy;
 using Pbox::Testing::FakeFactory;
+using Pbox::Testing::focusFailed;
 using Pbox::Testing::jpeg;
 using Pbox::Testing::Next;
 using Pbox::Testing::Rig;
@@ -347,4 +348,31 @@ TEST_CASE("shutdown finishes even when its caller is already stopping", "[gphoto
         rig.manual.executor,
         stdexec::write_env(rig.camera.shutdown(), stdexec::prop{stdexec::get_stop_token, stop.get_token()}));
     REQUIRE(rig.script->devices_destroyed == 1);
+}
+
+TEST_CASE("a failed autofocus fails the photo but keeps the camera", "[gphoto2camera]")
+{
+    Rig rig;
+    rig.manual.executor.runReady();
+    rig.script->captures.emplace_back(focusFailed());
+    rig.capture();
+    rig.manual.executor.advanceBy(40ms);
+    REQUIRE(rig.failed);
+    REQUIRE(rig.health_log.back() == DeviceHealth::Ok);
+    rig.manual.executor.advanceBy(2s);
+    REQUIRE(rig.script->connects == 1);
+}
+
+TEST_CASE("live view errors that do not mean a lost camera never reconnect", "[gphoto2camera]")
+{
+    Rig rig;
+    for (int i = 0; i < 20; ++i)
+    {
+        rig.script->previews.emplace_back(focusFailed());
+    }
+    rig.script->steady_preview = jpeg({1024, 680});
+    rig.camera.setLiveViewSink([](Pbox::PooledFrame) {});
+    rig.manual.executor.advanceBy(2s);
+    REQUIRE(rig.script->connects == 1);
+    REQUIRE(rig.health_log == std::vector{DeviceHealth::Connecting, DeviceHealth::Ok});
 }
