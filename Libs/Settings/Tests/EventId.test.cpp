@@ -21,7 +21,7 @@ std::string idFor(std::string_view name,
 
 TEST_CASE("ids are readable ascii", "[settings][eventid]")
 {
-    REQUIRE(idFor("Anna & Bén's Hochzeit!", kWedding) == "2026-11-14-anna-b-n-s-hochzeit");
+    REQUIRE(idFor("Anna & Bén's Hochzeit!", kWedding) == "2026-11-14-anna-ben-s-hochzeit");
     REQUIRE(idFor("Sommerfest 2026") == "sommerfest-2026");
 }
 
@@ -29,6 +29,14 @@ TEST_CASE("umlauts are spelled out", "[settings][eventid]")
 {
     REQUIRE(idFor("Übergröße Fußball") == "uebergroesse-fussball");
     REQUIRE(idFor("ÄÖÜ äöü") == "aeoeue-aeoeue");
+}
+
+TEST_CASE("names in other scripts are spelled out", "[settings][eventid]")
+{
+    REQUIRE(idFor("Ελληνικά") == "ellenika");
+    REQUIRE(idFor("Свадьба") == "svad-ba");
+    REQUIRE(idFor("Zażółć gęślą") == "zazolc-gesla");
+    REQUIRE(idFor("婚礼") == "hun-li");
 }
 
 TEST_CASE("an id is never empty", "[settings][eventid]")

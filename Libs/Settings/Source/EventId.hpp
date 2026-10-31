@@ -15,8 +15,9 @@ namespace Pbox
  * A folder name for a new event, such as "2026-11-14-anna-und-ben".
  *
  * It only uses lower-case ASCII letters, digits and dashes, so it is safe on
- * every file system and can never point outside the events folder. German
- * umlauts are spelled out. A name already taken gets a number appended.
+ * every file system and can never point outside the events folder. Names in
+ * any script are spelled out in Latin letters, with German umlauts as "ae",
+ * "oe" and "ue". A name already taken gets a number appended.
  */
 std::string eventIdFor(std::string_view name,
                        std::optional<std::chrono::year_month_day> date,

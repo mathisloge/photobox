@@ -41,7 +41,7 @@ set_source_files_properties(
 target_link_libraries(
     PhotoboxSettings2
     PUBLIC Photobox::Core2
-    PRIVATE simdjson::simdjson
+    PRIVATE simdjson::simdjson ICU::uc ICU::i18n
 )
 
 photobox_add_tests(

@@ -3,66 +3,56 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "EventId.hpp"
-#include <array>
+#include <cstdint>
 #include <format>
+#include <memory>
 #include <utility>
+#include <unicode/translit.h>
+#include <unicode/unistr.h>
 
 namespace Pbox
 {
 namespace
 {
-// The second UTF-8 byte of the German letters after 0xC3, and how they are spelled out.
-constexpr std::array<std::pair<unsigned char, std::string_view>, 7> kSpelledOut{{
-    {0xA4, "ae"}, // ä
-    {0xB6, "oe"}, // ö
-    {0xBC, "ue"}, // ü
-    {0x84, "ae"}, // Ä
-    {0x96, "oe"}, // Ö
-    {0x9C, "ue"}, // Ü
-    {0x9F, "ss"}, // ß
-}};
+// ICU spells out every script in Latin letters. The German rules come first,
+// so "ü" becomes "ue" instead of a plain "u".
+std::string transliterated(std::string_view name)
+{
+    UErrorCode status{U_ZERO_ERROR};
+    const std::unique_ptr<icu::Transliterator> transliterator{
+        icu::Transliterator::createInstance("de-ASCII; Any-Latin; Latin-ASCII; Lower", UTRANS_FORWARD, status)};
+    if (U_FAILURE(status) or transliterator == nullptr)
+    {
+        // Without ICU's data the name keeps only its ASCII letters, which is still a safe id.
+        return std::string{name};
+    }
+    auto text = icu::UnicodeString::fromUTF8(icu::StringPiece{name.data(), static_cast<std::int32_t>(name.size())});
+    transliterator->transliterate(text);
+    std::string result;
+    text.toUTF8String(result);
+    return result;
+}
 
+// Keeps ASCII letters and digits, and turns every other run of characters into one dash.
 std::string slug(std::string_view name)
 {
     std::string result;
     bool pending_dash{false};
-    const auto append = [&](std::string_view text) {
-        if (pending_dash and not result.empty())
+    for (const char c : name)
+    {
+        const bool digit = c >= '0' and c <= '9';
+        const bool lower = c >= 'a' and c <= 'z';
+        const bool upper = c >= 'A' and c <= 'Z';
+        if (not digit and not lower and not upper)
+        {
+            pending_dash = true;
+            continue;
+        }
+        if (std::exchange(pending_dash, false) and not result.empty())
         {
             result += '-';
         }
-        pending_dash = false;
-        result += text;
-    };
-    for (std::size_t i = 0; i < name.size(); ++i)
-    {
-        const auto byte = static_cast<unsigned char>(name[i]);
-        if ((byte >= 'a' and byte <= 'z') or (byte >= '0' and byte <= '9'))
-        {
-            append(std::string_view{&name[i], 1});
-        }
-        else if (byte >= 'A' and byte <= 'Z')
-        {
-            const char lower = static_cast<char>(byte - 'A' + 'a');
-            append(std::string_view{&lower, 1});
-        }
-        else if (byte == 0xC3 and i + 1 < name.size())
-        {
-            const auto next = static_cast<unsigned char>(name[i + 1]);
-            const auto *const spelled =
-                std::ranges::find(kSpelledOut, next, &std::pair<unsigned char, std::string_view>::first);
-            if (spelled != kSpelledOut.end())
-            {
-                append(spelled->second);
-                ++i;
-                continue;
-            }
-            pending_dash = true;
-        }
-        else
-        {
-            pending_dash = true;
-        }
+        result += upper ? static_cast<char>(c - 'A' + 'a') : c;
     }
     return result;
 }
@@ -72,7 +62,7 @@ std::string eventIdFor(std::string_view name,
                        std::optional<std::chrono::year_month_day> date,
                        const std::function<bool(std::string_view)> &taken)
 {
-    auto base = slug(name);
+    auto base = slug(transliterated(name));
     if (base.empty())
     {
         base = "event";

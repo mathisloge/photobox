@@ -12,6 +12,7 @@
   fmt_12,
   nlohmann_json,
   simdjson_5,
+  icu,
   cpptrace,
   stdexec,
   quill-log,
@@ -65,6 +66,7 @@ stdenv.mkDerivation (finalAttrs: {
     fmt_12
     nlohmann_json
     simdjson_5
+    icu
     cpptrace
     stdexec
     quill-log
