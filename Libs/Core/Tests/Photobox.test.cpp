@@ -648,7 +648,12 @@ struct ProbeLog
 {
     std::vector<std::string> calls;
     bool destroyed{false};
-    bool resumed_after_destroy{false};
+};
+
+struct Nothing
+{
+    void operator()() const noexcept
+    {}
 };
 
 class ProbeSession final : public Pbox::Session
@@ -684,10 +689,14 @@ class ProbeSession final : public Pbox::Session
     }
 
   private:
+    // Holds a stop callback on the session's own stop token while it waits, as
+    // a capture does. Its frame is destroyed after the stop, so the session's
+    // stop source must still exist then. Address sanitizer checks that.
     exec::task<void> longWork()
     {
+        auto token = co_await stdexec::read_env(stdexec::get_stop_token);
+        const stdexec::stop_callback_for_t<decltype(token), Nothing> guard{token, Nothing{}};
         co_await context_.runtime().core.schedule_after(std::chrono::hours{1});
-        log_.resumed_after_destroy = log_.destroyed;
     }
 
     Pbox::SessionContext &context_;
@@ -742,9 +751,8 @@ TEST_CASE("a finished session lives until its work is done", "[photobox][session
     manual.executor.runReady();
     photobox.press();
     manual.executor.runReady();
-    // The hour-long wait was stopped, so the session could go without its coroutine ever resuming.
+    // The hour-long wait was stopped, so the session could go once its coroutine was gone.
     REQUIRE(log.destroyed);
-    REQUIRE_FALSE(log.resumed_after_destroy);
     REQUIRE(manual.executor.pendingTimers() == 0);
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }
@@ -760,7 +768,27 @@ TEST_CASE("shutting down stops a running session's work", "[photobox][session]")
     manual.executor.runReady();
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
     REQUIRE(log.destroyed);
-    REQUIRE_FALSE(log.resumed_after_destroy);
+}
+
+TEST_CASE("a session that cannot start leaves the box idle", "[photobox][session]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::PhotoboxConfig config{.sessions = {{.id = "broken", .name = "Broken"}}};
+    config.session_types.emplace("broken", [](Pbox::SessionContext &) -> std::unique_ptr<Pbox::Session> {
+        throw std::runtime_error{"no template"};
+    });
+    Pbox::Photobox photobox{manual.runtime(), camera, std::move(config)};
+    std::vector<Pbox::GuestState> states;
+    photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    manual.executor.runReady();
+    photobox.startSession("broken");
+    manual.executor.runReady();
+    photobox.press();
+    manual.executor.runReady();
+    REQUIRE(states.back().screen == GuestScreen::Idle);
+    REQUIRE_FALSE(states.back().active_session.has_value());
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }
 
 TEST_CASE("a session without a type cannot start", "[photobox][session]")

@@ -77,6 +77,11 @@ class Photobox::SessionHost final : public SessionContext
         return box_.camera_;
     }
 
+    bool cameraReady() const override
+    {
+        return box_.state_.camera_health == DeviceHealth::Ok;
+    }
+
     const SessionTimings &timings() const override
     {
         return timings_;
@@ -130,6 +135,12 @@ class Photobox::SessionHost final : public SessionContext
         return ended_ and pending_ == 0;
     }
 
+    ~SessionHost() override
+    {
+        // The session goes first, while the stop source it may still refer to exists.
+        session.reset();
+    }
+
     std::unique_ptr<Session> session;
 
   private:
@@ -158,8 +169,10 @@ class Photobox::SessionHost final : public SessionContext
         {
             finish();
         }
-        // This may destroy the host, so nothing may touch it afterwards.
-        box_.retireIfDone(*this);
+        // A stopped coroutine's frame is only destroyed after this returns, and
+        // it may still hold a stop callback on this host. Retiring later keeps
+        // the host alive until then.
+        box_.retireLater(*this);
     }
 
     Photobox &box_;
@@ -219,7 +232,7 @@ void Photobox::press()
 void Photobox::configure(PhotoboxConfig config)
 {
     onCore([this, config = std::move(config)]() mutable {
-        if (state_.screen == GuestScreen::Idle)
+        if (current_ == nullptr)
         {
             applyConfig(std::move(config));
             publish();
@@ -264,7 +277,7 @@ SessionTimings Photobox::timings() const
 
 void Photobox::handleStart(const std::string &session_id)
 {
-    if (state_.screen != GuestScreen::Idle)
+    if (current_ != nullptr)
     {
         return;
     }
@@ -284,8 +297,18 @@ void Photobox::handleStart(const std::string &session_id)
     auto &host = *hosts_.emplace_back(std::make_unique<SessionHost>(*this, timings()));
     current_ = &host;
     state_.active_session = session_id;
-    host.session = type->second(host);
-    host.session->start();
+    try
+    {
+        host.session = type->second(host);
+        host.session->start();
+    }
+    catch (...)
+    {
+        // A session that cannot start must not leave the box stuck outside Idle.
+        LOG_ERROR(
+            logger_photobox(), "The session '{}' could not start: {}", session_id, describe(std::current_exception()));
+        host.finish();
+    }
 }
 
 void Photobox::handleHealth(DeviceHealth health)
@@ -311,6 +334,12 @@ void Photobox::handleHealth(DeviceHealth health)
 
 void Photobox::sessionPublished(SessionView view)
 {
+    // Only the box decides that it is idle, so a session cannot claim it.
+    if (view.screen == GuestScreen::Idle)
+    {
+        LOG_ERROR(logger_photobox(), "A session tried to show the idle screen, which is ignored");
+        return;
+    }
     state_.screen = view.screen;
     state_.countdown_remaining = view.countdown_remaining;
     state_.shot = view.shot;
@@ -328,6 +357,11 @@ void Photobox::sessionFinished(SessionHost &host)
         returnToIdle();
     }
     // Retired later, because the session may still be on the stack right now.
+    retireLater(host);
+}
+
+void Photobox::retireLater(SessionHost &host)
+{
     onCore([this, retired = &host] {
         const auto it = std::ranges::find_if(hosts_, [&](const auto &entry) { return entry.get() == retired; });
         if (it != hosts_.end())

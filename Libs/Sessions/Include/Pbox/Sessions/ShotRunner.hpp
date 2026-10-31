@@ -53,6 +53,7 @@ class ShotRunner
 
   private:
     void startCountdown();
+    void waitForCamera();
     void tick();
     void capture();
     void startAttempt();

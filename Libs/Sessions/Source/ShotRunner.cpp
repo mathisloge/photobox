@@ -52,6 +52,12 @@ void ShotRunner::start(std::optional<Size> slot)
     active_ = true;
     recovery_deadline_.reset();
     ++phase_;
+    // The camera may have gone away between two shots. Then the shot waits for it like any other.
+    if (not context_.cameraReady())
+    {
+        waitForCamera();
+        return;
+    }
     startCountdown();
 }
 
@@ -136,6 +142,11 @@ void ShotRunner::cameraLost()
     // the camera, but not forever.
     ++phase_;
     stopAttempt();
+    waitForCamera();
+}
+
+void ShotRunner::waitForCamera()
+{
     view_.screen = GuestScreen::WaitingForCamera;
     context_.publish(view_);
     const auto now = context_.runtime().core.now();

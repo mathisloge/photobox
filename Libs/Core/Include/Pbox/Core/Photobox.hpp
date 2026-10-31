@@ -106,6 +106,8 @@ class Photobox
     void sessionFinished(SessionHost &host);
     /// Destroys a session once it has ended and nothing it started is still running.
     void retireIfDone(SessionHost &host);
+    /// Checks a host on a later turn of the core, when nothing of it is on the stack any more.
+    void retireLater(SessionHost &host);
     std::uint64_t deliverPreview(PixelBuffer image);
     SessionTimings timings() const;
     /// Every path out of a session ends here, so the box can never get stuck outside Idle.

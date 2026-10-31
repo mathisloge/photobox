@@ -143,10 +143,13 @@ class CollageSession final : public Session
         auto preview = co_await (
             stdexec::schedule(context_.runtime().workers) |
             stdexec::then(
-                [this, size = context_.timings().preview_size]() noexcept -> std::expected<PixelBuffer, std::string> {
+                [&collage_template = plan_.collage,
+                 photos = std::move(photos_),
+                 size = context_.timings().preview_size]() noexcept -> std::expected<PixelBuffer, std::string> {
                     try
                     {
-                        const auto collage = renderCollage(plan_.collage, photos_);
+                        // The photos belong to the render now, so nothing else touches them on the worker.
+                        const auto collage = renderCollage(collage_template, photos);
                         return decodeJpegScaled(collage.bytes(), size);
                     }
                     catch (...)

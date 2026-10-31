@@ -384,3 +384,39 @@ TEST_CASE("single sessions report one shot", "[collage]")
     REQUIRE(f.last().screen == GuestScreen::Preview);
     REQUIRE(f.last().shot_preview_ids.empty());
 }
+
+TEST_CASE("a camera lost while waiting for the next press is waited for", "[collage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Manual)};
+    f.start();
+    f.takeShot(solid({255, 0, 0}));
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::WaitingForPress);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.settle();
+    f.photobox.press();
+    f.settle();
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    REQUIRE(f.last().shot == 2);
+    f.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.settle();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    f.takeShot(solid({0, 255, 0}));
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::Preview);
+}
+
+TEST_CASE("a camera lost while a photo is shown is waited for before the next one", "[collage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.takeShot(solid({255, 0, 0}));
+    REQUIRE(f.last().screen == GuestScreen::ShotPreview);
+    f.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::WaitingForCamera);
+    REQUIRE(f.camera.pendingCaptures() == 0);
+    // It is not the camera's fault if it stays away, so the wait has a deadline like any other.
+    f.advance(30s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+}

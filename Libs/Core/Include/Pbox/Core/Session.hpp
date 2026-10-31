@@ -62,6 +62,8 @@ class SessionContext
 
     virtual Runtime runtime() const = 0;
     virtual Camera &camera() = 0;
+    /// True while the camera can take photos, so a session can wait before it starts a shot.
+    virtual bool cameraReady() const = 0;
     virtual const SessionTimings &timings() const = 0;
 
     /// Runs the action on the core after the delay, unless the session has ended by then.
