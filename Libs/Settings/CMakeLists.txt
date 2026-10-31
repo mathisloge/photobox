@@ -17,7 +17,8 @@ target_sources(
                 Include/Pbox/Settings/Json.hpp
                 Include/Pbox/Settings/Settings.hpp
                 Include/Pbox/Settings/SettingsProblem.hpp
-    PRIVATE Source/Json.cpp Source/SettingsProblem.cpp
+                Include/Pbox/Settings/Validation.hpp
+    PRIVATE Source/Json.cpp Source/SettingsProblem.cpp Source/Validation.cpp
 )
 # Reflection stays in this one file, because clangd and clang-tidy cannot parse it.
 set_source_files_properties(
@@ -32,6 +33,6 @@ target_link_libraries(
 
 photobox_add_tests(
     Settings2Tests
-    SOURCES Tests/Json.test.cpp
+    SOURCES Tests/Json.test.cpp Tests/Validation.test.cpp
     LIBS Photobox::Settings2
 )

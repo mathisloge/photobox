@@ -1,0 +1,95 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <chrono>
+#include <string>
+#include <vector>
+#include <Pbox/Settings/Validation.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace std::chrono_literals;
+
+namespace
+{
+// The field and message of every problem, so a test can compare them at once.
+std::vector<std::pair<std::string, std::string>> problemsOf(const Pbox::EventSettings &event)
+{
+    std::vector<std::pair<std::string, std::string>> result;
+    for (const auto &problem : Pbox::validate(event))
+    {
+        result.emplace_back(problem.field, problem.message);
+    }
+    return result;
+}
+} // namespace
+
+TEST_CASE("the default event is valid", "[settings][validation]")
+{
+    REQUIRE(Pbox::validate(Pbox::EventSettings{}).empty());
+}
+
+TEST_CASE("an event needs at least one session", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.sessions.clear();
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"sessions", "add at least one session"}});
+}
+
+TEST_CASE("session ids must be set and unique", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "", .name = "A"}, {.id = "single", .name = "B"}, {.id = "single", .name = "C"}};
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"sessions[0].id", "must not be empty"},
+                                                             {"sessions[2].id", "'single' is used twice"}});
+}
+
+TEST_CASE("session names must be set", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "single", .name = ""}};
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"sessions[0].name", "must not be empty"}});
+}
+
+TEST_CASE("durations must not be negative", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.countdown = -1s;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"countdown", "must not be negative"}});
+    // No countdown is fine, the box then takes the photo at once.
+    event.countdown = 0s;
+    REQUIRE(Pbox::validate(event).empty());
+}
+
+TEST_CASE("timeouts must be at least one second", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.preview_duration = 0s;
+    event.capture_timeout = 0s;
+    event.camera_recovery_timeout = -5s;
+    REQUIRE(problemsOf(event) ==
+            std::vector<std::pair<std::string, std::string>>{{"preview_duration", "must be at least 1 second"},
+                                                             {"capture_timeout", "must be at least 1 second"},
+                                                             {"camera_recovery_timeout", "must be at least 1 second"}});
+}
+
+TEST_CASE("camera values use the curated ids", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.camera = {{"iso", "400"}, {"whitebalance", "Auto"}, {"autofocus", "1"}};
+    REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
+                                     {"camera.autofocus", "autofocus is an action and cannot be stored"},
+                                     {"camera.whitebalance", "not a camera setting the box knows"}});
+}
+
+TEST_CASE("all problems are reported together", "[settings][validation]")
+{
+    Pbox::EventSettings event;
+    event.countdown = -1s;
+    event.sessions = {{.id = "", .name = ""}};
+    REQUIRE(Pbox::validate(event).size() == 3);
+}
