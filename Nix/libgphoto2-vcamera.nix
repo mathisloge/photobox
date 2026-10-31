@@ -9,7 +9,7 @@
 libgphoto2.overrideAttrs (old: {
   pname = "libgphoto2-vcamera";
   configureFlags = (old.configureFlags or [ ]) ++ [ "--enable-vusb" ];
-  # The udev rules and camera list of the regular package are not needed here.
+  # The install check expects the full set of drivers, which this build removes.
   doInstallCheck = false;
   postInstall = ''
     find $out/lib/libgphoto2_port -name '*.so' ! -name 'vusb.so' -delete

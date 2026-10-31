@@ -64,6 +64,9 @@ if(BUILD_TESTING AND PHOTOBOX_VCAMERA_PREFIX)
             "PHOTOBOX_VCAMERA_PREFIX does not contain the virtual camera drivers"
         )
     endif()
+    # Only one libgphoto2 version is ever installed under the prefix.
+    list(GET vcamera_iolib 0 vcamera_iolib)
+    list(GET vcamera_camlib 0 vcamera_camlib)
     cmake_path(GET vcamera_iolib PARENT_PATH vcamera_iolibs)
     cmake_path(GET vcamera_camlib PARENT_PATH vcamera_camlibs)
     photobox_add_tests(

@@ -5,9 +5,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <Pbox/Devices/GPhoto2/Device.hpp>
 #include <Pbox/Devices/GPhoto2/SettingNames.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
@@ -25,10 +27,11 @@ class CameraFolder
 {
   public:
     CameraFolder()
-        : path_{std::filesystem::temp_directory_path() /
-                ("pbox-vcamera-" + std::to_string(reinterpret_cast<std::uintptr_t>(this)))}
     {
-        std::filesystem::create_directories(path_);
+        std::string pattern = (std::filesystem::temp_directory_path() / "pbox-vcamera-XXXXXX").string();
+        // mkdtemp picks a name no other test run can be using.
+        REQUIRE(mkdtemp(pattern.data()) != nullptr);
+        path_ = pattern;
         const auto jpeg = Pbox::encodeJpeg(Pbox::makeTestPattern({1200, 800}, 9).view());
         std::ofstream file{path_ / "photo.jpg", std::ios::binary};
         file.write(reinterpret_cast<const char *>(jpeg.bytes().data()),
@@ -41,6 +44,7 @@ class CameraFolder
     CameraFolder &operator=(CameraFolder &&) = delete;
     ~CameraFolder()
     {
+        unsetenv("VCAMERADIR");
         std::error_code ignored;
         std::filesystem::remove_all(path_, ignored);
     }
