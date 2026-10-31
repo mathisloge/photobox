@@ -53,6 +53,8 @@ if(BUILD_TESTING AND PHOTOBOX_HARDWARE_TESTS)
         GPhoto2HardwareTests
         SOURCES Tests/Hardware.test.cpp
         LIBS Photobox::GPhoto2Camera
+        # There is one camera, so its tests must never overlap.
+        RESOURCE_LOCK camera
     )
 endif()
 

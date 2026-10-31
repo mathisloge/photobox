@@ -106,6 +106,8 @@ endfunction()
 # exactly one library's tests. Pass QT when the tests need Qt's code generators
 # and CUSTOM_MAIN when the tests bring their own main(), for example to create a
 # QGuiApplication first. ENVIRONMENT sets variables for every discovered test.
+# RESOURCE_LOCK names something only one test may use at a time, such as the
+# real camera, because CTest otherwise runs tests in parallel.
 function(photobox_add_tests name)
     if(NOT BUILD_TESTING)
         return()
@@ -114,7 +116,7 @@ function(photobox_add_tests name)
         PARSE_ARGV 1
         arg
         "QT;CUSTOM_MAIN"
-        ""
+        "RESOURCE_LOCK"
         "SOURCES;LIBS;ENVIRONMENT"
     )
     add_executable(${name} ${arg_SOURCES})
@@ -136,7 +138,13 @@ function(photobox_add_tests name)
     endif()
     set(properties "")
     if(arg_ENVIRONMENT)
-        set(properties PROPERTIES ENVIRONMENT "${arg_ENVIRONMENT}")
+        list(APPEND properties ENVIRONMENT "${arg_ENVIRONMENT}")
+    endif()
+    if(arg_RESOURCE_LOCK)
+        list(APPEND properties RESOURCE_LOCK "${arg_RESOURCE_LOCK}")
+    endif()
+    if(properties)
+        list(PREPEND properties PROPERTIES)
     endif()
     catch_discover_tests(
         ${name}

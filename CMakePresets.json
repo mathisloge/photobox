@@ -94,7 +94,8 @@
             "configurePreset": "developer",
             "execution": {
                 "noTestsAction": "error",
-                "stopOnFailure": true
+                "stopOnFailure": true,
+                "jobs": 6
             }
         },
         {
@@ -103,7 +104,8 @@
             "configurePreset": "ci",
             "execution": {
                 "noTestsAction": "ignore",
-                "stopOnFailure": true
+                "stopOnFailure": true,
+                "jobs": 6
             }
         },
         {
