@@ -20,6 +20,8 @@
   plutovg,
   libgphoto2,
   libjpeg_turbo,
+  cups,
+  gnutls,
   libusb1,
   catch2_3,
   libgphoto2-vcamera,
@@ -75,9 +77,14 @@ stdenv.mkDerivation (finalAttrs: {
     libgphoto2
     libjpeg_turbo
     libusb1
+    cups
+    # cups.pc names gnutls, so pkg-config needs it to answer for cups.
+    gnutls
   ];
 
   checkInputs = [ catch2_3 ];
+  # The printer tests print to ippeveprinter, CUPS's own IPP printer simulator.
+  nativeCheckInputs = [ cups ];
 
   # The package build sets its own flags instead of using CMakePresets.json.
   cmakeFlags = [

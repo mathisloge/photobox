@@ -1,0 +1,182 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <array>
+#include <chrono>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+#include <Pbox/Testing/TempDir.hpp>
+#include <arpa/inet.h>
+#include <cups/cups.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
+
+namespace Pbox::Testing
+{
+/// A port nothing listens on right now, taken from the kernel.
+inline int freePort()
+{
+    const int socket_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t length = sizeof address;
+    ::bind(socket_fd, reinterpret_cast<sockaddr *>(&address), sizeof address);
+    ::getsockname(socket_fd, reinterpret_cast<sockaddr *>(&address), &length);
+    ::close(socket_fd);
+    return ntohs(address.sin_port);
+}
+
+inline bool accepts(int port)
+{
+    const int socket_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = htons(static_cast<std::uint16_t>(port));
+    const bool connected = ::connect(socket_fd, reinterpret_cast<sockaddr *>(&address), sizeof address) == 0;
+    ::close(socket_fd);
+    return connected;
+}
+
+/**
+ * CUPS's own IPP printer simulator, run for one test.
+ *
+ * It keeps every document it receives in a temporary folder, so a test can
+ * look at what was printed without a CUPS daemon or a real printer.
+ */
+class IppEvePrinter
+{
+  public:
+    IppEvePrinter()
+        : port_{freePort()}
+    {
+        const char *program = std::getenv("IPPEVEPRINTER");
+        if (program == nullptr)
+        {
+            throw std::runtime_error{"IPPEVEPRINTER is not set"};
+        }
+        const auto port = std::to_string(port_);
+        const auto spool = spool_.path().string();
+        std::vector<std::string> arguments{program,
+                                           "-r",
+                                           "off",
+                                           "-n",
+                                           "localhost",
+                                           "-p",
+                                           port,
+                                           "-d",
+                                           spool,
+                                           "-k",
+                                           "-f",
+                                           "image/jpeg",
+                                           "Photobox Test"};
+        std::vector<char *> argv;
+        for (auto &argument : arguments)
+        {
+            argv.push_back(argument.data());
+        }
+        argv.push_back(nullptr);
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        // Its request log would drown the test output.
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+        const int result = posix_spawn(&pid_, program, &actions, nullptr, argv.data(), environ);
+        posix_spawn_file_actions_destroy(&actions);
+        if (result != 0)
+        {
+            throw std::runtime_error{std::format("ippeveprinter did not start: {}", result)};
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+        while (not accepts(port_))
+        {
+            if (std::chrono::steady_clock::now() > deadline)
+            {
+                stop();
+                throw std::runtime_error{"ippeveprinter did not open its port"};
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        }
+    }
+    IppEvePrinter(const IppEvePrinter &) = delete;
+    IppEvePrinter &operator=(const IppEvePrinter &) = delete;
+    IppEvePrinter(IppEvePrinter &&) = delete;
+    IppEvePrinter &operator=(IppEvePrinter &&) = delete;
+    ~IppEvePrinter()
+    {
+        stop();
+    }
+
+    std::string uri() const
+    {
+        return std::format("ipp://localhost:{}/ipp/print", port_);
+    }
+
+    std::vector<std::filesystem::path> documents() const
+    {
+        std::vector<std::filesystem::path> files;
+        for (const auto &entry : std::filesystem::directory_iterator{spool_.path()})
+        {
+            if (entry.path().extension() == ".jpg")
+            {
+                files.push_back(entry.path());
+            }
+        }
+        return files;
+    }
+
+    /// One attribute of a job as ippeveprinter recorded it, or an empty text if the job lacks it.
+    std::string jobAttribute(int job_id, const char *name) const
+    {
+        const std::unique_ptr<http_t, decltype(&httpClose)> http{
+            httpConnect2("localhost", port_, nullptr, AF_UNSPEC, HTTP_ENCRYPTION_IF_REQUESTED, 1, 5000, nullptr),
+            &httpClose};
+        auto *request = ippNewRequest(IPP_OP_GET_JOB_ATTRIBUTES);
+        ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", nullptr, uri().c_str());
+        ippAddInteger(request, IPP_TAG_OPERATION, IPP_TAG_INTEGER, "job-id", job_id);
+        ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_KEYWORD, "requested-attributes", nullptr, "all");
+        const std::unique_ptr<ipp_t, decltype(&ippDelete)> response{cupsDoRequest(http.get(), request, "/ipp/print"),
+                                                                    &ippDelete};
+        auto *attribute = ippFindAttribute(response.get(), name, IPP_TAG_ZERO);
+        if (attribute == nullptr)
+        {
+            return {};
+        }
+        std::array<char, 1024> text{};
+        ippAttributeString(attribute, text.data(), text.size());
+        return text.data();
+    }
+
+  private:
+    void stop() noexcept
+    {
+        if (pid_ > 0)
+        {
+            ::kill(pid_, SIGTERM);
+            ::waitpid(pid_, nullptr, 0);
+            pid_ = 0;
+        }
+    }
+
+    TempDir spool_;
+    int port_;
+    pid_t pid_{0};
+};
+} // namespace Pbox::Testing

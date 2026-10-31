@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+#include <Pbox/Core/AsioExecutor.hpp>
+#include <Pbox/Devices/Cups/CupsPrinter.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <stdexec/execution.hpp>
+#include "IppEvePrinter.hpp"
+
+using namespace std::chrono_literals;
+using Pbox::DeviceHealth;
+
+namespace
+{
+// A real printer thread, because CUPS blocks.
+struct PrinterRig
+{
+    explicit PrinterRig(Pbox::CupsPrinterOptions options)
+        : printer{Pbox::ExecutorScheduler{thread}, std::move(options)}
+    {}
+    PrinterRig(const PrinterRig &) = delete;
+    PrinterRig &operator=(const PrinterRig &) = delete;
+    PrinterRig(PrinterRig &&) = delete;
+    PrinterRig &operator=(PrinterRig &&) = delete;
+    ~PrinterRig()
+    {
+        stdexec::sync_wait(printer.shutdown());
+        thread.stop();
+    }
+
+    Pbox::AsioExecutor thread{"printer"};
+    Pbox::CupsPrinter printer;
+};
+
+std::vector<std::byte> photo()
+{
+    // Only ippeveprinter sees it, and it keeps the bytes as they are.
+    std::vector<std::byte> bytes(200'000);
+    for (std::size_t i = 0; i < bytes.size(); ++i)
+    {
+        bytes[i] = static_cast<std::byte>(i * 7);
+    }
+    bytes[0] = std::byte{0xFF};
+    bytes[1] = std::byte{0xD8};
+    return bytes;
+}
+
+std::vector<std::byte> contentOf(const std::filesystem::path &file)
+{
+    std::ifstream in{file, std::ios::binary};
+    const std::vector<char> chars{std::istreambuf_iterator<char>{in}, {}};
+    std::vector<std::byte> bytes(chars.size());
+    std::memcpy(bytes.data(), chars.data(), chars.size());
+    return bytes;
+}
+
+template <class Condition>
+bool within(std::chrono::milliseconds limit, Condition condition)
+{
+    const auto deadline = std::chrono::steady_clock::now() + limit;
+    while (not condition())
+    {
+        if (std::chrono::steady_clock::now() > deadline)
+        {
+            return false;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    return true;
+}
+} // namespace
+
+TEST_CASE("a job reaches the printer with its copies", "[cups][printer]")
+{
+    const Pbox::Testing::IppEvePrinter ipp;
+    PrinterRig rig{{.destination = ipp.uri()}};
+    stdexec::sync_wait(rig.printer.print({.image = Pbox::EncodedImage{photo()}, .copies = 2}));
+    REQUIRE(within(2s, [&] { return ipp.documents().size() == 1; }));
+    REQUIRE(within(2s, [&] { return contentOf(ipp.documents().front()) == photo(); }));
+    REQUIRE(ipp.jobAttribute(1, "copies") == "2");
+}
+
+TEST_CASE("box options travel with the job", "[cups][printer]")
+{
+    const Pbox::Testing::IppEvePrinter ipp;
+    // ippeveprinter drops sizes it does not offer, and A4 is one it does.
+    PrinterRig rig{{.destination = ipp.uri(), .options = {{"media", "iso_a4_210x297mm"}}}};
+    stdexec::sync_wait(rig.printer.print({.image = Pbox::EncodedImage{photo()}, .copies = 1}));
+    const auto media = ipp.jobAttribute(1, "media") + ipp.jobAttribute(1, "media-col");
+    REQUIRE_THAT(media, Catch::Matchers::ContainsSubstring("iso_a4"));
+}
+
+TEST_CASE("an unreachable printer fails the job", "[cups][printer]")
+{
+    const auto destination = std::format("ipp://localhost:{}/ipp/print", Pbox::Testing::freePort());
+    PrinterRig rig{{.destination = destination}};
+    REQUIRE_THROWS_WITH(stdexec::sync_wait(rig.printer.print({.image = Pbox::EncodedImage{photo()}, .copies = 1})),
+                        Catch::Matchers::ContainsSubstring(destination));
+}
+
+TEST_CASE("health follows the printer", "[cups][printer]")
+{
+    std::optional<Pbox::Testing::IppEvePrinter> ipp{std::in_place};
+    PrinterRig rig{{.destination = ipp->uri(), .health_interval = 100ms}};
+    std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
+    rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
+    REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
+    ipp.reset();
+    REQUIRE(within(2s, [&] { return health == DeviceHealth::Error; }));
+}
+
+TEST_CASE("shutdown completes during a health check", "[cups][printer]")
+{
+    const Pbox::Testing::IppEvePrinter ipp;
+    const PrinterRig rig{{.destination = ipp.uri()}};
+}

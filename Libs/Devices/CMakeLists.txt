@@ -5,3 +5,5 @@
 add_subdirectory(FakeCamera)
 
 add_subdirectory(GPhoto2)
+
+add_subdirectory(Cups)

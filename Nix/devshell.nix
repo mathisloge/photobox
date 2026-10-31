@@ -13,6 +13,7 @@
   pre-commit,
   reuse,
   python3,
+  cups,
   photobox,
   libgphoto2-vcamera,
 }:
@@ -47,6 +48,8 @@ mkShell {
     pre-commit
     reuse
     python3
+    # ippeveprinter, for the printer tests.
+    cups
   ];
 
   QT_PLUGIN_PATH = lib.makeSearchPath qt6.qtbase.qtPluginPrefix qtModules;
