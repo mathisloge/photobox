@@ -110,6 +110,15 @@ TEST_CASE("a preview becomes an image source", "[viewmodel]")
     REQUIRE(f.view_model.previewSource().isEmpty());
 }
 
+TEST_CASE("startSession from QML reaches the core", "[viewmodel]")
+{
+    Fixture f;
+    // QML calls invokables through the meta-object system, so the test does too.
+    REQUIRE(QMetaObject::invokeMethod(&f.view_model, "startSession", Q_ARG(QString, QStringLiteral("single"))));
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Countdown);
+}
+
 TEST_CASE("the provider keeps only the two newest previews", "[viewmodel]")
 {
     Pbox::Ui::PreviewImageProvider provider;

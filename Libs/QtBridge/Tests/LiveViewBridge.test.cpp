@@ -35,24 +35,26 @@ TEST_CASE("bursts of frames keep only the newest", "[liveview]")
     });
 
     auto sink = bridge.sink();
+    const std::uint8_t *last_pushed{nullptr};
+    // The GUI thread does not run while the producer pushes, so every frame
+    // after the first replaces the pending one and returns an older frame to
+    // the pool. Four buffers are plenty for that.
     std::thread producer{[&] {
         for (int i = 1; i <= 100; ++i)
         {
-            // The pool is small, so wait until the bridge has dropped an older frame.
-            while (pool.available() == 0)
-            {
-                std::this_thread::yield();
-            }
-            sink(tagged(pool, static_cast<std::uint8_t>(i)));
+            auto frame = tagged(pool, static_cast<std::uint8_t>(i));
+            last_pushed = frame.rgba().data();
+            sink(std::move(frame));
         }
     }};
     producer.join();
     QCoreApplication::processEvents();
 
-    REQUIRE(delivered >= 1);
-    REQUIRE(delivered <= 2);
+    REQUIRE(delivered == 1);
     REQUIRE(last.map(QVideoFrame::ReadOnly));
     REQUIRE(last.bits(0)[0] == 100);
+    // The video frame shows the pool buffer itself, not a copy of it.
+    REQUIRE(last.bits(0) == last_pushed);
     last.unmap();
 
     last = {};

@@ -37,8 +37,9 @@ class LiveViewBridge : public QObject
     /**
      * The callable to hand to Camera::setLiveViewSink.
      *
-     * Clear the camera's sink before destroying this bridge, because the
-     * callable refers to it.
+     * The callable refers to this bridge. Clearing the camera's sink is not
+     * enough, because a camera may switch sinks later on its own thread. Shut
+     * the camera down before destroying this bridge.
      */
     LiveViewSink sink();
 

@@ -17,15 +17,21 @@ QImage adopt(PixelBuffer image)
 {
     auto owned = std::make_unique<PixelBuffer>(std::move(image));
     const auto size = owned->size();
-    auto *pixels = owned->rgba().data();
-    return QImage{
-        pixels,
+    QImage adopted{
+        owned->rgba().data(),
         size.width,
         size.height,
         static_cast<qsizetype>(size.width) * 4,
         QImage::Format_RGBA8888,
         [](void *buffer) { delete static_cast<PixelBuffer *>(buffer); }, // NOLINT(cppcoreguidelines-owning-memory)
-        owned.release()};
+        owned.get()};
+    // Qt only calls the cleanup function for an image it actually built, so
+    // the buffer changes hands only then.
+    if (not adopted.isNull())
+    {
+        static_cast<void>(owned.release());
+    }
+    return adopted;
 }
 } // namespace
 

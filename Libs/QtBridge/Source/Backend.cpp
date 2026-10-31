@@ -30,7 +30,10 @@ void Backend::setInstance(Backend *backend)
 
 Backend *Backend::create(QQmlEngine * /*qml_engine*/, QJSEngine * /*js_engine*/)
 {
-    Q_ASSERT_X(instance != nullptr, "Backend::create", "setInstance() must be called before QML is loaded");
+    if (instance == nullptr)
+    {
+        qFatal("Backend::setInstance() must be called before QML is loaded");
+    }
     // main() owns the backend, so the QML engine must not delete it.
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;

@@ -7,6 +7,8 @@
 #include <QtLogging>
 #include <Pbox/Logging/Logger.hpp>
 
+DEFINE_LOGGER(qt);
+
 namespace Pbox::Ui
 {
 namespace
@@ -31,9 +33,13 @@ quill::LogLevel toLevel(QtMsgType type)
 
 void forward(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
-    static auto *logger = createLogger("qt");
     LOG_RUNTIME_METADATA(
-        logger, toLevel(type), context.file, context.line, context.function, "{}", message.toStdString());
+        logger_qt(), toLevel(type), context.file, context.line, context.function, "{}", message.toStdString());
+    if (type == QtFatalMsg)
+    {
+        // Qt aborts right after this returns, so the message must be written now.
+        logger_qt()->flush_log();
+    }
 }
 } // namespace
 
