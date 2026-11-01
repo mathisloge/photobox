@@ -23,8 +23,8 @@ Button {
         objectName: "fileDialog"
         // The box has no native dialog, so the desktop shows the same Qt Quick one as the box does.
         options: FileDialog.DontUseNativeDialog
-        // USB sticks are mounted here.
-        currentFolder: "file:///media"
+        // The folder the system mounts USB sticks in.
+        currentFolder: button.admin.stickFolder
         nameFilters: button.nameFilters
         onAccepted: button.admin.importFile(dialog.selectedFile, button.place)
     }

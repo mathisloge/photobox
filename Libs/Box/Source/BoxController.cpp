@@ -328,6 +328,7 @@ ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace
                 LOG_WARNING(logger_box(), "A picked file could not be copied: {}", imported.error());
                 return std::unexpected(std::move(imported.error()));
             }
+            LOG_INFO(logger_box(), "Copied {} to {}", source.string(), (folder_name / *imported).string());
             return folder_name / *imported;
         }));
 }

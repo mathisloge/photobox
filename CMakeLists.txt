@@ -73,7 +73,16 @@ find_package(
     Qt6
     6.12
     REQUIRED
-    COMPONENTS Core Gui Qml Quick QuickControls2 Network Multimedia PrintSupport
+    COMPONENTS
+        Core
+        Gui
+        Qml
+        Quick
+        QuickControls2
+        QuickDialogs2
+        Network
+        Multimedia
+        PrintSupport
 )
 # Opts into every Qt CMake policy up to 6.12, among them the /qt/qml resource
 # prefix and target names in the QML module dependency keywords.

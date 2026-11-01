@@ -17,6 +17,7 @@ TestCase {
     // Stands in for the admin view model and records what it was asked to copy.
     QtObject {
         id: stubAdmin
+        property url stickFolder: "file:///media"
         property url importedFile
         property int importedPlace: -1
         function importFile(file, place) {

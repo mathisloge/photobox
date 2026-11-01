@@ -4,6 +4,7 @@
 
 #include "Pbox/Ui/AdminViewModel.hpp"
 #include <QDate>
+#include <QFileInfo>
 #include <QVariantMap>
 #include <algorithm>
 #include <cstdint>
@@ -468,30 +469,52 @@ void AdminViewModel::importFile(const QUrl &file, int place)
     {
         return;
     }
+    if (place != 0 and place != 1)
+    {
+        Q_EMIT importFailed(tr("Für diese Datei gibt es keinen Platz"));
+        return;
+    }
     if (not file.isLocalFile())
     {
         Q_EMIT importFailed(tr("Die Datei liegt nicht auf dieser Box"));
         return;
     }
     const auto where = place == 1 ? ImportPlace::Certificates : ImportPlace::Templates;
-    scope_.spawn(controller_.importFile(file.toLocalFile().toStdString(), where) |
-                 stdexec::then([dispatcher = dispatcher_, this, place](
-                                   std::expected<std::filesystem::path, std::string> copied) noexcept {
-                     dispatcher.post([this, place, copied = std::move(copied)] {
-                         if (copied)
-                         {
-                             Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
-                         }
-                         else
-                         {
-                             Q_EMIT importFailed(QString::fromStdString(copied.error()));
-                         }
-                     });
-                 }) |
-                 stdexec::upon_error([dispatcher = dispatcher_, this](std::exception_ptr) noexcept {
-                     dispatcher.post([this] { Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden")); });
-                 }) |
-                 stdexec::upon_stopped([]() noexcept {}));
+    scope_.spawn(
+        controller_.importFile(file.toLocalFile().toStdString(), where) |
+        stdexec::then([dispatcher = dispatcher_, this, place](
+                          std::expected<std::filesystem::path, std::string> copied) noexcept {
+            dispatcher.post([this, place, copied = std::move(copied)] {
+                if (copied)
+                {
+                    Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
+                }
+                else
+                {
+                    // The system's reason stays in English, after a German sentence that says what failed.
+                    Q_EMIT importFailed(
+                        tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied.error())));
+                }
+            });
+        }) |
+        stdexec::upon_error([dispatcher = dispatcher_, this](std::exception_ptr) noexcept {
+            dispatcher.post([this] { Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden")); });
+        }) |
+        stdexec::upon_stopped([]() noexcept {}));
+}
+
+QUrl AdminViewModel::stickFolder() const
+{
+    // Raspberry Pi OS mounts sticks under /media/<user>, udisks on other systems under /run/media/<user>.
+    const auto user = qEnvironmentVariable("USER");
+    for (const auto &candidate : {QStringLiteral("/media/%1").arg(user), QStringLiteral("/run/media/%1").arg(user)})
+    {
+        if (not user.isEmpty() and QFileInfo{candidate}.isDir())
+        {
+            return QUrl::fromLocalFile(candidate);
+        }
+    }
+    return QUrl::fromLocalFile(QStringLiteral("/media"));
 }
 
 void AdminViewModel::refreshLog()

@@ -74,6 +74,8 @@ class AdminViewModel : public QObject
     Q_PROPERTY(QVariantList problems READ problems NOTIFY problemsChanged FINAL)
     /// The first problem's message for each field, so a page looks its fields up instead of searching.
     Q_PROPERTY(QVariantMap fieldProblems READ fieldProblems NOTIFY problemsChanged FINAL)
+    /// Where the file dialog opens, the folder the system mounts USB sticks in.
+    Q_PROPERTY(QUrl stickFolder READ stickFolder CONSTANT FINAL)
 
   public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -121,6 +123,7 @@ class AdminViewModel : public QObject
     QStringList logLines() const;
     QVariantList problems() const;
     QVariantMap fieldProblems() const;
+    QUrl stickFolder() const;
 
     /**
      * Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.

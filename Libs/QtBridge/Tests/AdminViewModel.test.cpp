@@ -389,6 +389,17 @@ TEST_CASE("a picked file that is gone says so", "[admin][files]")
     REQUIRE(failed.count() == 1);
 }
 
+TEST_CASE("a file with no place is refused", "[admin][files]")
+{
+    AdminRig f;
+    const auto source = f.rig.dir.path() / "stick" / "rahmen.svg";
+    writeText(source, "<svg/>");
+    QSignalSpy failed{&f.admin, &AdminViewModel::importFailed};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(source.string())), 7);
+    f.settle();
+    REQUIRE(failed.count() == 1);
+}
+
 TEST_CASE("a locked menu copies nothing", "[admin][files]")
 {
     AdminRig f;

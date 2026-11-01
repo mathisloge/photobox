@@ -12,17 +12,24 @@ namespace fs = std::filesystem;
 
 namespace
 {
-// "a.svg" stays as it is, then "a-2.svg", "a-3.svg" and so on until one is free.
-fs::path freeName(const fs::path &into, const fs::path &name)
+// "a.svg" stays as it is, then "a-2.svg", "a-3.svg" and so on until one is free. A folder that cannot be checked
+// gives its reason, so nothing is written there blindly.
+std::expected<fs::path, std::string> freeName(const fs::path &into, const fs::path &name)
 {
-    if (not fs::exists(into / name))
+    for (int number = 1;; ++number)
     {
-        return name;
-    }
-    for (int number = 2;; ++number)
-    {
-        const fs::path candidate{std::format("{}-{}{}", name.stem().string(), number, name.extension().string())};
-        if (not fs::exists(into / candidate))
+        fs::path candidate = name;
+        if (number > 1)
+        {
+            candidate = std::format("{}-{}{}", name.stem().string(), number, name.extension().string());
+        }
+        std::error_code error;
+        const bool taken = fs::exists(into / candidate, error);
+        if (error)
+        {
+            return std::unexpected(error.message());
+        }
+        if (not taken)
         {
             return candidate;
         }
@@ -35,18 +42,28 @@ std::expected<fs::path, std::string> importFile(const fs::path &source, const fs
     std::error_code error;
     if (not fs::is_regular_file(source, error))
     {
-        return std::unexpected(error ? error.message() : std::string{"is no file"});
+        return std::unexpected(error ? error.message() : std::string{"is not a regular file"});
     }
     fs::create_directories(into, error);
     if (error)
     {
         return std::unexpected(error.message());
     }
-    const auto name = freeName(into, source.filename());
+    const auto free = freeName(into, source.filename());
+    if (not free)
+    {
+        return std::unexpected(free.error());
+    }
+    const auto &name = *free;
     const auto temporary = into / std::format(".{}.tmp", name.string());
     fs::copy_file(source, temporary, fs::copy_options::overwrite_existing, error);
     if (not error)
     {
+        // A file from a FAT stick comes with every right for everyone, and a certificate must not be readable by
+        // all. A folder that cannot keep rights, like a stick of its own, is no problem.
+        std::error_code ignored;
+        fs::permissions(temporary, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ignored);
+        // Only the settings thread writes here, so nothing takes the free name between the check and the rename.
         fs::rename(temporary, into / name, error);
     }
     if (error)

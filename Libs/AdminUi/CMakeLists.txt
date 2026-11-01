@@ -27,7 +27,11 @@ qt_add_qml_module(
 add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
 
 # Only QML lives here, so nothing reaches consumers through headers.
-target_link_libraries(PhotoboxAdminUi PRIVATE Qt6::Quick Qt6::QuickControls2)
+# QuickDialogs2 brings the file dialog the device pages open.
+target_link_libraries(
+    PhotoboxAdminUi
+    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2
+)
 
 if(BUILD_TESTING)
     qt_add_executable(AdminUiQmlTests Tests/main.cpp)
