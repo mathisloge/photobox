@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
+#include <Pbox/Net/Failure.hpp>
 #include <Pbox/Net/Resolve.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
@@ -254,7 +255,7 @@ exec::task<void> WebDavTarget::Impl::send(Upload upload)
         catch (const std::exception &failure)
         {
             error = std::make_exception_ptr(std::runtime_error{
-                std::format("Uploading to {}:{} failed: {}", address.host, address.port, failure.what())});
+                std::format("Uploading to {}:{} failed: {}", address.host, address.port, describeFailure(failure))});
         }
     }
     if (error)

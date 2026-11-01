@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <format>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -27,7 +28,8 @@ struct BuzzerRig
 {
     explicit BuzzerRig(std::string url)
         : buzzer{{.url = std::move(url),
-                  .stall_timeout = 300ms,
+                  // Ten pings fit in, so a busy test machine never looks like a dead stream.
+                  .stall_timeout = 1000ms,
                   .first_retry = 50ms,
                   .max_retry = 200ms,
                   .request_timeout = 1000ms}}
@@ -74,6 +76,39 @@ TEST_CASE("a release is a press", "[esphome][buzzer]")
     REQUIRE(rig.presses == 1);
 }
 
+TEST_CASE("a button from before ESPHome 2026.1.3 presses too", "[esphome][buzzer]")
+{
+    Pbox::Testing::FakeEspHome device;
+    BuzzerRig rig{device.url()};
+    REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    device.pushLegacyButton(false);
+    device.pushLegacyButton(true);
+    device.pushLegacyButton(false);
+    REQUIRE(within(1s, [&] { return rig.presses == 1; }));
+}
+
+TEST_CASE("a chunked stream with a burst of states is read whole", "[esphome][buzzer]")
+{
+    Pbox::Testing::FakeEspHome device;
+    device.useChunks();
+    BuzzerRig rig{device.url()};
+    REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    // Far more than one read holds, like the states a device with many entities sends on connecting.
+    std::string burst;
+    for (int sensor = 0; sensor < 100; ++sensor)
+    {
+        burst += std::format("event: state\ndata: {{\"id\":\"sensor/Temperature {}\",\"value\":21.5}}\n\n", sensor);
+    }
+    burst += "event: state\ndata: {not json}\n\n";
+    device.push(burst);
+    device.pushButton(false);
+    device.pushButton(true);
+    device.pushButton(false);
+    REQUIRE(within(2s, [&] { return rig.presses == 1; }));
+    // A broken event is skipped, and the stream stays open.
+    REQUIRE(device.streamsOpened() == 1);
+}
+
 TEST_CASE("the first state after connecting is no press", "[esphome][buzzer]")
 {
     Pbox::Testing::FakeEspHome device;
@@ -105,8 +140,9 @@ TEST_CASE("health follows the stream", "[esphome][buzzer]")
     BuzzerRig rig{device.url()};
     REQUIRE(within(2s, [&] { return rig.health() == DeviceHealth::Ok; }));
     {
+        // The stream may open before the rig listens, so the first health heard is Connecting or Ok.
         const std::scoped_lock lock{rig.mutex};
-        REQUIRE(rig.healths.front() == DeviceHealth::Connecting);
+        REQUIRE(rig.healths.front() != DeviceHealth::Error);
     }
     device.stop();
     REQUIRE(within(2s, [&] { return rig.health() == DeviceHealth::Error; }));
@@ -120,7 +156,7 @@ TEST_CASE("a silent stream is opened again", "[esphome][buzzer]")
     BuzzerRig rig{device.url()};
     REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
     device.silence();
-    REQUIRE(within(1s, [&] { return device.streamsOpened() >= 2; }));
+    REQUIRE(within(3s, [&] { return device.streamsOpened() >= 2; }));
 }
 
 TEST_CASE("effects are posted, newest first", "[esphome][buzzer]")
@@ -128,13 +164,14 @@ TEST_CASE("effects are posted, newest first", "[esphome][buzzer]")
     Pbox::Testing::FakeEspHome device;
     BuzzerRig rig{device.url()};
     REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
-    device.slowAnswers(200ms);
+    // The first answer takes long enough that both later effects are asked for while it runs.
+    device.slowAnswers(500ms);
     rig.buzzer.show(BuzzerLight::Countdown);
     REQUIRE(within(1s, [&] { return device.posts().size() == 1; }));
     rig.buzzer.show(BuzzerLight::Idle);
     rig.buzzer.show(BuzzerLight::PrintWindow);
-    REQUIRE(within(2s, [&] { return device.posts().size() == 2; }));
-    std::this_thread::sleep_for(300ms);
+    REQUIRE(within(3s, [&] { return device.posts().size() == 2; }));
+    std::this_thread::sleep_for(600ms);
     REQUIRE(device.posts() == std::vector<std::string>{"/light/StatusLight/turn_on?effect=CountdownMode",
                                                        "/light/StatusLight/turn_on?effect=PrintWindow"});
 }
@@ -165,10 +202,10 @@ TEST_CASE("Off turns the light off", "[esphome][buzzer]")
 TEST_CASE("shutdown completes with a stream open", "[esphome][buzzer]")
 {
     Pbox::Testing::FakeEspHome device;
-    Pbox::EspHomeBuzzer buzzer{{.url = device.url()}};
+    BuzzerRig rig{device.url()};
     REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
     const auto started = std::chrono::steady_clock::now();
-    stdexec::sync_wait(buzzer.shutdown());
+    stdexec::sync_wait(rig.buzzer.shutdown());
     REQUIRE(std::chrono::steady_clock::now() - started < 1s);
 }
 

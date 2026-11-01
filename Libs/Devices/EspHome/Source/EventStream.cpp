@@ -10,6 +10,9 @@ namespace Pbox
 {
 namespace
 {
+// ESPHome's largest events, the first ping with the device's details, stay far below this.
+constexpr std::size_t kMaxEvent = 64 * 1024;
+
 std::string_view afterField(std::string_view text, std::string_view field)
 {
     auto rest = text.substr(field.size());
@@ -70,6 +73,12 @@ void EventStreamParser::feed(std::string_view chunk)
         start = end + 1;
     }
     partial_.erase(0, start);
+    // The rest of an endless line is then read as a line of its own and ignored.
+    if (partial_.size() > kMaxEvent)
+    {
+        partial_.clear();
+        oversized_ = true;
+    }
 }
 
 std::vector<StateEvent> EventStreamParser::take()
@@ -94,17 +103,28 @@ void EventStreamParser::line(std::string_view text)
     }
     else if (text.starts_with("data:"))
     {
+        const auto data = afterField(text, "data:");
+        if (data_.size() + data.size() >= kMaxEvent)
+        {
+            data_.clear();
+            oversized_ = true;
+            return;
+        }
         if (not data_.empty())
         {
             data_ += '\n';
         }
-        data_ += afterField(text, "data:");
+        data_ += data;
     }
 }
 
 void EventStreamParser::dispatch()
 {
-    if (event_ == "state" and not data_.empty())
+    if (std::exchange(oversized_, false))
+    {
+        ++malformed_;
+    }
+    else if (event_ == "state" and not data_.empty())
     {
         if (auto state = parseState(data_))
         {

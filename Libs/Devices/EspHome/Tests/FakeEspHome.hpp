@@ -23,8 +23,8 @@ namespace Pbox::Testing
  *
  * It answers GET /events with an endless event stream and pings every open
  * stream, and records every POST. The test can push events, drop or silence
- * the streams, slow the answers down, and stop and start the server again on
- * the same port.
+ * the streams, slow the answers down, send the stream in chunks, and stop and
+ * start the server again on the same port.
  */
 class FakeEspHome
 {
@@ -61,6 +61,13 @@ class FakeEspHome
                          pressed ? "ON" : "OFF"));
     }
 
+    /// The same in the form devices sent before ESPHome 2026.1.3, with no name_id.
+    void pushLegacyButton(bool pressed)
+    {
+        push(std::format("event: state\ndata: {{\"id\":\"binary_sensor-phototriggerbutton\",\"value\":{}}}\n\n",
+                         pressed ? "true" : "false"));
+    }
+
     void push(std::string text)
     {
         run([this, text = std::move(text)] { send(text); });
@@ -76,6 +83,13 @@ class FakeEspHome
     {
         const std::scoped_lock lock{mutex_};
         silent_ = true;
+    }
+
+    /// Streams opened from now on use chunked transfer encoding, as ESPHome's own server may.
+    void useChunks()
+    {
+        const std::scoped_lock lock{mutex_};
+        chunked_ = true;
     }
 
     void slowAnswers(std::chrono::milliseconds delay)
@@ -122,6 +136,13 @@ class FakeEspHome
   private:
     using Socket = boost::asio::ip::tcp::socket;
 
+    struct Stream
+    {
+        // The serving coroutine and the list of streams both hold the socket, and either may end first.
+        std::shared_ptr<Socket> socket;
+        bool chunked{false};
+    };
+
     template <class Function>
     void run(Function function)
     {
@@ -138,7 +159,15 @@ class FakeEspHome
         for (const auto &stream : streams_)
         {
             boost::system::error_code ignored;
-            boost::asio::write(*stream, boost::asio::buffer(text), ignored);
+            if (stream.chunked)
+            {
+                boost::asio::write(
+                    *stream.socket, boost::asio::buffer(std::format("{:x}\r\n{}\r\n", text.size(), text)), ignored);
+            }
+            else
+            {
+                boost::asio::write(*stream.socket, boost::asio::buffer(text), ignored);
+            }
         }
     }
 
@@ -153,6 +182,7 @@ class FakeEspHome
             {
                 co_return;
             }
+            // A stream outlives its request, so the socket is shared with the list of streams.
             boost::asio::co_spawn(io_, serve(std::make_shared<Socket>(std::move(socket))), boost::asio::detached);
         }
     }
@@ -171,14 +201,21 @@ class FakeEspHome
         }
         if (request.method() == http::verb::get and request.target() == "/events")
         {
-            const std::string head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n"
-                                     "Connection: close\r\n\r\n";
+            bool chunked{false};
+            {
+                const std::scoped_lock lock{mutex_};
+                chunked = chunked_;
+            }
+            const std::string head =
+                std::format("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n"
+                            "Connection: close\r\n{}\r\n",
+                            chunked ? "Transfer-Encoding: chunked\r\n" : "");
             boost::asio::write(*socket, boost::asio::buffer(head), error);
             {
                 const std::scoped_lock lock{mutex_};
                 ++streams_opened_;
             }
-            streams_.push_back(socket);
+            streams_.push_back({.socket = socket, .chunked = chunked});
             co_return;
         }
         std::chrono::milliseconds delay{0};
@@ -219,9 +256,10 @@ class FakeEspHome
     boost::asio::io_context io_;
     boost::asio::ip::tcp::acceptor acceptor_;
     unsigned short port_;
-    std::list<std::shared_ptr<Socket>> streams_;
+    std::list<Stream> streams_;
     mutable std::mutex mutex_;
     bool silent_{false};
+    bool chunked_{false};
     std::chrono::milliseconds delay_{0};
     std::size_t streams_opened_{0};
     std::vector<std::string> posts_;

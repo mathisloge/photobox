@@ -23,9 +23,9 @@ using exec::asio::use_sender;
  * The answer of one name lookup, and the wait for it.
  *
  * A lookup cannot be cancelled once it runs, so it is spawned into the
- * target's scope, which owns it until it ends. The upload waits on a timer
+ * caller's scope, which owns it until it ends. The caller waits on a timer
  * instead, which the answer, a stop or the timeout ends. Everything here
- * happens on the pool's one thread.
+ * happens on the executor's one thread.
  */
 struct Lookup
 {
@@ -61,7 +61,7 @@ exec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_execut
         co_return std::vector{asio::ip::tcp::endpoint{ip, static_cast<unsigned short>(std::stoi(port))}};
     }
     // Why shared: the lookup in the scope and this wait both hold it, and the
-    // lookup may end after the upload stopped waiting.
+    // lookup may end after the caller stopped waiting.
     auto lookup = std::make_shared<Lookup>(executor);
     lookup->wake.expires_after(timeout);
     scope.spawn(stdexec::let_value(stdexec::just(asio::ip::tcp::resolver{executor}),

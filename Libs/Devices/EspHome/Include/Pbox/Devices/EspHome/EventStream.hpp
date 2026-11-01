@@ -26,7 +26,8 @@ struct StateEvent
  *
  * The stream arrives in pieces of any size, so lines are put together here.
  * Only "state" events are kept. Malformed data is counted and skipped, so one
- * bad event never ends the stream.
+ * bad event never ends the stream. A line or an event longer than any device
+ * sends counts as malformed too, so a broken device never fills the memory.
  */
 class EventStreamParser
 {
@@ -45,5 +46,6 @@ class EventStreamParser
     std::string data_;
     std::vector<StateEvent> ready_;
     std::size_t malformed_{0};
+    bool oversized_{false};
 };
 } // namespace Pbox

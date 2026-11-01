@@ -10,8 +10,8 @@
 #include <format>
 #include <stdexcept>
 #include <Pbox/Logging/Logger.hpp>
+#include <Pbox/Net/Failure.hpp>
 #include <Pbox/Net/Resolve.hpp>
-#include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
@@ -36,7 +36,7 @@ std::string describe(const std::exception_ptr &error)
     }
     catch (const std::exception &exception)
     {
-        return exception.what();
+        return describeFailure(exception);
     }
     catch (...)
     {
@@ -79,22 +79,25 @@ void EspHomeClient::start()
                  }));
 }
 
-const std::string &EspHomeClient::url() const noexcept
-{
-    return options_.url;
-}
-
 void EspHomeClient::post(std::string path)
 {
-    asio::post(pool_.get_executor(), [this, path = std::move(path)]() mutable {
-        waiting_ = std::move(path);
-        if (not std::exchange(sending_, true))
-        {
-            scope_.spawn(stdexec::starts_on(pool_.get_scheduler(), sendCommands()) |
-                         stdexec::upon_error([this](std::exception_ptr) noexcept { sending_ = false; }) |
-                         stdexec::upon_stopped([this]() noexcept { sending_ = false; }));
-        }
-    });
+    // The hop to the client's thread belongs to the scope as well, so shutdown waits for it.
+    scope_.spawn(stdexec::schedule(pool_.get_scheduler()) |
+                 stdexec::then([this, path = std::move(path)]() mutable { queue(std::move(path)); }) |
+                 stdexec::upon_error([this](std::exception_ptr error) noexcept {
+                     LOG_ERROR(logger_esphome(), "A command to {} was lost: {}", options_.url, describe(error));
+                 }));
+}
+
+void EspHomeClient::queue(std::string path)
+{
+    waiting_ = std::move(path);
+    if (not std::exchange(sending_, true))
+    {
+        scope_.spawn(stdexec::starts_on(pool_.get_scheduler(), sendCommands()) |
+                     stdexec::upon_error([this](std::exception_ptr) noexcept { sending_ = false; }) |
+                     stdexec::upon_stopped([this]() noexcept { sending_ = false; }));
+    }
 }
 
 void EspHomeClient::setHealthObserver(HealthObserver observer)
@@ -130,9 +133,18 @@ void EspHomeClient::report(DeviceHealth health, const std::string &reason)
     {
         LOG_WARNING(logger_esphome(), "The ESPHome device {} cannot be reached: {}", options_.url, reason);
     }
-    if (observer_)
+    if (not observer_)
+    {
+        return;
+    }
+    // A failing observer must not end the following of the device.
+    try
     {
         observer_(health);
+    }
+    catch (const std::exception &error)
+    {
+        LOG_ERROR(logger_esphome(), "The health observer of {} failed: {}", options_.url, error.what());
     }
 }
 
@@ -151,7 +163,7 @@ exec::task<void> EspHomeClient::follow()
         }
         catch (const std::exception &error)
         {
-            reason = error.what();
+            reason = describeFailure(error);
         }
         report(DeviceHealth::Error, reason);
         // A stream that was open shows the device is fine, so the next try comes soon.
@@ -246,7 +258,7 @@ exec::task<void> EspHomeClient::sendCommands()
         catch (const std::exception &error)
         {
             // The next change of state sends a fresh command, so a failed one is only logged.
-            LOG_WARNING(logger_esphome(), "A command to {} failed: {}", options_.url, error.what());
+            LOG_WARNING(logger_esphome(), "A command to {} failed: {}", options_.url, describeFailure(error));
         }
     }
     sending_ = false;

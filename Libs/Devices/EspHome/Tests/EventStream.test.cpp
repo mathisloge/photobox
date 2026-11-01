@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <string>
 #include <string_view>
 #include <vector>
 #include <Pbox/Devices/EspHome/EventStream.hpp>
@@ -64,4 +65,33 @@ TEST_CASE("CRLF line endings work", "[esphome][stream]")
     Pbox::EventStreamParser parser;
     parser.feed("event: state\r\ndata: {\"id\":\"binary_sensor/PhotoTriggerButton\",\"value\":false}\r\n\r\n");
     REQUIRE(parser.take() == std::vector<Pbox::StateEvent>{{.id = "binary_sensor/PhotoTriggerButton", .value = false}});
+}
+
+TEST_CASE("an endless line is dropped, and the stream goes on", "[esphome][stream]")
+{
+    Pbox::EventStreamParser parser;
+    const std::string noise(1024, 'x');
+    for (int piece = 0; piece < 100; ++piece)
+    {
+        parser.feed(noise);
+    }
+    parser.feed("\n\n");
+    parser.feed(kPressed);
+    REQUIRE(parser.malformed() == 1);
+    REQUIRE(parser.take().size() == 1);
+}
+
+TEST_CASE("an event too large to be real is dropped", "[esphome][stream]")
+{
+    Pbox::EventStreamParser parser;
+    const std::string line = "data: " + std::string(1024, 'x') + "\n";
+    parser.feed("event: state\n");
+    for (int piece = 0; piece < 100; ++piece)
+    {
+        parser.feed(line);
+    }
+    parser.feed("\n");
+    parser.feed(kPressed);
+    REQUIRE(parser.malformed() == 1);
+    REQUIRE(parser.take().size() == 1);
 }

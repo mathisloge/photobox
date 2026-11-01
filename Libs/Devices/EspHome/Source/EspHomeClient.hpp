@@ -56,15 +56,14 @@ class EspHomeClient
      */
     void post(std::string path);
 
+    /// Follows the rules of Camera::setHealthObserver(). The observer must not call back into the client.
     void setHealthObserver(HealthObserver observer);
     ShutdownSender shutdown();
-
-    /// The device's address, for log lines.
-    const std::string &url() const noexcept;
 
   private:
     exec::task<void> follow();
     exec::task<void> streamOnce(bool &opened);
+    void queue(std::string path);
     exec::task<void> sendCommands();
     exec::task<void> command(std::string path);
     void report(DeviceHealth health, const std::string &reason);

@@ -68,15 +68,17 @@ struct EspHomeBuzzer::Impl
             return;
         }
         // The release is the press, so holding the button never starts anything twice.
-        const std::scoped_lock lock{mutex};
+        const std::scoped_lock lock{observer_mutex};
         if (observer)
         {
             observer();
         }
     }
 
-    std::mutex mutex;
+    // Its own lock, so an observer may ask for a new light while it runs.
+    std::mutex observer_mutex;
     PressObserver observer;
+    std::mutex mutex;
     std::optional<std::string> wanted;
     // Only touched on the client's thread.
     std::optional<bool> pressed;
@@ -93,7 +95,7 @@ EspHomeBuzzer::~EspHomeBuzzer() = default;
 
 void EspHomeBuzzer::setPressObserver(PressObserver observer)
 {
-    const std::scoped_lock lock{impl_->mutex};
+    const std::scoped_lock lock{impl_->observer_mutex};
     impl_->observer = std::move(observer);
 }
 

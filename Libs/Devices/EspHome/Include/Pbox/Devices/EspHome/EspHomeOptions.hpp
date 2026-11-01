@@ -17,6 +17,7 @@ struct EspHomeOptions
     std::chrono::milliseconds stall_timeout{15'000};
     /// How long to wait before the first reconnect. Every further failure doubles it.
     std::chrono::milliseconds first_retry{500};
+    /// The longest wait between two reconnects.
     std::chrono::milliseconds max_retry{5'000};
     /// How long a light command may take before it is given up.
     std::chrono::milliseconds request_timeout{5'000};
