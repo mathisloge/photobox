@@ -19,10 +19,15 @@ std::string withoutUserInfo(std::string_view address)
         readable.remove_userinfo();
         return std::string{readable.buffer()};
     }
-    // Too broken for the parser, but a password may still sit before the "@".
+    // Too broken for the parser, but a password may still sit before an "@".
     const auto scheme_end = address.find("://");
-    const auto at = address.find('@', scheme_end == std::string_view::npos ? 0 : scheme_end);
-    if (scheme_end == std::string_view::npos or at == std::string_view::npos)
+    if (scheme_end == std::string_view::npos)
+    {
+        return std::string{address};
+    }
+    // The last "@", because a password typed by hand may hold "@" or "/" itself. Cutting too much only loses text.
+    const auto at = address.rfind('@');
+    if (at == std::string_view::npos or at < scheme_end)
     {
         return std::string{address};
     }

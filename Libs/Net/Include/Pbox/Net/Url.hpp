@@ -32,7 +32,7 @@ HttpAddress parseHttpUrl(std::string_view url);
  * The address as it may be logged or shown, without a user name and password.
  *
  * Anything that is no address, such as a CUPS queue name, stays as it is.
- * An address too broken to read loses everything between "://" and "@".
+ * An address too broken to read loses everything between "://" and its last "@".
  */
 std::string withoutUserInfo(std::string_view address);
 

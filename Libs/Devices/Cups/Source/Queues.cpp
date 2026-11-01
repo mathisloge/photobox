@@ -65,14 +65,14 @@ std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std:
                                    CUPS_PRINTER_DISCOVERED,
                                    &collectQueue,
                                    &queues);
-    if (done == 0)
-    {
-        LOG_INFO(logger_cups_queues(), "CUPS listed no printers: {}", Cups::lastCupsError());
-    }
     // Half a list would look like all the printers CUPS has.
     if (stop.stop_requested())
     {
         return {};
+    }
+    if (done == 0)
+    {
+        LOG_INFO(logger_cups_queues(), "CUPS listed no printers: {}", Cups::lastCupsError());
     }
     std::ranges::stable_partition(queues, &PrinterQueue::is_default);
     return queues;

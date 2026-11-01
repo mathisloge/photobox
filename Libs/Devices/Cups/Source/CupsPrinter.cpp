@@ -321,7 +321,7 @@ void CupsPrinter::send(const Detail::PrintRequest &request) const
         // For example a printer that only prints one copy at a time. Guests may get fewer prints than they asked for.
         LOG_WARNING(logger_cups_printer(),
                     "The printer '{}' changed some options of the job: {}",
-                    destination,
+                    withoutUserInfo(destination),
                     lastCupsError());
     }
     // A job that failed halfway is cancelled, so the printer does not wait for the rest of it.

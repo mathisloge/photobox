@@ -49,3 +49,16 @@ TEST_CASE("a broken address loses its user and password too", "[net][url]")
     REQUIRE_FALSE(shown.contains("geh"));
     REQUIRE_FALSE(shown.contains("admin"));
 }
+
+TEST_CASE("a password with an @ or a / in it is not shown either", "[net][url]")
+{
+    for (const auto *address : {"ipp://admin:ge@heim@10.0.0.5/ipp/print", "ipp://admin:ge/he@im@10.0.0.5/ipp/print"})
+    {
+        const auto shown = Pbox::withoutUserInfo(address);
+        CAPTURE(address, shown);
+        REQUIRE_FALSE(shown.contains("ge"));
+        REQUIRE_FALSE(shown.contains("he"));
+        REQUIRE_FALSE(shown.contains("im"));
+        REQUIRE_FALSE(shown.contains("admin"));
+    }
+}
