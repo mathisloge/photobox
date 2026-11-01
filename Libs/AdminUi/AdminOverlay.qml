@@ -117,7 +117,8 @@ Popup {
                 delegate: Label {
                     required property var modelData
                     visible: modelData.field === ""
-                    text: modelData.message
+                    // A broken file says which one.
+                    text: modelData.file === "" ? modelData.message : modelData.file + ": " + modelData.message
                     color: "red"
                 }
             }

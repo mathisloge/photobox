@@ -51,7 +51,7 @@ std::vector<std::string> RecentLogSink::lines() const
 std::vector<std::string> recentLogLines()
 {
     // Why shared: quill owns its sinks this way, and the admin only borrows this one.
-    // Asked for the same way the loggers do, because quill throws for a sink nobody made yet.
+    // It is looked up the way the loggers look up theirs, because quill throws for a sink nobody made yet.
     const auto sink = std::dynamic_pointer_cast<RecentLogSink>(
         quill::Frontend::create_or_get_sink<RecentLogSink>(kRecentSinkName, kRecentLogLines));
     if (sink == nullptr)

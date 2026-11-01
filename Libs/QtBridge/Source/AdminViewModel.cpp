@@ -5,6 +5,7 @@
 #include "Pbox/Ui/AdminViewModel.hpp"
 #include <QDate>
 #include <QVariantMap>
+#include <algorithm>
 #include <cstdint>
 #include <utility>
 #include <Pbox/Logging/LogBuffer.hpp>
@@ -101,17 +102,17 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     });
     // Problems point at rows by their place, so moving or removing a session makes them wrong.
     const auto forget_session_problems = [this] {
-        auto kept = problems_;
-        std::erase_if(kept, [](const SettingsProblem &problem) { return problem.field.starts_with("sessions["); });
-        setProblems(std::move(kept));
+        const auto at_a_row = [](const SettingsProblem &problem) { return problem.field.starts_with("sessions["); };
+        if (std::erase_if(saved_.problems, at_a_row) + std::erase_if(problems_, at_a_row) > 0)
+        {
+            Q_EMIT problemsChanged();
+        }
     };
     connect(&sessions_, &QAbstractItemModel::rowsInserted, this, forget_session_problems);
     connect(&sessions_, &QAbstractItemModel::rowsRemoved, this, forget_session_problems);
     connect(&sessions_, &QAbstractItemModel::rowsMoved, this, forget_session_problems);
     status_.setRows(controller_.status());
     reload();
-    // Mistakes in the files at start show next to their fields from the first look on.
-    setProblems(saved_.problems);
 }
 
 AdminViewModel::~AdminViewModel()
@@ -269,15 +270,11 @@ QStringList AdminViewModel::logLines() const
 
 QVariantList AdminViewModel::problems() const
 {
-    auto all = problems_;
-    if (date_problem_.has_value())
-    {
-        all.push_back(*date_problem_);
-    }
     QVariantList problems;
-    for (const auto &problem : all)
+    for (const auto &problem : shownProblems())
     {
-        problems.append(QVariantMap{{QStringLiteral("field"), QString::fromStdString(problem.field)},
+        problems.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(problem.file.generic_string())},
+                                    {QStringLiteral("field"), QString::fromStdString(problem.field)},
                                     {QStringLiteral("message"), QString::fromStdString(problem.message)}});
     }
     return problems;
@@ -338,10 +335,8 @@ void AdminViewModel::applyEvent()
 void AdminViewModel::discard()
 {
     touch();
+    problems_.clear();
     reload();
-    date_problem_.reset();
-    setProblems({});
-    Q_EMIT problemsChanged();
 }
 
 void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
@@ -398,7 +393,7 @@ QString AdminViewModel::problemFor(const QString &field) const
     {
         return QString::fromStdString(date_problem_->message);
     }
-    for (const auto &problem : problems_)
+    for (const auto &problem : shownProblems())
     {
         if (problem.field == wanted)
         {
@@ -418,13 +413,35 @@ void AdminViewModel::touch()
 
 void AdminViewModel::reload()
 {
+    // The snapshot brings the saved files' own problems, so they show next to their fields from the first look on.
     saved_ = controller_.snapshot();
     draft_ = saved_.event;
     sessions_.setSessions(saved_.event.sessions);
     // The sessions model holds the edited list, so the draft keeps none that could be read by mistake.
     draft_.sessions.clear();
+    // The date field shows the saved date again, so its old mistake is gone.
+    date_problem_.reset();
     Q_EMIT settingsChanged();
     Q_EMIT draftChanged();
+    Q_EMIT problemsChanged();
+}
+
+std::vector<SettingsProblem> AdminViewModel::shownProblems() const
+{
+    // A mistake in the saved files stays until it is fixed, and the last change adds its own.
+    auto shown = saved_.problems;
+    for (const auto &problem : problems_)
+    {
+        if (not std::ranges::contains(shown, problem))
+        {
+            shown.push_back(problem);
+        }
+    }
+    if (date_problem_.has_value())
+    {
+        shown.push_back(*date_problem_);
+    }
+    return shown;
 }
 
 void AdminViewModel::run(Change change, ApplySender sender)
@@ -432,7 +449,13 @@ void AdminViewModel::run(Change change, ApplySender sender)
     // One change at a time, so a second one never clears the first one's busy state.
     if (busy_)
     {
-        setProblems({busyProblem()});
+        // The note joins what is shown, which the running change replaces once it is done.
+        auto shown = problems_;
+        if (not std::ranges::contains(shown, busyProblem()))
+        {
+            shown.push_back(busyProblem());
+        }
+        setProblems(std::move(shown));
         return;
     }
     setBusy(true);
@@ -469,6 +492,7 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         // Only the box layer changed, so the event's unsaved edits stay.
         saved_ = snapshot;
         Q_EMIT settingsChanged();
+        Q_EMIT problemsChanged();
     }
     setProblems(std::move(problems));
 }

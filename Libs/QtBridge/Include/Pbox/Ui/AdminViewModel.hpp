@@ -55,12 +55,22 @@ class AdminViewModel : public QObject
     Q_PROPERTY(QString currentEvent READ currentEvent NOTIFY settingsChanged FINAL)
     Q_PROPERTY(Pbox::Ui::DeviceStatusModel *status READ status CONSTANT FINAL)
     Q_PROPERTY(QStringList logLines READ logLines NOTIFY logLinesChanged FINAL)
-    /// Each a map of field and message, from the last change.
+    /**
+     * Each a map of file, field and message.
+     *
+     * They are the saved files' own mistakes, then the last change's, then a
+     * date that does not parse.
+     */
     Q_PROPERTY(QVariantList problems READ problems NOTIFY problemsChanged FINAL)
 
   public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
 
+    /**
+     * @param controller The box this menu changes.
+     * @param clock The time the PIN lock counts against. Tests pass their own.
+     * @param idle_timeout How long the menu stays open without a touch before it locks again.
+     */
     explicit AdminViewModel(
         BoxController &controller,
         Clock clock = [] { return std::chrono::steady_clock::now(); },
@@ -137,6 +147,7 @@ class AdminViewModel : public QObject
     void run(Change change, ApplySender sender);
     void finished(Change change, std::vector<SettingsProblem> problems);
     void setProblems(std::vector<SettingsProblem> problems);
+    std::vector<SettingsProblem> shownProblems() const;
     void setBusy(bool busy);
     void setPaused(bool paused);
 
@@ -148,6 +159,7 @@ class AdminViewModel : public QObject
     AdminSessionModel sessions_;
     DeviceStatusModel status_;
     QStringList log_lines_;
+    // The last change's problems. The saved files' own are in saved_.
     std::vector<SettingsProblem> problems_;
     // A date that does not parse. Kept apart, so nothing is applied while it stands.
     std::optional<SettingsProblem> date_problem_;

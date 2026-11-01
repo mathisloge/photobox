@@ -9,6 +9,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <Pbox/Logging/LogBuffer.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
@@ -189,7 +190,7 @@ TEST_CASE("a new PIN keeps the event's unsaved edits", "[admin]")
     REQUIRE(f.admin.countdown() == 7);
 }
 
-TEST_CASE("a second change waits its turn in the admin", "[admin]")
+TEST_CASE("a second change is refused while the first waits", "[admin]")
 {
     AdminRig f;
     f.rig.controller.photobox().startSession("single");
@@ -202,6 +203,41 @@ TEST_CASE("a second change waits its turn in the admin", "[admin]")
     // The first change is still running, and the admin says so.
     REQUIRE(f.admin.busy());
     REQUIRE(f.admin.problems().size() == 1);
+    REQUIRE(f.admin.problems().front().toMap().value(QStringLiteral("message")).toString() ==
+            QStringLiteral("another change is still being applied, try again once it is done"));
+}
+
+TEST_CASE("a switch to another event clears a date that does not parse", "[admin]")
+{
+    AdminRig f;
+    f.admin.setEventDate(QStringLiteral("2026-13-01"));
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+    // The new event's own values can be applied right away.
+    f.admin.setCountdown(5);
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
+}
+
+TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) { writeText(root / "box.json", "{"); }};
+    const auto names_the_file = [&f] {
+        const auto problems = f.admin.problems();
+        return std::ranges::any_of(problems, [](const QVariant &problem) {
+            return problem.toMap().value(QStringLiteral("file")).toString() == QStringLiteral("box.json");
+        });
+    };
+    REQUIRE(names_the_file());
+    f.admin.setCountdown(5);
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
+    REQUIRE(names_the_file());
+    f.admin.discard();
+    REQUIRE(names_the_file());
 }
 
 TEST_CASE("the menu locks after a while without a touch", "[admin]")
@@ -227,11 +263,11 @@ TEST_CASE("the PIN never reaches the log", "[admin]")
     f.admin.setPin(QStringLiteral("1357"), false);
     f.settle();
     Pbox::createLogger("admin-test")->flush_log();
+    // Only the PINs on their own count, because a timestamp or a thread id may hold the same digits.
+    const std::regex pin{R"((^|\D)(2468|1357|1111)(\D|$))"};
     for (const auto &line : Pbox::recentLogLines())
     {
-        REQUIRE_FALSE(line.contains("2468"));
-        REQUIRE_FALSE(line.contains("1357"));
-        REQUIRE_FALSE(line.contains("1111"));
+        REQUIRE_FALSE(std::regex_search(line, pin));
     }
 }
 
@@ -255,6 +291,18 @@ TEST_CASE("sessions can be added, moved and removed", "[admin]")
     REQUIRE(saved.size() == 2);
     REQUIRE(saved[0].id == "session-2");
     REQUIRE(saved[1].id == "session-1");
+}
+
+TEST_CASE("a session refuses a colour or a print mode it cannot save", "[admin]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    const auto first = sessions.index(0);
+    REQUIRE_FALSE(sessions.setData(first, QStringLiteral("nonsense"), AdminSessionModel::ColorRole));
+    REQUIRE_FALSE(sessions.setData(first, 3, AdminSessionModel::PrintModeRole));
+    REQUIRE(sessions.setData(first, QStringLiteral("#1565c0"), AdminSessionModel::ColorRole));
+    REQUIRE_FALSE(sessions.setData(sessions.index(5), QStringLiteral("Weg"), AdminSessionModel::NameRole));
+    REQUIRE(sessions.flags(sessions.index(5)) == Qt::NoItemFlags);
 }
 
 TEST_CASE("the status follows the devices", "[admin]")

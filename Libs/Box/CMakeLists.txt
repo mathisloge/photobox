@@ -40,6 +40,13 @@ target_link_libraries(
 
 photobox_add_tests(
     BoxTests
-    SOURCES Tests/BoxController.test.cpp Tests/FakeDevices.hpp
-    LIBS Photobox::Box Photobox::TestSupport
+    SOURCES
+        Tests/BoxController.test.cpp
+        Tests/FakeDevices.hpp
+        Tests/StorageTargets.test.cpp
+    LIBS Photobox::Box Photobox::Storage Photobox::TestSupport
 )
+if(TARGET BoxTests)
+    # The storage targets' kind table is checked directly.
+    target_include_directories(BoxTests PRIVATE Source)
+endif()
