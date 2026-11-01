@@ -32,7 +32,7 @@ struct DownloadServerOptions
     /// One connection more than this is turned away at once, so a crowd never starves the box.
     /// Each phone opens several connections for a page's photos, so this leaves room for about ten.
     std::size_t max_connections{64};
-    /// A request's header must arrive within this, and an answer must make progress within it,
+    /// A connection's first request must arrive within this, and an answer must make progress within it,
     /// so a phone that walked out of range is dropped.
     std::chrono::milliseconds idle_timeout{15'000};
     /// How long a connection may wait for its next request. Short, because each phone keeps several open.

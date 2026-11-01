@@ -182,7 +182,8 @@ What guests see next to the finished photo:
 breaks every link guests took home, so keep it with the photos.
 
 The result stays on screen for at least `download_duration` seconds while
-its codes show, because guests need time to scan both.
+its codes show, because guests need time to join and scan, unless the next
+guests start a session first.
 
 Codes only show for a session that kept a photo. Without storage, or when the
 photo could not be written, there is nothing to download.
@@ -201,7 +202,7 @@ WPA2 as well.
 | `date`                    | The day, written `"2026-11-14"`, or `null`.                    |
 | `countdown`               | Seconds before a photo, 0 to 60. 0 takes it at once.           |
 | `preview_duration`        | Seconds the finished photo or collage stays on screen, 1 to 3600. Each added copy starts it over. |
-| `download_duration`       | Seconds the result stays at least while its download codes show, 1 to 3600. Guests need time to scan two codes. |
+| `download_duration`       | Seconds the result stays at least while its download codes show, 1 to 3600. Guests need time to join the Wi-Fi and scan. |
 | `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600.            |
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
