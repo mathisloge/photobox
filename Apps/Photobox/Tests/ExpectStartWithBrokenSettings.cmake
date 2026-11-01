@@ -51,11 +51,15 @@ elseif(MODE STREQUAL "buzzers")
         "{\"sessions\": [{\"id\": \"single\", \"name\": \"Einzelfoto\", \"triggers\": [\"button-1\"]}]}"
     )
 elseif(MODE STREQUAL "phone")
+    # Each build tree gets its own port, so test runs of several trees at once never collide.
+    string(MD5 data_hash "${DATA}")
+    string(SUBSTRING "${data_hash}" 0 3 port_offset)
+    math(EXPR phone_port "20000 + 0x${port_offset}")
     set(event "${DATA}/events/mein-event")
     file(MAKE_DIRECTORY "${event}")
     file(
         WRITE "${DATA}/box.json"
-        "{\"current_event\": \"mein-event\", \"wifi\": {\"ssid\": \"Photobox\", \"password\": \"geheim123\"}, \"phone_download\": {\"address\": \"http://127.0.0.1:18473\", \"port\": 18473}}"
+        "{\"current_event\": \"mein-event\", \"wifi\": {\"ssid\": \"Photobox\", \"password\": \"geheim123\"}, \"phone_download\": {\"address\": \"http://127.0.0.1:${phone_port}\", \"port\": ${phone_port}}}"
     )
     file(WRITE "${event}/event.json" "{\"name\": \"Mein Event\"}")
 elseif(MODE STREQUAL "collage")
@@ -158,7 +162,7 @@ elseif(MODE STREQUAL "buzzers")
         message(FATAL_ERROR "The buzzer settings were not taken.\n${output}")
     endif()
 elseif(MODE STREQUAL "phone")
-    if(NOT output MATCHES "Phone download at http://127.0.0.1:18473")
+    if(NOT output MATCHES "Phone download at http://127.0.0.1:${phone_port}")
         message(FATAL_ERROR "The phone download did not start.\n${output}")
     endif()
     if(output MATCHES "geheim123")

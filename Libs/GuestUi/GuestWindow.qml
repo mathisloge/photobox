@@ -52,6 +52,7 @@ ApplicationWindow {
     }
 
     Column {
+        id: blocks
         anchors.right: parent.right
         anchors.rightMargin: 32
         anchors.verticalCenter: parent.verticalCenter
@@ -59,6 +60,7 @@ ApplicationWindow {
         spacing: 24
 
         PrintBlock {
+            id: printBlock
             width: parent.width
             visible: window.offeringPrints
             copies: window.guest.copies
@@ -70,6 +72,8 @@ ApplicationWindow {
 
         PhoneBlock {
             width: parent.width
+            // Both blocks must fit the screen, so the codes take what the print block leaves.
+            maxHeight: window.height - 64 - (printBlock.visible ? printBlock.height + blocks.spacing : 0)
             visible: window.offeringPhone
             wifiSource: window.guest.wifiQrSource
             downloadSource: window.guest.downloadQrSource

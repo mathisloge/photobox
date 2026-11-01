@@ -50,6 +50,23 @@ TEST_CASE("the source carries the text to the code", "[qt][qr]")
     }
 }
 
+TEST_CASE("any Wi-Fi name reaches the code byte for byte", "[qt][qr]")
+{
+    QrImageProvider provider;
+    const QString text = QStringLiteral("WIFI:T:nopass;S:Café 📷;;");
+    const auto image = provider.requestImage(idOf(QrImageProvider::source(text)), nullptr, {});
+    const auto code = Pbox::encodeQr(text.toStdString());
+    REQUIRE(code.has_value());
+    REQUIRE(image.width() == code->size + 8);
+    for (int y = 0; y < code->size; ++y)
+    {
+        for (int x = 0; x < code->size; ++x)
+        {
+            REQUIRE((qGray(image.pixel(x + 4, y + 4)) == 0) == code->dark(x, y));
+        }
+    }
+}
+
 TEST_CASE("a text too long for a code gives no image", "[qt][qr]")
 {
     QrImageProvider provider;

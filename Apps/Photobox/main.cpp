@@ -345,8 +345,8 @@ int run(int argc, char *argv[])
         const ShutdownGuard shutdown_before_engine{shutdown};
         engine.addImageProvider(QString::fromLatin1(Pbox::Ui::PreviewImageProvider::kProviderId), previews);
         // The engine takes ownership of the provider.
-        engine.addImageProvider(QString::fromLatin1(Pbox::Ui::QrImageProvider::kProviderId),
-                                new Pbox::Ui::QrImageProvider);
+        auto *codes = new Pbox::Ui::QrImageProvider; // NOLINT(cppcoreguidelines-owning-memory)
+        engine.addImageProvider(QString::fromLatin1(Pbox::Ui::QrImageProvider::kProviderId), codes);
         engine.setInitialProperties({{QStringLiteral("visibility"),
                                       parser.isSet(fullscreen_option) ? QWindow::FullScreen : QWindow::Windowed}});
         engine.loadFromModule("Photobox.Guest", "GuestWindow");

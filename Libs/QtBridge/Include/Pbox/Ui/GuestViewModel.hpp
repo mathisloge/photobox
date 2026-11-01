@@ -49,7 +49,7 @@ class GuestViewModel : public QObject
     Q_PROPERTY(int printConfirmMs READ printConfirmMs NOTIFY printConfirmMsChanged FINAL)
     /// True while the presented session's photos can be downloaded to a phone.
     Q_PROPERTY(bool phoneOffered READ phoneOffered NOTIFY phoneOfferedChanged FINAL)
-    /// The image of the Wi-Fi join code. Empty without Wi-Fi.
+    /// The image of the Wi-Fi join code. Empty without Wi-Fi. It holds the password, so it is never logged.
     Q_PROPERTY(QString wifiQrSource READ wifiQrSource NOTIFY wifiQrSourceChanged FINAL)
     /// The image of the code that opens the session's page.
     Q_PROPERTY(QString downloadQrSource READ downloadQrSource NOTIFY downloadQrSourceChanged FINAL)

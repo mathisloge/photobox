@@ -389,6 +389,10 @@ TEST_CASE("the phone offer reaches QML", "[viewmodel][phone]")
     REQUIRE(f.view_model.wifiQrSource().isEmpty());
     REQUIRE(f.view_model.downloadQrSource().isEmpty());
     REQUIRE(f.view_model.downloadUrl().isEmpty());
+    REQUIRE(offered.count() == 2);
+    REQUIRE(wifi.count() == 2);
+    REQUIRE(download.count() == 2);
+    REQUIRE(url.count() == 2);
 }
 
 TEST_CASE("without Wi-Fi only the download code is offered", "[viewmodel][phone]")

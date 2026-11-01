@@ -16,6 +16,9 @@ namespace Pbox::Ui
  * address. The core makes the code, and this only draws it: one pixel per
  * module with a light border of four modules, which QML scales up without
  * smoothing. It keeps nothing, so Qt's loader threads may call it at once.
+ *
+ * The id holds the text in a readable form, such as the Wi-Fi password, so a
+ * source must never be logged.
  */
 class QrImageProvider : public QQuickImageProvider
 {
