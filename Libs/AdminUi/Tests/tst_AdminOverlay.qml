@@ -24,6 +24,7 @@ TestCase {
         property bool busy: false
         property bool waitingForGuests: false
         property var problems: []
+        property var fieldProblems: ({})
         property string eventName: "Hochzeit"
         property string eventDate: "2026-11-14"
         property int countdown: 3
@@ -81,6 +82,7 @@ TestCase {
     }
 
     function init() {
+        stubAdmin.busy = false;
         stubAdmin.unlocked = true;
         stubAdmin.pinSet = true;
         stubAdmin.problems = [];
@@ -156,7 +158,7 @@ TestCase {
         typePin(pad, "1357");
         typePin(pad, "1358");
         compare(stubAdmin.newPin, "");
-        verify(findChild(overlay, "newPinMismatch").visible);
+        compare(findChild(overlay, "newPinError").text, "Die PINs stimmen nicht überein, bitte noch einmal");
         compare(findChild(overlay, "newPinTitle").text, "Neue PIN, 4 bis 8 Ziffern");
     }
 
@@ -208,6 +210,22 @@ TestCase {
         overlay.open();
         tryCompare(overlay, "opened", true);
         tryCompare(overlay, "opened", false, 2000);
+    }
+
+    // Whatever is typed during a change would be lost when its end loads the saved values again.
+    function test_a_running_change_holds_the_editing_pages() {
+        stubAdmin.pinSet = false;
+        stubAdmin.busy = true;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        const eventPage = findChild(overlay.contentItem, "eventPage");
+        verify(!!eventPage, "Object exists");
+        compare(eventPage.enabled, false);
+        compare(findChild(overlay.contentItem, "sessionsPage").enabled, false);
+        compare(findChild(overlay.contentItem, "setPin").enabled, false);
+        stubAdmin.busy = false;
+        compare(eventPage.enabled, true);
     }
 
     function test_locking_closes_the_menu() {

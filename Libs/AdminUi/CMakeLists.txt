@@ -13,9 +13,14 @@ qt_add_qml_module(
     QML_FILES
         AdminOverlay.qml
         EventPage.qml
+        FieldProblem.qml
+        LockScreen.qml
+        NewPinPopup.qml
         PinPad.qml
+        ProblemList.qml
         SessionsPage.qml
         StatusPage.qml
+        TouchWatcher.qml
 )
 add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
 

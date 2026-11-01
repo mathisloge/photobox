@@ -24,7 +24,9 @@ ApplicationWindow {
         sessions: window.guest.sessions
         acceptsInput: window.guest.screen === GuestViewModel.Idle && window.guest.cameraReady
         paused: window.guest.paused
+        // The admin menu covers it whole, so the live view does not draw behind it.
         visible: window.guest.screen !== GuestViewModel.Presentation && window.guest.screen !== GuestViewModel.ShotPreview
+                 && !adminOverlay.opened
         onSessionRequested: sessionId => window.guest.startSession(sessionId)
     }
 

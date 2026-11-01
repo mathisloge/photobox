@@ -47,6 +47,18 @@ SettingsProblem dateProblem()
     return {.file = {}, .line = std::nullopt, .field = "date", .message = "must be a date like 2026-11-14"};
 }
 
+// Qt also reads "2026/11/14" or a trailing letter as a date. Only the form shown is taken, so the
+// field never rewrites what is being typed.
+std::optional<QDate> strictDate(const QString &text)
+{
+    const auto parsed = QDate::fromString(text, Qt::ISODate);
+    if (not parsed.isValid() or parsed.toString(Qt::ISODate) != text)
+    {
+        return std::nullopt;
+    }
+    return parsed;
+}
+
 std::optional<std::chrono::year_month_day> dateFrom(const QDate &date)
 {
     return std::chrono::year{date.year()} / static_cast<unsigned>(date.month()) / static_cast<unsigned>(date.day());
@@ -108,7 +120,7 @@ AdminViewModel::AdminViewModel(BoxController &controller,
         const auto at_a_row = [](const SettingsProblem &problem) { return problem.field.starts_with("sessions["); };
         if (std::erase_if(saved_.problems, at_a_row) + std::erase_if(problems_, at_a_row) > 0)
         {
-            Q_EMIT problemsChanged();
+            problemsUpdated();
         }
     };
     connect(&sessions_, &QAbstractItemModel::rowsInserted, this, forget_session_problems);
@@ -191,20 +203,23 @@ void AdminViewModel::setEventDate(const QString &date)
     }
     else
     {
-        const auto parsed = QDate::fromString(date, Qt::ISODate);
+        const auto parsed = strictDate(date);
         // A half typed date keeps the last good one, the field says what is wrong, and nothing applies meanwhile.
-        if (not parsed.isValid())
+        if (not parsed.has_value())
         {
             typed_date_ = date;
-            date_problem_ = dateProblem();
-            Q_EMIT problemsChanged();
+            // Each key would otherwise rebuild the same list.
+            if (not std::exchange(date_problem_, dateProblem()).has_value())
+            {
+                problemsUpdated();
+            }
             return;
         }
-        draft_.date = dateFrom(parsed);
+        draft_.date = dateFrom(*parsed);
     }
     if (std::exchange(date_problem_, std::nullopt).has_value())
     {
-        Q_EMIT problemsChanged();
+        problemsUpdated();
     }
     Q_EMIT draftChanged();
 }
@@ -279,15 +294,35 @@ QStringList AdminViewModel::logLines() const
 
 QVariantList AdminViewModel::problems() const
 {
-    QVariantList problems;
+    return shown_problems_;
+}
+
+QVariantMap AdminViewModel::fieldProblems() const
+{
+    return field_problems_;
+}
+
+void AdminViewModel::problemsUpdated()
+{
+    // Built once per change, because every field of the pages reads them.
+    QVariantList shown;
+    QVariantMap by_field;
     for (const auto &problem : shownProblems())
     {
-        problems.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(problem.file.generic_string())},
-                                    {QStringLiteral("line"), problem.line.value_or(0)},
-                                    {QStringLiteral("field"), QString::fromStdString(problem.field)},
-                                    {QStringLiteral("message"), QString::fromStdString(problem.message)}});
+        const auto field = QString::fromStdString(problem.field);
+        const auto message = QString::fromStdString(problem.message);
+        shown.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(problem.file.generic_string())},
+                                 {QStringLiteral("line"), problem.line.value_or(0)},
+                                 {QStringLiteral("field"), field},
+                                 {QStringLiteral("message"), message}});
+        if (not field.isEmpty() and not by_field.contains(field))
+        {
+            by_field.insert(field, message);
+        }
     }
-    return problems;
+    shown_problems_ = std::move(shown);
+    field_problems_ = std::move(by_field);
+    Q_EMIT problemsChanged();
 }
 
 bool AdminViewModel::unlock(const QString &pin)
@@ -364,13 +399,13 @@ void AdminViewModel::createEvent(const QString &name, const QString &date, bool 
     std::optional<std::chrono::year_month_day> day;
     if (not date.isEmpty())
     {
-        const auto parsed = QDate::fromString(date, Qt::ISODate);
-        if (not parsed.isValid())
+        const auto parsed = strictDate(date);
+        if (not parsed.has_value())
         {
             setProblems({dateProblem()});
             return;
         }
-        day = dateFrom(parsed);
+        day = dateFrom(*parsed);
     }
     run(Change::OtherEvent, controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken)));
 }
@@ -432,7 +467,7 @@ void AdminViewModel::reload()
     date_problem_.reset();
     Q_EMIT settingsChanged();
     Q_EMIT draftChanged();
-    Q_EMIT problemsChanged();
+    problemsUpdated();
 }
 
 std::vector<SettingsProblem> AdminViewModel::shownProblems() const
@@ -513,7 +548,7 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         std::erase_if(saved_.problems, std::not_fn(box_file));
         std::ranges::move(event_problems, std::back_inserter(saved_.problems));
         Q_EMIT settingsChanged();
-        Q_EMIT problemsChanged();
+        problemsUpdated();
     }
     setProblems(std::move(problems));
 }
@@ -523,7 +558,7 @@ void AdminViewModel::setProblems(std::vector<SettingsProblem> problems)
     if (problems != problems_)
     {
         problems_ = std::move(problems);
-        Q_EMIT problemsChanged();
+        problemsUpdated();
     }
 }
 

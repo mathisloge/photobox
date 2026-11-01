@@ -44,11 +44,11 @@ Item {
             font.pixelSize: 40
         }
 
+        // Always there, so the keys below it do not move when a lockout starts.
         Label {
             objectName: "lockedLabel"
             Layout.alignment: Qt.AlignHCenter
-            visible: pad.lockedSeconds > 0
-            text: qsTr("Gesperrt für %1 s").arg(pad.lockedSeconds)
+            text: pad.lockedSeconds > 0 ? qsTr("Gesperrt für %1 s").arg(pad.lockedSeconds) : ""
         }
 
         GridLayout {

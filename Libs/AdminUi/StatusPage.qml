@@ -33,6 +33,7 @@ ColumnLayout {
             required property int health
             required property string detail
 
+            width: ListView.view.width
             spacing: 12
 
             // The label next to it names the device, and the colour alone tells a screen reader nothing.
@@ -43,11 +44,16 @@ ColumnLayout {
                 color: page.healthColors[row.health]
                 Accessible.ignored: true
             }
+            // Names and details come from box.json and the devices, so they are never read as markup.
             Label {
                 text: qsTr("%1: %2").arg(page.kindNames[row.kind]).arg(row.name)
+                textFormat: Text.PlainText
             }
             Label {
+                Layout.fillWidth: true
                 text: row.detail
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
                 opacity: 0.7
             }
         }
@@ -57,16 +63,30 @@ ColumnLayout {
         text: qsTr("Protokoll")
     }
 
-    ScrollView {
+    // The newest line comes first. While the admin reads further down, the list holds still.
+    ListView {
+        id: log
+        objectName: "log"
         Layout.fillWidth: true
         Layout.fillHeight: true
-
-        TextArea {
-            objectName: "log"
-            readOnly: true
+        clip: true
+        reuseItems: true
+        ScrollBar.vertical: ScrollBar {}
+        delegate: Label {
+            required property string modelData
+            width: ListView.view.width
+            text: modelData
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
             font.family: "monospace"
-            text: page.admin.logLines.join("\n")
         }
+    }
+    Binding {
+        target: log
+        property: "model"
+        value: page.admin.logLines
+        when: log.atYBeginning
+        restoreMode: Binding.RestoreNone
     }
 
     // The log changes all the time, so the page reads it again while it shows.

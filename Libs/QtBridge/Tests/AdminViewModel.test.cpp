@@ -244,6 +244,41 @@ TEST_CASE("a half typed date stays while another field changes", "[admin]")
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
 }
 
+TEST_CASE("a date in another form is not taken", "[admin]")
+{
+    AdminRig f;
+    // Qt alone would read these as 2026-11-14 and the field would rewrite what is being typed.
+    for (const auto *typed : {"2026/11/14", "2026-11-14x", "2026-11-14 "})
+    {
+        f.admin.setEventDate(QString::fromLatin1(typed));
+        REQUIRE(f.admin.eventDate() == QString::fromLatin1(typed));
+        REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+    }
+    f.admin.setEventDate(QStringLiteral("2026-11-14"));
+    REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+}
+
+TEST_CASE("typing a date says it does not parse only once", "[admin]")
+{
+    AdminRig f;
+    QSignalSpy changed{&f.admin, &AdminViewModel::problemsChanged};
+    f.admin.setEventDate(QStringLiteral("2026-1"));
+    f.admin.setEventDate(QStringLiteral("2026-11"));
+    f.admin.setEventDate(QStringLiteral("2026-11-1"));
+    REQUIRE(changed.count() == 1);
+}
+
+TEST_CASE("each field's problem can be looked up by its name", "[admin]")
+{
+    AdminRig f;
+    f.admin.setCountdown(99);
+    f.admin.applyEvent();
+    f.settle();
+    const auto by_field = f.admin.fieldProblems();
+    REQUIRE(by_field.value(QStringLiteral("countdown")).toString() == QStringLiteral("must be at most 60 seconds"));
+    REQUIRE_FALSE(by_field.contains(QString{}));
+}
+
 TEST_CASE("a refused change keeps the problems already shown", "[admin]")
 {
     AdminRig f;

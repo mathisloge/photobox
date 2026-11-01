@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+import Photobox.Admin
+
+TestCase {
+    id: testCase
+    name: "EventPage"
+    when: windowShown
+    visible: true
+    width: 900
+    height: 700
+
+    // Stands in for the admin view model with two events.
+    QtObject {
+        id: stubAdmin
+        property var problems: []
+        property var fieldProblems: ({})
+        property string eventName: "Hochzeit"
+        property string eventDate: "2026-11-14"
+        property int countdown: 3
+        property int previewDuration: 6
+        property int printConfirmDelay: 5
+        property var events: [{ id: "fest", name: "Fest", date: "" }, { id: "hochzeit", name: "Hochzeit", date: "2026-11-14" }]
+        property string currentEvent: "hochzeit"
+        property string switchedTo: ""
+        function switchEvent(id, replace) {
+            switchedTo = id;
+        }
+        function createEvent(name, date, replace) {}
+    }
+
+    Component {
+        id: pageComponent
+        EventPage {
+            width: 900
+            height: 700
+            admin: stubAdmin
+        }
+    }
+
+    function init() {
+        stubAdmin.currentEvent = "hochzeit";
+        stubAdmin.fieldProblems = {};
+        stubAdmin.switchedTo = "";
+    }
+
+    function test_the_list_starts_on_the_running_event_and_follows_it() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        verify(!!page, "Component exists");
+        const events = findChild(page, "events");
+        compare(events.displayText, "Hochzeit (2026-11-14)");
+        compare(findChild(page, "switchEvent").enabled, false);
+        stubAdmin.currentEvent = "fest";
+        compare(events.displayText, "Fest");
+    }
+
+    function test_a_picked_event_can_be_switched_to() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const events = findChild(page, "events");
+        events.currentIndex = 0;
+        const switchButton = findChild(page, "switchEvent");
+        compare(switchButton.enabled, true);
+        mouseClick(switchButton);
+        tryCompare(stubAdmin, "switchedTo", "fest");
+    }
+
+    function test_each_field_shows_its_own_problem() {
+        stubAdmin.fieldProblems = { countdown: "must be at most 60 seconds" };
+        const page = createTemporaryObject(pageComponent, testCase);
+        const countdown = findChild(page, "countdownProblem");
+        compare(countdown.text, "must be at most 60 seconds");
+        compare(countdown.visible, true);
+        compare(findChild(page, "dateProblem").visible, false);
+    }
+}

@@ -22,10 +22,11 @@ ScrollView {
         newDate.clear();
     }
 
-    // Reads the list itself, so each field's problem follows every change of it.
+    // Read once per change, then each field looks its own problem up.
+    readonly property var fieldProblems: admin.fieldProblems
+
     function problem(field) {
-        const found = page.admin.problems.find(problem => problem.field === field);
-        return found ? found.message : "";
+        return page.fieldProblems[field] ?? "";
     }
 
     // Two events may share a name, so the date tells them apart.
@@ -48,9 +49,8 @@ ScrollView {
             text: page.admin.eventName
             onTextEdited: page.admin.eventName = text
         }
-        Label {
-            visible: text !== ""
-            color: "red"
+        FieldProblem {
+            objectName: "nameProblem"
             text: page.problem("name")
         }
 
@@ -65,9 +65,8 @@ ScrollView {
             text: page.admin.eventDate
             onTextEdited: page.admin.eventDate = text
         }
-        Label {
-            visible: text !== ""
-            color: "red"
+        FieldProblem {
+            objectName: "dateProblem"
             text: page.problem("date")
         }
 
@@ -81,9 +80,8 @@ ScrollView {
             value: page.admin.countdown
             onValueModified: page.admin.countdown = value
         }
-        Label {
-            visible: text !== ""
-            color: "red"
+        FieldProblem {
+            objectName: "countdownProblem"
             text: page.problem("countdown")
         }
 
@@ -98,9 +96,8 @@ ScrollView {
             value: page.admin.previewDuration
             onValueModified: page.admin.previewDuration = value
         }
-        Label {
-            visible: text !== ""
-            color: "red"
+        FieldProblem {
+            objectName: "preview_durationProblem"
             text: page.problem("preview_duration")
         }
 
@@ -114,9 +111,8 @@ ScrollView {
             value: page.admin.printConfirmDelay
             onValueModified: page.admin.printConfirmDelay = value
         }
-        Label {
-            visible: text !== ""
-            color: "red"
+        FieldProblem {
+            objectName: "print_confirm_delayProblem"
             text: page.problem("print_confirm_delay")
         }
 
@@ -134,7 +130,8 @@ ScrollView {
                 Layout.fillWidth: true
                 model: page.admin.events
                 valueRole: "id"
-                // It starts on the running event, and follows it after a switch.
+                // It starts on the running event, and follows it after a switch. A pick not yet switched to
+                // goes back to the running event whenever the settings change, because nothing was switched.
                 currentIndex: events.count > 0 ? events.indexOfValue(page.admin.currentEvent) : -1
                 displayText: events.currentIndex < 0 ? "" : page.eventLabel(page.admin.events[events.currentIndex])
                 delegate: ItemDelegate {
@@ -146,6 +143,7 @@ ScrollView {
                 }
             }
             Button {
+                objectName: "switchEvent"
                 text: qsTr("Wechseln")
                 enabled: events.currentValue !== undefined && events.currentValue !== page.admin.currentEvent
                 onClicked: page.admin.switchEvent(events.currentValue, page.replaceBroken)

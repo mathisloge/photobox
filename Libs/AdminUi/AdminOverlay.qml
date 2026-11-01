@@ -15,19 +15,8 @@ Popup {
     required property var admin
     // Set once the admin confirmed that a broken box.json may be replaced.
     property bool replaceBroken: false
-    property bool wrongPin: false
     // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
     property int lockedTimeout: 60000
-
-    // Says where a problem belongs, so one that no page shows next to its field is still understood.
-    function describe(problem) {
-        let where = problem.file;
-        if (problem.line > 0)
-            where = "%1:%2".arg(where).arg(problem.line);
-        if (problem.field !== "")
-            where = where === "" ? problem.field : "%1 %2".arg(where).arg(problem.field);
-        return where === "" ? problem.message : qsTr("%1: %2", "where a problem is, and what it is").arg(where).arg(problem.message);
-    }
 
     parent: Overlay.overlay
     x: 0
@@ -46,9 +35,8 @@ Popup {
     // Closing locks it again, so the next person needs the PIN and sees nothing of the last one's.
     onClosed: {
         overlay.admin.lock();
-        overlay.wrongPin = false;
         overlay.replaceBroken = false;
-        pinPad.clear();
+        lockScreen.clear();
         // It lies on the window's overlay, not in this menu, so it would stay open over the guests.
         newPinPopup.close();
     }
@@ -69,29 +57,14 @@ Popup {
     }
 
     contentItem: Item {
-        ColumnLayout {
+        LockScreen {
+            id: lockScreen
+            objectName: "lockScreen"
             anchors.centerIn: parent
             visible: !overlay.admin.unlocked
-            spacing: 16
-
-            PinPad {
-                id: pinPad
-                objectName: "pinPad"
-                Layout.alignment: Qt.AlignHCenter
-                lockedSeconds: overlay.admin.lockedSeconds
-                onEntered: pin => overlay.wrongPin = !overlay.admin.unlock(pin)
-            }
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                visible: overlay.wrongPin && overlay.admin.lockedSeconds === 0
-                text: qsTr("Falsche PIN")
-                color: "red"
-            }
-            Button {
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Zurück")
-                onClicked: overlay.close()
-            }
+            lockedSeconds: overlay.admin.lockedSeconds
+            onEntered: pin => lockScreen.wrongPin = !overlay.admin.unlock(pin)
+            onBack: overlay.close()
         }
 
         ColumnLayout {
@@ -129,34 +102,14 @@ Popup {
                 Button {
                     objectName: "setPin"
                     text: qsTr("PIN festlegen")
+                    enabled: !overlay.admin.busy
                     onClicked: newPinPopup.open()
                 }
             }
-            // Every problem, also those of fields no page shows, so a refused Apply always says why.
-            // A long list scrolls, so the buttons below always stay on the screen.
-            ScrollView {
-                objectName: "problems"
+            ProblemList {
                 Layout.fillWidth: true
-                Layout.preferredHeight: problemColumn.implicitHeight
                 Layout.maximumHeight: 160
-                visible: problemColumn.implicitHeight > 0
-                contentWidth: availableWidth
-
-                ColumnLayout {
-                    id: problemColumn
-                    width: parent.width
-                    Repeater {
-                        model: overlay.admin.problems
-                        delegate: Label {
-                            required property var modelData
-                            objectName: "problem"
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: overlay.describe(modelData)
-                            color: "red"
-                        }
-                    }
-                }
+                problems: overlay.admin.problems
             }
 
             TabBar {
@@ -172,16 +125,22 @@ Popup {
                     text: qsTr("Status")
                 }
             }
+            // While a change runs, the pages that edit hold still, because its end loads the saved values
+            // again and would drop whatever was typed meanwhile. The status stays usable.
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: tabs.currentIndex
 
                 EventPage {
+                    objectName: "eventPage"
+                    enabled: !overlay.admin.busy
                     admin: overlay.admin
                     replaceBroken: overlay.replaceBroken
                 }
                 SessionsPage {
+                    objectName: "sessionsPage"
+                    enabled: !overlay.admin.busy
                     admin: overlay.admin
                 }
                 StatusPage {
@@ -211,111 +170,23 @@ Popup {
             }
         }
 
-        // Any touch keeps the menu open. It lies above the controls, because they take their presses
-        // before a handler below them sees one. A PointHandler only watches, so the presses still reach them.
-        // Presses in a ComboBox's list land outside this item and do not count, but the one that opened it does.
-        Item {
+        // Any touch keeps the menu open. Presses in a ComboBox's list land outside it and do not count,
+        // but the one that opened the list does.
+        TouchWatcher {
             anchors.fill: parent
             z: 1
-            PointHandler {
-                onActiveChanged: {
-                    if (!active)
-                        return;
-                    overlay.admin.touch();
-                    if (lockedIdle.running)
-                        lockedIdle.restart();
-                }
+            onTouched: {
+                overlay.admin.touch();
+                if (lockedIdle.running)
+                    lockedIdle.restart();
             }
         }
     }
 
-    // The new PIN is typed twice, because a typo would lock the admin out of a box without a keyboard.
-    Popup {
+    NewPinPopup {
         id: newPinPopup
-
-        property string first: ""
-        property bool tooShort: false
-        property bool mismatch: false
-
-        function takePin(pin) {
-            tooShort = pin.length < 4;
-            if (tooShort)
-                return;
-            if (first === "") {
-                first = pin;
-                mismatch = false;
-                return;
-            }
-            mismatch = pin !== first;
-            first = "";
-            if (mismatch)
-                return;
-            overlay.admin.setPin(pin, overlay.replaceBroken);
-            close();
-        }
-
         objectName: "newPinPopup"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        padding: 24
-        onClosed: {
-            first = "";
-            tooShort = false;
-            mismatch = false;
-            newPin.clear();
-        }
-
-        contentItem: Item {
-            implicitWidth: newPinColumn.implicitWidth
-            implicitHeight: newPinColumn.implicitHeight
-
-            ColumnLayout {
-                id: newPinColumn
-                anchors.fill: parent
-                spacing: 12
-                Label {
-                    objectName: "newPinTitle"
-                    Layout.alignment: Qt.AlignHCenter
-                    text: newPinPopup.first === "" ? qsTr("Neue PIN, 4 bis 8 Ziffern") : qsTr("PIN wiederholen")
-                }
-                PinPad {
-                    id: newPin
-                    objectName: "newPin"
-                    Layout.alignment: Qt.AlignHCenter
-                    onEntered: pin => newPinPopup.takePin(pin)
-                }
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: newPinPopup.tooShort
-                    text: qsTr("Mindestens 4 Ziffern")
-                    color: "red"
-                }
-                Label {
-                    objectName: "newPinMismatch"
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: newPinPopup.mismatch
-                    text: qsTr("Die PINs stimmen nicht überein, bitte noch einmal")
-                    color: "red"
-                }
-                Button {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Abbrechen")
-                    onClicked: newPinPopup.close()
-                }
-            }
-
-            // It lies outside the menu, so its presses keep the menu open on their own.
-            Item {
-                anchors.fill: parent
-                z: 1
-                PointHandler {
-                    onActiveChanged: {
-                        if (active)
-                            overlay.admin.touch();
-                    }
-                }
-            }
-        }
+        onChosen: pin => overlay.admin.setPin(pin, overlay.replaceBroken)
+        onTouched: overlay.admin.touch()
     }
 }

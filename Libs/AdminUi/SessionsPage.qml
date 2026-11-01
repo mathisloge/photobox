@@ -16,10 +16,11 @@ ColumnLayout {
     // The storyboard's session colours.
     readonly property var swatches: ["#c2185b", "#7b5e57", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a"]
 
-    // Reads the list itself, so each field's problem follows every change of it.
+    // Read once per change, then each row looks its own problems up.
+    readonly property var fieldProblems: admin.fieldProblems
+
     function problem(field) {
-        const found = page.admin.problems.find(problem => problem.field === field);
-        return found ? found.message : "";
+        return page.fieldProblems[field] ?? "";
     }
 
     spacing: 12
@@ -79,9 +80,8 @@ ColumnLayout {
                     }
                 }
             }
-            Label {
-                visible: text !== ""
-                color: "red"
+            FieldProblem {
+                Layout.fillWidth: true
                 text: page.problem("sessions[" + row.index + "].name")
             }
             RowLayout {
@@ -99,33 +99,35 @@ ColumnLayout {
                     value: row.maxCopies
                     onValueModified: row.model.maxCopies = value
                 }
+                // It takes the free room and gives way first, so the buttons after it always stay on the page.
                 Label {
-                    visible: text !== ""
-                    color: "red"
-                    text: page.problem("sessions[" + row.index + "].max_copies")
-                }
-                Label {
-                    visible: row.isCollage
-                    text: qsTr("Collage: %1").arg(row.templateFile)
-                }
-                Item {
                     Layout.fillWidth: true
+                    text: row.isCollage ? qsTr("Collage: %1").arg(row.templateFile) : ""
+                    elide: Text.ElideMiddle
+                    textFormat: Text.PlainText
                 }
                 Button {
+                    objectName: "moveUp"
                     text: qsTr("↑", "move the session up")
                     enabled: row.index > 0
                     onClicked: page.admin.sessions.move(row.index, row.index - 1)
                 }
                 Button {
+                    objectName: "moveDown"
                     text: qsTr("↓", "move the session down")
                     enabled: row.index < list.count - 1
                     onClicked: page.admin.sessions.move(row.index, row.index + 1)
                 }
                 Button {
+                    objectName: "removeSession"
                     text: qsTr("Entfernen")
                     enabled: list.count > 1
                     onClicked: page.admin.sessions.remove(row.index)
                 }
+            }
+            FieldProblem {
+                Layout.fillWidth: true
+                text: page.problem("sessions[" + row.index + "].max_copies")
             }
         }
     }

@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
 #include <chrono>
 #include <functional>
 #include <optional>
@@ -63,6 +64,8 @@ class AdminViewModel : public QObject
      * problemFor() returns.
      */
     Q_PROPERTY(QVariantList problems READ problems NOTIFY problemsChanged FINAL)
+    /// The first problem's message for each field, so a page looks its fields up instead of searching.
+    Q_PROPERTY(QVariantMap fieldProblems READ fieldProblems NOTIFY problemsChanged FINAL)
 
   public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -106,6 +109,7 @@ class AdminViewModel : public QObject
     DeviceStatusModel *status();
     QStringList logLines() const;
     QVariantList problems() const;
+    QVariantMap fieldProblems() const;
 
     /// Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
     Q_INVOKABLE bool unlock(const QString &pin);
@@ -150,6 +154,8 @@ class AdminViewModel : public QObject
     void finished(Change change, std::vector<SettingsProblem> problems);
     void setProblems(std::vector<SettingsProblem> problems);
     std::vector<SettingsProblem> shownProblems() const;
+    /// Builds what problems() and fieldProblems() return, then says they changed.
+    void problemsUpdated();
     void setBusy(bool busy);
     void setPaused(bool paused);
 
@@ -163,6 +169,8 @@ class AdminViewModel : public QObject
     QStringList log_lines_;
     // The last change's problems. The saved files' own are in saved_.
     std::vector<SettingsProblem> problems_;
+    QVariantList shown_problems_;
+    QVariantMap field_problems_;
     // A date that does not parse. Kept apart, so nothing is applied while it stands.
     std::optional<SettingsProblem> date_problem_;
     // What was typed into the date field while it does not parse.
