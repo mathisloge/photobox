@@ -20,6 +20,7 @@ struct DownloadTexts
     std::string not_found{"Diese Seite gibt es nicht. Scanne den Code an der Fotobox noch einmal."};
 };
 
+/// How the download server is reached and how it treats phones.
 struct DownloadServerOptions
 {
     /// The event whose photos are served. Pages are remembered in its "downloads.txt".
@@ -28,10 +29,13 @@ struct DownloadServerOptions
     std::string address{};
     /// 0 picks a free port, which only tests want.
     unsigned short port{8080};
-    /// One more phone than this is turned away at once, so a crowd never starves the box.
-    std::size_t max_connections{16};
-    /// A phone that sends or reads nothing this long is dropped, as one that walked out of range.
+    /// One connection more than this is turned away at once, so a crowd never starves the box.
+    /// Each phone opens several connections for a page's photos, so this leaves room for about ten.
+    std::size_t max_connections{64};
+    /// A request's header must arrive within this, and an answer must make progress within it,
+    /// so a phone that walked out of range is dropped.
     std::chrono::milliseconds idle_timeout{15'000};
+    /// The words on the page.
     DownloadTexts texts{};
 };
 

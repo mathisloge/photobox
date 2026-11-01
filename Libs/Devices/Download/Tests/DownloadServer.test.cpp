@@ -154,10 +154,11 @@ TEST_CASE("keep-alive serves the page and two photos on one connection", "[downl
     rig.server.add(page.id, "photos/collage.jpg");
     rig.waitFor(page);
     HttpClient phone{rig.server.port()};
-    REQUIRE(phone.get(ServerRig::pagePath(page)).result() == http::status::ok);
-    // The collage was added last, so it comes first.
-    REQUIRE(phone.get(ServerRig::pagePath(page) + "1.jpg").body() == "the collage");
-    REQUIRE(phone.get(ServerRig::pagePath(page) + "2.jpg").body() == kPhoto);
+    const auto html = phone.get(ServerRig::pagePath(page)).body();
+    // The collage was added last, so it shows first, under its own number.
+    REQUIRE(html.find("2.jpg") < html.find("1.jpg"));
+    REQUIRE(phone.get(ServerRig::pagePath(page) + "2.jpg").body() == "the collage");
+    REQUIRE(phone.get(ServerRig::pagePath(page) + "1.jpg").body() == kPhoto);
 }
 
 TEST_CASE("a link works after a restart", "[download][server]")
@@ -215,6 +216,57 @@ TEST_CASE("a body is refused", "[download][server]")
     phone.sendRaw("GET /d/" + page.id + "/ HTTP/1.1\r\nHost: box\r\nContent-Length: 10\r\n\r\n0123456789");
     REQUIRE(phone.response().result() == http::status::payload_too_large);
     REQUIRE(phone.closedByServer());
+}
+
+TEST_CASE("a big body is refused as well", "[download][server]")
+{
+    ServerRig rig;
+    const auto page = rig.sharePhoto("photo.jpg");
+    HttpClient phone{rig.server.port()};
+    phone.sendRaw("GET /d/" + page.id + "/ HTTP/1.1\r\nHost: box\r\nContent-Length: 5000000\r\n\r\n");
+    REQUIRE(phone.response().result() == http::status::payload_too_large);
+}
+
+namespace
+{
+// Large enough that the kernel's buffers cannot take it all, so the server has to wait for the phone.
+constexpr std::size_t kBigPhoto = 32 * 1024 * 1024;
+
+std::string sharedBigPhoto(ServerRig &rig)
+{
+    std::ofstream{rig.folder() / "photos" / "big.jpg", std::ios::binary} << std::string(kBigPhoto, 'x');
+    const auto page = rig.server.newPage();
+    rig.server.add(page.id, "photos/big.jpg");
+    rig.waitFor(page);
+    return ServerRig::pagePath(page) + "1.jpg";
+}
+} // namespace
+
+TEST_CASE("a phone that stops reading mid-photo is dropped", "[download][server]")
+{
+    ServerRig rig{{.idle_timeout = 300ms}};
+    const auto photo = sharedBigPhoto(rig);
+    HttpClient walked_away{rig.server.port(), 4096};
+    walked_away.sendRaw("GET " + photo + " HTTP/1.1\r\nHost: box\r\n\r\n");
+    walked_away.readSome(1024);
+    // Others are served while it stalls.
+    REQUIRE(fetch(rig.server.port(), "/").result() == http::status::not_found);
+    std::this_thread::sleep_for(1500ms);
+    // The server gave up, so what is left to read ends long before the photo does.
+    REQUIRE(walked_away.drain() < kBigPhoto);
+}
+
+TEST_CASE("shutdown completes while a photo is half sent", "[download][server]")
+{
+    ServerRig rig;
+    const auto photo = sharedBigPhoto(rig);
+    HttpClient walked_away{rig.server.port(), 4096};
+    walked_away.sendRaw("GET " + photo + " HTTP/1.1\r\nHost: box\r\n\r\n");
+    walked_away.readSome(1024);
+    std::this_thread::sleep_for(100ms);
+    const auto started = std::chrono::steady_clock::now();
+    rig.shutdown();
+    REQUIRE(std::chrono::steady_clock::now() - started < 1s);
 }
 
 TEST_CASE("shutdown completes with connections open", "[download][server]")

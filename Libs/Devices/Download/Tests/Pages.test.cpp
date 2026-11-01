@@ -9,6 +9,7 @@
 #include <Pbox/Testing/TempDir.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+using Pbox::Download::PagePhoto;
 using Pbox::Download::Pages;
 
 namespace
@@ -24,9 +25,15 @@ TEST_CASE("files are listed newest first, then in order", "[download][pages]")
     REQUIRE(pages.add(kId, "photos/shot-1.jpg"));
     REQUIRE(pages.add(kId, "photos/shot-2.jpg"));
     REQUIRE(pages.add(kId, "photos/collage.jpg"));
-    REQUIRE(pages.files(kId) ==
-            std::vector<std::string>{"photos/collage.jpg", "photos/shot-1.jpg", "photos/shot-2.jpg"});
-    REQUIRE_FALSE(pages.files(kOther).has_value());
+    REQUIRE(pages.photos(kId) == std::vector<PagePhoto>{{.number = 3, .file = "photos/collage.jpg"},
+                                                        {.number = 1, .file = "photos/shot-1.jpg"},
+                                                        {.number = 2, .file = "photos/shot-2.jpg"}});
+    REQUIRE_FALSE(pages.photos(kOther).has_value());
+    // A link's number names the photo by the order it was added, so it never changes.
+    REQUIRE(pages.photo(kId, 3) == "photos/collage.jpg");
+    REQUIRE(pages.photo(kId, 1) == "photos/shot-1.jpg");
+    REQUIRE_FALSE(pages.photo(kId, 4).has_value());
+    REQUIRE_FALSE(pages.photo(kId, 0).has_value());
 }
 
 TEST_CASE("pages survive a restart", "[download][pages]")
@@ -39,8 +46,9 @@ TEST_CASE("pages survive a restart", "[download][pages]")
         pages.add(kOther, "photos/photo.jpg");
     }
     const Pages again{dir.path()};
-    REQUIRE(again.files(kId) == std::vector<std::string>{"photos/collage.jpg", "photos/shot-1.jpg"});
-    REQUIRE(again.files(kOther) == std::vector<std::string>{"photos/photo.jpg"});
+    REQUIRE(again.photo(kId, 1) == "photos/shot-1.jpg");
+    REQUIRE(again.photo(kId, 2) == "photos/collage.jpg");
+    REQUIRE(again.photo(kOther, 1) == "photos/photo.jpg");
 }
 
 TEST_CASE("unsafe names are refused", "[download][pages]")
@@ -54,7 +62,7 @@ TEST_CASE("unsafe names are refused", "[download][pages]")
         REQUIRE_FALSE(pages.add(kId, file));
     }
     REQUIRE_FALSE(pages.add("not-an-id", "photos/a.jpg"));
-    REQUIRE_FALSE(pages.files(kId).has_value());
+    REQUIRE_FALSE(pages.photos(kId).has_value());
     REQUIRE(pages.add(kId, "photos/2026-11-14_20-15-03_single_photo.jpg"));
 }
 
@@ -71,8 +79,26 @@ TEST_CASE("a broken line costs only itself", "[download][pages]")
         out << kId << "\tphotos/fo";
     }
     const Pages pages{dir.path()};
-    REQUIRE(pages.files(kId) == std::vector<std::string>{"photos/one.jpg"});
-    REQUIRE(pages.files(kOther) == std::vector<std::string>{"photos/three.jpg"});
+    REQUIRE(pages.photo(kId, 1) == "photos/one.jpg");
+    REQUIRE_FALSE(pages.photo(kId, 2).has_value());
+    REQUIRE(pages.photo(kOther, 1) == "photos/three.jpg");
+}
+
+TEST_CASE("a photo shared after a power cut starts a line of its own", "[download][pages]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        std::ofstream out{dir.path() / "downloads.txt"};
+        out << kId << "\tphotos/one.jpg\n";
+        out << kId << "\tphotos/tw";
+    }
+    {
+        Pages pages{dir.path()};
+        REQUIRE(pages.add(kOther, "photos/three.jpg"));
+    }
+    const Pages again{dir.path()};
+    REQUIRE(again.photo(kId, 1) == "photos/one.jpg");
+    REQUIRE(again.photo(kOther, 1) == "photos/three.jpg");
 }
 
 TEST_CASE("the page escapes and links its photos", "[download][pages]")

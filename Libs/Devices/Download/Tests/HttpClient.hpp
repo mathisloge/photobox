@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <array>
+#include <cstddef>
 #include <string>
 #include <boost/asio/connect.hpp>
 #include <boost/asio/io_context.hpp>
@@ -16,9 +18,35 @@ namespace Pbox::Testing
 class HttpClient
 {
   public:
-    explicit HttpClient(unsigned short port)
+    /// A small receive buffer makes the phone a slow reader, whose data piles up at the server.
+    explicit HttpClient(unsigned short port, int receive_buffer = 0)
     {
+        socket_.open(boost::asio::ip::tcp::v4());
+        if (receive_buffer > 0)
+        {
+            socket_.set_option(boost::asio::socket_base::receive_buffer_size{receive_buffer});
+        }
         socket_.connect({boost::asio::ip::make_address("127.0.0.1"), port});
+    }
+
+    /// Reads at most this many bytes, as a phone that starts a download.
+    void readSome(std::size_t bytes)
+    {
+        std::string data(bytes, '\0');
+        socket_.read_some(boost::asio::buffer(data));
+    }
+
+    /// Reads until the server closes, and says how much came.
+    std::size_t drain()
+    {
+        std::size_t total{0};
+        std::array<char, 64 * 1024> chunk{};
+        boost::system::error_code error;
+        while (not error)
+        {
+            total += socket_.read_some(boost::asio::buffer(chunk), error);
+        }
+        return total;
     }
 
     boost::beast::http::response<boost::beast::http::string_body> get(

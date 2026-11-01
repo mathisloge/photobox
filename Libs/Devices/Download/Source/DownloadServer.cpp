@@ -16,6 +16,7 @@
 #include <vector>
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Net/Failure.hpp>
+#include <boost/asio/error.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/beast/core.hpp>
@@ -110,16 +111,27 @@ struct DownloadServer::Impl
 exec::task<void> DownloadServer::Impl::acceptAll()
 {
     asio::steady_timer pause{pool.get_executor()};
+    // Only the first of a run of failures is logged, so a box out of file handles does not flood the log.
+    bool failing{false};
     while (true)
     {
         std::optional<tcp::socket> socket;
         try
         {
             socket.emplace(co_await acceptor.async_accept(use_sender));
+            failing = false;
         }
-        catch (const std::exception &error)
+        catch (const boost::system::system_error &error)
         {
-            LOG_WARNING(logger_download(), "A phone could not connect: {}", describeFailure(error));
+            // A phone that gave up while connecting is normal at an event.
+            if (error.code() == asio::error::connection_aborted)
+            {
+                continue;
+            }
+            if (not std::exchange(failing, true))
+            {
+                LOG_WARNING(logger_download(), "Phones cannot connect: {}", describeFailure(error));
+            }
         }
         if (not socket.has_value())
         {
@@ -151,6 +163,8 @@ exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
         {
             http::request_parser<http::empty_body> parser;
             parser.header_limit(8 * 1024);
+            // The body is never read, so its size alone must not end the request before it gets its 413.
+            parser.body_limit(boost::none);
             stream.expires_after(options.idle_timeout);
             co_await http::async_read_header(stream, buffer, parser, use_sender);
             const auto &request = parser.get();
@@ -161,6 +175,9 @@ exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
                 refused.keep_alive(false);
                 refused.prepare_payload();
                 co_await send(stream, refused, false);
+                // Closing at once with the body unread would reset the connection and lose the answer.
+                boost::system::error_code ignored;
+                stream.socket().shutdown(tcp::socket::shutdown_send, ignored);
                 co_return;
             }
             co_await respond(stream, request);
@@ -180,19 +197,19 @@ exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
 
 std::optional<std::string> DownloadServer::Impl::pageFor(const std::string &id) const
 {
-    const auto files = pages.files(id);
-    if (not files.has_value())
+    const auto listed = pages.photos(id);
+    if (not listed.has_value())
     {
         return std::nullopt;
     }
     std::vector<Download::PagePhoto> photos;
-    for (std::size_t i = 0; i < files->size(); ++i)
+    for (const auto &photo : *listed)
     {
         std::error_code missing;
         // A photo deleted by hand is left out, but the others keep their numbers.
-        if (std::filesystem::is_regular_file(options.event_folder / (*files)[i], missing))
+        if (std::filesystem::is_regular_file(options.event_folder / photo.file, missing))
         {
-            photos.push_back({.number = i + 1, .file = (*files)[i]});
+            photos.push_back(photo);
         }
     }
     if (photos.empty())
@@ -217,12 +234,12 @@ exec::task<void> DownloadServer::Impl::respond(beast::tcp_stream &stream,
         }
         break;
     case Answer::Kind::Photo: {
-        const auto files = pages.files(answer.page_id);
-        if (not files.has_value() or answer.photo > files->size())
+        const auto name = pages.photo(answer.page_id, answer.photo);
+        if (not name.has_value())
         {
             break;
         }
-        const std::filesystem::path file = (*files)[answer.photo - 1];
+        const std::filesystem::path file = *name;
         http::file_body::value_type body;
         boost::system::error_code missing;
         body.open((options.event_folder / file).c_str(), beast::file_mode::scan, missing);
@@ -278,6 +295,9 @@ exec::task<void> DownloadServer::Impl::sendText(beast::tcp_stream &stream,
     // The link holds the page's key, so it must never travel on to another site.
     response.set(http::field::referrer_policy, "no-referrer");
     response.set("X-Robots-Tag", "noindex");
+    // The page has no scripts. These keep it that way, even if a name ever slipped through.
+    response.set("X-Content-Type-Options", "nosniff");
+    response.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
     response.keep_alive(request.keep_alive());
     response.body() = std::move(body);
     response.prepare_payload();

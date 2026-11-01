@@ -6,8 +6,11 @@
 #include <algorithm>
 #include <format>
 #include <fstream>
+#include <string>
 #include <utility>
 #include <Pbox/Logging/Logger.hpp>
+#include <fcntl.h>
+#include <unistd.h>
 
 DEFINE_LOGGER(download);
 
@@ -94,6 +97,7 @@ Pages::Pages(const std::filesystem::path &event_folder)
     std::size_t skipped{0};
     while (std::getline(in, line))
     {
+        needs_line_break_ = in.eof();
         const auto tab = line.find('\t');
         if (tab == std::string::npos or not isPageId(std::string_view{line}.substr(0, tab)) or
             not isSafePhoto(std::string_view{line}.substr(tab + 1)))
@@ -115,30 +119,55 @@ bool Pages::add(const std::string &id, std::string file)
     {
         return false;
     }
-    std::ofstream out{file_, std::ios::app};
-    out << id << '\t' << file << '\n';
-    out.flush();
-    if (not out)
+    append(std::format("{}\t{}\n", id, file));
+    pages_[id].push_back(std::move(file));
+    return true;
+}
+
+void Pages::append(const std::string &line)
+{
+    const auto text = std::exchange(needs_line_break_, false) ? "\n" + line : line;
+    // Synced, because the photo itself is synced and its link must survive a power cut as well.
+    const int fd = ::open(file_.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
+    const bool written =
+        fd >= 0 and ::write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size()) and ::fsync(fd) == 0;
+    if (fd >= 0)
+    {
+        ::close(fd);
+    }
+    if (not written)
     {
         LOG_WARNING(logger_download(),
                     "{} could not be written, so a photo is only shared until the next start",
                     file_.string());
     }
-    pages_[id].push_back(std::move(file));
-    return true;
 }
 
-std::optional<std::vector<std::string>> Pages::files(const std::string &id) const
+std::optional<std::vector<PagePhoto>> Pages::photos(const std::string &id) const
 {
     const auto page = pages_.find(id);
     if (page == pages_.end())
     {
         return std::nullopt;
     }
+    const auto &files = page->second;
     // The newest is the result, such as the collage, so it comes first and the rest keep their order.
-    std::vector<std::string> ordered{page->second.back()};
-    ordered.insert(ordered.end(), page->second.begin(), std::prev(page->second.end()));
+    std::vector<PagePhoto> ordered{{.number = files.size(), .file = files.back()}};
+    for (std::size_t i = 0; i + 1 < files.size(); ++i)
+    {
+        ordered.push_back({.number = i + 1, .file = files[i]});
+    }
     return ordered;
+}
+
+std::optional<std::string> Pages::photo(const std::string &id, std::size_t number) const
+{
+    const auto page = pages_.find(id);
+    if (page == pages_.end() or number == 0 or number > page->second.size())
+    {
+        return std::nullopt;
+    }
+    return page->second[number - 1];
 }
 
 std::string pageHtml(const std::string &id, std::span<const PagePhoto> photos, const DownloadTexts &texts)
