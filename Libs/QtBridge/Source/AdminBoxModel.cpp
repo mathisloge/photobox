@@ -9,7 +9,6 @@
 #include <format>
 #include <utility>
 #include <Pbox/Net/Interfaces.hpp>
-#include <stdexec/execution.hpp>
 
 namespace Pbox::Ui
 {
@@ -45,8 +44,12 @@ QString AdminBoxModel::wifiSsid() const
 
 void AdminBoxModel::setWifiSsid(const QString &ssid)
 {
-    wifi_.ssid = ssid.toStdString();
-    Q_EMIT draftChanged();
+    // Compared with the new value, because the order the two sides of != are read in is not fixed.
+    const auto wanted = ssid.toStdString();
+    if (std::exchange(wifi_.ssid, wanted) != wanted)
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 QString AdminBoxModel::wifiPassword() const
@@ -56,8 +59,12 @@ QString AdminBoxModel::wifiPassword() const
 
 void AdminBoxModel::setWifiPassword(const QString &password)
 {
-    wifi_.password = password.toStdString();
-    Q_EMIT draftChanged();
+    // Compared with the new value, because the order the two sides of != are read in is not fixed.
+    const auto wanted = password.toStdString();
+    if (std::exchange(wifi_.password, wanted) != wanted)
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 bool AdminBoxModel::downloadEnabled() const
@@ -80,8 +87,12 @@ QString AdminBoxModel::downloadAddress() const
 
 void AdminBoxModel::setDownloadAddress(const QString &address)
 {
-    download_.address = address.toStdString();
-    Q_EMIT draftChanged();
+    // Compared with the new value, because the order the two sides of != are read in is not fixed.
+    const auto wanted = address.toStdString();
+    if (std::exchange(download_.address, wanted) != wanted)
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 int AdminBoxModel::downloadPort() const
@@ -148,35 +159,23 @@ void AdminBoxModel::setPrinterDestination(const QString &destination)
         return;
     }
     printer_.destination = wanted;
-    // The options were the old printer's, and another printer may not know them.
+    // The options and sizes were the old printer's, and another printer may not know them.
     printer_.options.clear();
     paper_media_.clear();
+    setPaper({}, {});
     Q_EMIT draftChanged();
+    Q_EMIT paperSizeChanged();
     refreshPaper();
 }
 
 QVariantList AdminBoxModel::printerQueues() const
 {
-    QVariantList queues;
-    for (const auto &queue : queues_)
-    {
-        queues.append(QVariantMap{{QStringLiteral("name"), QString::fromStdString(queue.name)},
-                                  {QStringLiteral("description"), QString::fromStdString(queue.description)},
-                                  {QStringLiteral("isDefault"), queue.is_default}});
-    }
-    return queues;
+    return queue_list_;
 }
 
 QVariantList AdminBoxModel::paperSizes() const
 {
-    QVariantList sizes;
-    for (const auto &paper : paper_)
-    {
-        sizes.append(QVariantMap{{QStringLiteral("media"), QString::fromStdString(paper.media)},
-                                 {QStringLiteral("label"), QString::fromStdString(paper.label)},
-                                 {QStringLiteral("borderless"), paper.borderless}});
-    }
-    return sizes;
+    return paper_list_;
 }
 
 QString AdminBoxModel::paperSize() const
@@ -201,15 +200,28 @@ QString AdminBoxModel::printerProblem() const
 
 void AdminBoxModel::refreshPrinters()
 {
-    scope_.spawn(controller_.printerQueues() |
-                 stdexec::then([dispatcher = dispatcher_, this](std::vector<PrinterQueue> queues) noexcept {
-                     dispatcher.post([this, queues = std::move(queues)]() mutable {
-                         queues_ = std::move(queues);
-                         Q_EMIT printersChanged();
-                     });
-                 }) |
-                 stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    paper_wanted_ = true;
     refreshPaper();
+    if (std::exchange(queues_asked_, true))
+    {
+        return;
+    }
+    spawnOnGui(
+        scope_,
+        dispatcher_,
+        controller_.printerQueues(),
+        [this](std::vector<PrinterQueue> queues) {
+            queues_asked_ = false;
+            setQueues(std::move(queues));
+        },
+        [this](Ended ended) {
+            queues_asked_ = false;
+            if (ended == Ended::Failed)
+            {
+                printer_problem_ = tr("Die Drucker konnten nicht gelesen werden");
+                Q_EMIT printersChanged();
+            }
+        });
 }
 
 void AdminBoxModel::refreshPaper()
@@ -217,39 +229,97 @@ void AdminBoxModel::refreshPaper()
     const auto destination = printer_.destination;
     if (destination.empty())
     {
-        paper_.clear();
-        printer_problem_.clear();
-        Q_EMIT printersChanged();
+        setPaper({}, {});
         return;
     }
-    scope_.spawn(controller_.paperSizes(destination) |
-                 stdexec::then([dispatcher = dispatcher_, this, destination](
-                                   std::expected<std::vector<PaperSize>, std::string> sizes) noexcept {
-                     dispatcher.post([this, destination, sizes = std::move(sizes)]() mutable {
-                         // An answer for a printer that is no longer chosen would show the wrong sizes.
-                         if (destination != printer_.destination)
-                         {
-                             return;
-                         }
-                         if (sizes)
-                         {
-                             paper_ = std::move(*sizes);
-                             printer_problem_.clear();
-                         }
-                         else
-                         {
-                             paper_.clear();
-                             printer_problem_ = QString::fromStdString(sizes.error());
-                         }
-                         Q_EMIT printersChanged();
-                     });
-                 }) |
-                 stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    // The same printer is asked once at a time. An answer for an earlier printer is dropped when it comes.
+    if (paper_asked_for_ == destination)
+    {
+        return;
+    }
+    paper_asked_for_ = destination;
+    spawnOnGui(
+        scope_,
+        dispatcher_,
+        controller_.paperSizes(destination),
+        [this, destination](std::expected<std::vector<PaperSize>, std::string> sizes) {
+            if (paper_asked_for_ == destination)
+            {
+                paper_asked_for_.reset();
+            }
+            // An answer for a printer that is no longer chosen would show the wrong sizes.
+            if (destination != printer_.destination)
+            {
+                return;
+            }
+            if (sizes)
+            {
+                setPaper(std::move(*sizes), {});
+            }
+            else
+            {
+                setPaper({}, QString::fromStdString(sizes.error()));
+            }
+        },
+        [this, destination](Ended ended) {
+            if (paper_asked_for_ == destination)
+            {
+                paper_asked_for_.reset();
+            }
+            if (ended == Ended::Failed and destination == printer_.destination)
+            {
+                setPaper({}, tr("Die Papiergrößen konnten nicht gelesen werden"));
+            }
+        });
+}
+
+void AdminBoxModel::setQueues(std::vector<PrinterQueue> queues)
+{
+    queues_ = std::move(queues);
+    queue_list_.clear();
+    for (const auto &queue : queues_)
+    {
+        queue_list_.append(QVariantMap{{QStringLiteral("name"), QString::fromStdString(queue.name)},
+                                       {QStringLiteral("description"), QString::fromStdString(queue.description)},
+                                       {QStringLiteral("isDefault"), queue.is_default}});
+    }
+    Q_EMIT printersChanged();
+}
+
+void AdminBoxModel::setPaper(std::vector<PaperSize> paper, QString problem)
+{
+    paper_ = std::move(paper);
+    printer_problem_ = std::move(problem);
+    paper_list_.clear();
+    // A chosen size can be taken back, so the printer picks again.
+    if (not paper_.empty())
+    {
+        paper_list_.append(QVariantMap{{QStringLiteral("media"), QString{}},
+                                       {QStringLiteral("label"), tr("Wie der Drucker es vorgibt")},
+                                       {QStringLiteral("borderless"), false}});
+    }
+    for (const auto &size : paper_)
+    {
+        paper_list_.append(QVariantMap{{QStringLiteral("media"), QString::fromStdString(size.media)},
+                                       {QStringLiteral("label"), QString::fromStdString(size.label)},
+                                       {QStringLiteral("borderless"), size.borderless}});
+    }
+    Q_EMIT printersChanged();
+    // A size saved by its options only is found in the new list.
+    Q_EMIT paperSizeChanged();
 }
 
 void AdminBoxModel::choosePaper(const QString &media)
 {
     const auto wanted = media.toStdString();
+    if (wanted.empty())
+    {
+        printer_.options.clear();
+        paper_media_.clear();
+        Q_EMIT draftChanged();
+        Q_EMIT paperSizeChanged();
+        return;
+    }
     const auto paper = std::ranges::find(paper_, wanted, &PaperSize::media);
     if (paper == paper_.end())
     {
@@ -258,6 +328,7 @@ void AdminBoxModel::choosePaper(const QString &media)
     printer_.options = paper->options;
     paper_media_ = wanted;
     Q_EMIT draftChanged();
+    Q_EMIT paperSizeChanged();
 }
 
 BoxSettings AdminBoxModel::draft() const
@@ -281,7 +352,13 @@ void AdminBoxModel::reset(const BoxSettings &saved)
     // A paper size that was saved names its media, and the lists are read again when the page shows.
     const auto media = printer_.options.find("media");
     paper_media_ = media != printer_.options.end() ? media->second : std::string{};
+    // The sizes were read for the printer as it was, so they are read again for the saved one.
+    setPaper({}, {});
     Q_EMIT draftChanged();
+    if (paper_wanted_)
+    {
+        refreshPaper();
+    }
 }
 
 bool AdminBoxModel::changed(const BoxSettings &saved) const
@@ -291,7 +368,7 @@ bool AdminBoxModel::changed(const BoxSettings &saved) const
     return edited != saved;
 }
 
-void AdminBoxModel::setPin(const std::string &pin)
+void AdminBoxModel::adoptSavedPin(const std::string &pin)
 {
     draft_.admin_pin = pin;
 }

@@ -42,7 +42,7 @@ option(
     OFF
 )
 
-find_package(Boost 1.86 CONFIG REQUIRED)
+find_package(Boost 1.86 CONFIG REQUIRED COMPONENTS url)
 find_package(fmt CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(simdjson 5.1 CONFIG REQUIRED)

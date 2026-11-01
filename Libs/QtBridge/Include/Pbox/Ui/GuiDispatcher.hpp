@@ -5,7 +5,12 @@
 #pragma once
 #include <QObject>
 #include <QPointer>
+#include <cstdint>
+#include <exception>
 #include <functional>
+#include <utility>
+#include <exec/async_scope.hpp>
+#include <stdexec/execution.hpp>
 
 namespace Pbox::Ui
 {
@@ -26,4 +31,38 @@ class GuiDispatcher
   private:
     QPointer<QObject> context_;
 };
+
+/// How a sender ended without a value.
+enum class Ended : std::uint8_t
+{
+    /// It failed, for example because a file could not be read.
+    Failed,
+    /// It was stopped, which only happens while the box shuts down.
+    Stopped,
+};
+
+/**
+ * Runs a sender in the scope and hands its outcome to the dispatcher's thread.
+ *
+ * The value goes to on_value, a failure or a stop to on_ended. Both run on
+ * the Qt object's thread, and not at all once the object is gone. The
+ * handlers are noexcept towards the sender, so running out of memory while
+ * handing over ends the program, as it does everywhere else in the box.
+ */
+template <class Sender, class OnValue, class OnEnded>
+void spawnOnGui(
+    exec::async_scope &scope, const GuiDispatcher &dispatcher, Sender &&sender, OnValue on_value, OnEnded on_ended)
+{
+    scope.spawn(std::forward<Sender>(sender) |
+                stdexec::then([dispatcher, on_value = std::move(on_value)](auto value) mutable noexcept {
+                    dispatcher.post([on_value = std::move(on_value), value = std::move(value)]() mutable {
+                        on_value(std::move(value));
+                    });
+                }) |
+                stdexec::upon_error([dispatcher, on_ended](std::exception_ptr) noexcept {
+                    dispatcher.post([on_ended] { on_ended(Ended::Failed); });
+                }) |
+                stdexec::upon_stopped(
+                    [dispatcher, on_ended]() noexcept { dispatcher.post([on_ended] { on_ended(Ended::Stopped); }); }));
+}
 } // namespace Pbox::Ui

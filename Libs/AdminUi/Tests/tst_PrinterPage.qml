@@ -22,7 +22,8 @@ TestCase {
             property bool printerEnabled: true
             property string printerDestination: ""
             property var printerQueues: [{ name: "selphy", description: "Canon SELPHY CP1500", isDefault: true }]
-            property var paperSizes: [{ media: "postcard", label: "100 × 148 mm", borderless: false },
+            property var paperSizes: [{ media: "", label: "Wie der Drucker es vorgibt", borderless: false },
+                                      { media: "postcard", label: "100 × 148 mm", borderless: false },
                                       { media: "postcard-borderless", label: "100 × 148 mm, randlos", borderless: true }]
             property string paperSize: ""
             property string printerProblem: ""
@@ -46,22 +47,46 @@ TestCase {
     }
 
     function init() {
+        stubAdmin.box.printerQueues = [{ name: "selphy", description: "Canon SELPHY CP1500", isDefault: true }];
         stubAdmin.box.printerEnabled = true;
         stubAdmin.box.printerDestination = "";
         stubAdmin.box.paperSize = "";
         stubAdmin.box.printerProblem = "";
     }
 
-    function test_a_queue_from_the_list_becomes_the_printer() {
+    // A pick in the popup, as a tap does it, so the bindings stay as they are.
+    function pick(box, index) {
+        box.popup.open();
+        tryCompare(box.popup, "opened", true);
+        const item = box.popup.contentItem.itemAtIndex(index);
+        verify(!!item, "Object exists");
+        mouseClick(item);
+        tryCompare(box.popup, "opened", false);
+    }
+
+    function test_the_list_follows_the_chosen_printer() {
         const page = createTemporaryObject(pageComponent, testCase);
         verify(!!page, "Component exists");
         const queues = findChild(page, "queues");
         compare(queues.displayText, qsTr("Keiner gewählt"));
-        // Activating the first entry is what a tap in the list does.
-        queues.currentIndex = 0;
-        queues.activated(0);
-        tryCompare(stubAdmin.box, "printerDestination", "selphy");
+        stubAdmin.box.printerDestination = "selphy";
+        compare(queues.currentIndex, 0);
         compare(queues.displayText, "Canon SELPHY CP1500");
+    }
+
+    function test_a_queue_from_the_list_becomes_the_printer() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        pick(findChild(page, "queues"), 0);
+        tryCompare(stubAdmin.box, "printerDestination", "selphy");
+    }
+
+    // A new list of the same length must not show a queue for a typed address.
+    function test_a_typed_address_shows_no_queue_after_a_refresh() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const queues = findChild(page, "queues");
+        stubAdmin.box.printerDestination = "ipp://drucker.local/ipp/print";
+        stubAdmin.box.printerQueues = [{ name: "zebra", description: "Zebra ZD421", isDefault: true }];
+        compare(queues.displayText, qsTr("Keiner gewählt"));
     }
 
     function test_an_address_can_be_typed() {
@@ -75,11 +100,12 @@ TestCase {
     function test_a_paper_size_is_chosen_and_shown() {
         const page = createTemporaryObject(pageComponent, testCase);
         const paper = findChild(page, "paperSizes");
-        compare(paper.displayText, qsTr("Wie der Drucker es vorgibt"));
-        paper.currentIndex = 1;
-        paper.activated(1);
+        compare(paper.displayText, "Wie der Drucker es vorgibt");
+        pick(paper, 2);
         tryCompare(stubAdmin.box, "paperSize", "postcard-borderless");
         compare(paper.displayText, "100 × 148 mm, randlos");
+        pick(paper, 0);
+        tryCompare(stubAdmin.box, "paperSize", "");
     }
 
     function test_the_printer_s_reason_is_shown_as_it_comes() {

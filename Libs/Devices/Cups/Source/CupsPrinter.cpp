@@ -75,8 +75,9 @@ struct PrintRequest
 
     PrintJob job;
     std::atomic_bool claimed{false};
-    // Asked by the connection while it waits on the printer, so a stopped job does not wait for it.
-    std::stop_source stop;
+    // Asked by the connection while it waits on the printer, so a stopped job does not wait for it. The printer
+    // thread forwards a shutdown into it, so it changes on a request that is otherwise read only there.
+    mutable std::stop_source stop;
     // A stop may come from any thread, so start() and the stop callback agree on who finishes through this.
     std::atomic<Phase> phase{Phase::Starting};
     PrintOutcome *outcome{nullptr};
@@ -283,11 +284,9 @@ void CupsPrinter::send(const Detail::PrintRequest &request) const
 {
     const auto &job = request.job;
     const auto &destination = options_.destination;
-    // A shutdown or a stopped job ends every wait on the printer, so both stop this one.
-    std::stop_source give_up;
-    const std::stop_callback on_shutdown{stop_.get_token(), [&give_up]() noexcept { give_up.request_stop(); }};
-    const std::stop_callback on_job_stop{request.stop.get_token(), [&give_up]() noexcept { give_up.request_stop(); }};
-    auto opened = Connection::open(destination, options_.timeout, give_up.get_token());
+    // A shutdown stops the job too, so the job's own stop ends every wait on the printer.
+    const std::stop_callback on_shutdown{stop_.get_token(), [&request]() noexcept { request.stop.request_stop(); }};
+    auto opened = Connection::open(destination, options_.timeout, request.stop.get_token());
     if (not opened)
     {
         throw std::runtime_error{opened.error()};

@@ -170,8 +170,9 @@ TEST_CASE("choosing a paper writes its options", "[admin][box][printer]")
     box.setPrinterEnabled(true);
     box.setPrinterDestination(QStringLiteral("selphy"));
     f.settle();
-    REQUIRE(box.paperSizes().size() == 1);
-    REQUIRE(box.paperSizes().front().toMap().value(QStringLiteral("borderless")).toBool());
+    // The first entry leaves the size to the printer, then the printer's own sizes follow.
+    REQUIRE(box.paperSizes().size() == 2);
+    REQUIRE(box.paperSizes().at(1).toMap().value(QStringLiteral("borderless")).toBool());
     box.choosePaper(QStringLiteral("jpn_hagaki_100x148mm"));
     REQUIRE(box.paperSize() == QStringLiteral("jpn_hagaki_100x148mm"));
     f.admin.apply();
@@ -217,4 +218,66 @@ TEST_CASE("paper sizes of a printer no longer chosen are dropped", "[admin][box]
     box.setPrinterDestination(QStringLiteral("zebra"));
     f.settle();
     REQUIRE(box.paperSizes().isEmpty());
+}
+
+TEST_CASE("a new printer shows none of the old printer's sizes", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.paper["selphy"] = {kPostcard};
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("selphy"));
+    f.settle();
+    REQUIRE_FALSE(box.paperSizes().isEmpty());
+    // Until the new printer answers, no size of the old one can be picked for it.
+    box.setPrinterDestination(QStringLiteral("zebra"));
+    REQUIRE(box.paperSizes().isEmpty());
+    box.choosePaper(QStringLiteral("jpn_hagaki_100x148mm"));
+    REQUIRE(box.paperSize().isEmpty());
+    REQUIRE(box.draft().printer->options.empty());
+}
+
+TEST_CASE("a printer list that fails says so", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.printers_fail = true;
+    auto &box = *f.admin.box();
+    box.refreshPrinters();
+    f.settle();
+    REQUIRE(box.printerQueues().isEmpty());
+    REQUIRE_FALSE(box.printerProblem().isEmpty());
+}
+
+TEST_CASE("a chosen paper size can be taken back", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.paper["selphy"] = {kPostcard};
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("selphy"));
+    f.settle();
+    box.choosePaper(QStringLiteral("jpn_hagaki_100x148mm"));
+    REQUIRE_FALSE(box.draft().printer->options.empty());
+    box.choosePaper(QString{});
+    REQUIRE(box.paperSize().isEmpty());
+    REQUIRE(box.draft().printer->options.empty());
+}
+
+TEST_CASE("a discard reads the saved printer's sizes again", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.paper["selphy"] = {kPostcard};
+    f.rig.fakes.paper["zebra"] = {};
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("selphy"));
+    f.admin.apply();
+    f.settle();
+    box.refreshPrinters();
+    box.setPrinterDestination(QStringLiteral("zebra"));
+    f.settle();
+    f.admin.discard();
+    f.settle();
+    REQUIRE(box.printerDestination() == QStringLiteral("selphy"));
+    REQUIRE(box.paperSizes().size() == 2);
 }

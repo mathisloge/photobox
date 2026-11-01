@@ -5,12 +5,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -129,15 +131,12 @@ TEST_CASE("health follows the printer", "[cups][printer]")
 // A queue name goes through the CUPS scheduler, so without one the printer is not set up.
 TEST_CASE("a queue CUPS does not know is reported", "[cups][printer]")
 {
-    const auto server = std::format("127.0.0.1:{}", Pbox::Testing::freePort());
-    cupsSetServer(server.c_str());
-    {
-        PrinterRig rig{{.destination = "nope", .health_interval = 100ms}};
-        std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
-        rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
-        REQUIRE(within(3s, [&] { return health == DeviceHealth::Error; }));
-    }
-    cupsSetServer(nullptr);
+    // The environment, not cupsSetServer(), because the health check runs on the printer's own thread.
+    const Pbox::Testing::CupsServerForTest server{std::format("127.0.0.1:{}", Pbox::Testing::freePort())};
+    PrinterRig rig{{.destination = "nope", .health_interval = 100ms}};
+    std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
+    rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
+    REQUIRE(within(3s, [&] { return health == DeviceHealth::Error; }));
 }
 
 TEST_CASE("shutdown completes during a health check", "[cups][printer]")

@@ -60,7 +60,7 @@ std::optional<QDate> strictDate(const QString &text)
     return parsed;
 }
 
-std::optional<std::chrono::year_month_day> dateFrom(const QDate &date)
+std::chrono::year_month_day dateFrom(const QDate &date)
 {
     return std::chrono::year{date.year()} / static_cast<unsigned>(date.month()) / static_cast<unsigned>(date.day());
 }
@@ -101,7 +101,7 @@ AdminViewModel::AdminViewModel(BoxController &controller,
 {
     // Editing a device page counts as a touch, like editing the event.
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
-    lock_tick_.setInterval(1000);
+    lock_tick_.setInterval(1s);
     connect(&lock_tick_, &QTimer::timeout, this, [this] {
         if (lockedSeconds() == 0)
         {
@@ -194,8 +194,11 @@ QString AdminViewModel::eventName() const
 void AdminViewModel::setEventName(const QString &name)
 {
     touch();
-    draft_.name = name.toStdString();
-    Q_EMIT draftChanged();
+    const auto wanted = name.toStdString();
+    if (std::exchange(draft_.name, wanted) != wanted)
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 QString AdminViewModel::eventDate() const
@@ -221,7 +224,11 @@ void AdminViewModel::setEventDate(const QString &date)
         // A half typed date keeps the last good one, the field says what is wrong, and nothing applies meanwhile.
         if (not parsed.has_value())
         {
-            typed_date_ = date;
+            // eventDate() shows what was typed, so a new key changes it.
+            if (std::exchange(typed_date_, date) != date)
+            {
+                Q_EMIT draftChanged();
+            }
             // Each key would otherwise rebuild the same list.
             if (not std::exchange(date_problem_, dateProblem()).has_value())
             {
@@ -246,8 +253,10 @@ int AdminViewModel::countdown() const
 void AdminViewModel::setCountdown(int seconds)
 {
     touch();
-    draft_.countdown = std::chrono::seconds{seconds};
-    Q_EMIT draftChanged();
+    if (std::exchange(draft_.countdown, std::chrono::seconds{seconds}) != std::chrono::seconds{seconds})
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 int AdminViewModel::previewDuration() const
@@ -258,8 +267,10 @@ int AdminViewModel::previewDuration() const
 void AdminViewModel::setPreviewDuration(int seconds)
 {
     touch();
-    draft_.preview_duration = std::chrono::seconds{seconds};
-    Q_EMIT draftChanged();
+    if (std::exchange(draft_.preview_duration, std::chrono::seconds{seconds}) != std::chrono::seconds{seconds})
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 int AdminViewModel::printConfirmDelay() const
@@ -270,8 +281,10 @@ int AdminViewModel::printConfirmDelay() const
 void AdminViewModel::setPrintConfirmDelay(int seconds)
 {
     touch();
-    draft_.print_confirm_delay = std::chrono::seconds{seconds};
-    Q_EMIT draftChanged();
+    if (std::exchange(draft_.print_confirm_delay, std::chrono::seconds{seconds}) != std::chrono::seconds{seconds})
+    {
+        Q_EMIT draftChanged();
+    }
 }
 
 AdminBoxModel *AdminViewModel::box()
@@ -440,7 +453,7 @@ void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
 void AdminViewModel::createEvent(const QString &name, const QString &date, bool replace_broken)
 {
     touch();
-    std::optional<std::chrono::year_month_day> day;
+    std::optional<std::chrono::year_month_day> day = std::nullopt;
     if (not date.isEmpty())
     {
         const auto parsed = strictDate(date);
@@ -480,27 +493,27 @@ void AdminViewModel::importFile(const QUrl &file, int place)
         return;
     }
     const auto where = place == 1 ? ImportPlace::Certificates : ImportPlace::Templates;
-    scope_.spawn(
-        controller_.importFile(file.toLocalFile().toStdString(), where) |
-        stdexec::then([dispatcher = dispatcher_, this, place](
-                          std::expected<std::filesystem::path, std::string> copied) noexcept {
-            dispatcher.post([this, place, copied = std::move(copied)] {
-                if (copied)
-                {
-                    Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
-                }
-                else
-                {
-                    // The system's reason stays in English, after a German sentence that says what failed.
-                    Q_EMIT importFailed(
-                        tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied.error())));
-                }
-            });
-        }) |
-        stdexec::upon_error([dispatcher = dispatcher_, this](std::exception_ptr) noexcept {
-            dispatcher.post([this] { Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden")); });
-        }) |
-        stdexec::upon_stopped([]() noexcept {}));
+    spawnOnGui(
+        scope_,
+        dispatcher_,
+        controller_.importFile(file.toLocalFile().toStdString(), where),
+        [this, place](std::expected<std::filesystem::path, std::string> copied) {
+            if (copied)
+            {
+                Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
+                return;
+            }
+            // The system's reason stays in English, after a German sentence that says what failed.
+            Q_EMIT importFailed(
+                tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied.error())));
+        },
+        [this](Ended ended) {
+            // A stop only comes while the box shuts down, and then no page waits for the copy.
+            if (ended == Ended::Failed)
+            {
+                Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden"));
+            }
+        });
 }
 
 QUrl AdminViewModel::stickFolder() const
@@ -535,15 +548,8 @@ void AdminViewModel::refreshLog()
 
 QString AdminViewModel::problemFor(const QString &field) const
 {
-    const auto wanted = field.toStdString();
-    for (const auto &problem : shownProblems())
-    {
-        if (problem.field == wanted)
-        {
-            return QString::fromStdString(problem.message);
-        }
-    }
-    return {};
+    // The map holds each field's first problem, built once per change.
+    return field_problems_.value(field).toString();
 }
 
 void AdminViewModel::touch()
@@ -609,21 +615,21 @@ void AdminViewModel::run(Change change, ApplySender sender)
         return;
     }
     setBusy(true);
-    scope_.spawn(
-        std::move(sender) |
-        stdexec::then([dispatcher = dispatcher_, this, change](std::vector<SettingsProblem> problems) noexcept {
-            dispatcher.post(
-                [this, change, problems = std::move(problems)]() mutable { finished(change, std::move(problems)); });
-        }) |
-        stdexec::upon_error([dispatcher = dispatcher_, this, change](std::exception_ptr) noexcept {
-            dispatcher.post([this, change] {
-                finished(
-                    change,
-                    {{.file = {}, .line = std::nullopt, .field = {}, .message = "the change failed, see the log"}});
-            });
-        }) |
-        stdexec::upon_stopped(
-            [dispatcher = dispatcher_, this]() noexcept { dispatcher.post([this] { setBusy(false); }); }));
+    spawnOnGui(
+        scope_,
+        dispatcher_,
+        std::move(sender),
+        [this, change](std::vector<SettingsProblem> problems) { finished(change, std::move(problems)); },
+        [this, change](Ended ended) {
+            // A stop only comes while the box shuts down, so there is nothing left to show.
+            if (ended == Ended::Stopped)
+            {
+                setBusy(false);
+                return;
+            }
+            finished(change,
+                     {{.file = {}, .line = std::nullopt, .field = {}, .message = "the change failed, see the log"}});
+        });
 }
 
 void AdminViewModel::finished(Change change, std::vector<SettingsProblem> problems)
@@ -663,7 +669,7 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         }
         else
         {
-            box_.setPin(saved_.box.admin_pin);
+            box_.adoptSavedPin(saved_.box.admin_pin);
         }
         std::erase_if(saved_.problems, std::not_fn(box_file));
         std::ranges::move(event_problems, std::back_inserter(saved_.problems));

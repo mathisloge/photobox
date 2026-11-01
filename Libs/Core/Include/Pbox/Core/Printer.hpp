@@ -14,7 +14,6 @@
 
 namespace Pbox
 {
-/// One print order. The image moves into the job, so it is never copied.
 /// A printer the system knows by its queue name, as the admin chooses it.
 struct PrinterQueue
 {
@@ -38,6 +37,7 @@ struct PaperSize
     bool operator==(const PaperSize &) const = default;
 };
 
+/// One print order. The image moves into the job, so it is never copied.
 struct PrintJob
 {
     EncodedImage image;

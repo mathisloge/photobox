@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -121,6 +122,8 @@ struct FakeDevices
     std::string wifi_join{"WIFI:T:nopass;S:Photobox;;"};
     /// The printers the admin is offered, and the paper sizes of each by its name.
     std::vector<PrinterQueue> queues;
+    /// Makes the printer list fail, as when CUPS breaks off.
+    bool printers_fail{false};
     std::map<std::string, std::vector<PaperSize>> paper;
     std::vector<DeviceStatus> left_out;
 };
@@ -195,7 +198,14 @@ struct ControllerRig
             .storage_thread = ExecutorScheduler{devices_thread},
             .camera = camera,
             .build_devices = [this](const DeviceContext &context) { return fakes.build(context); },
-            .list_printers = [this] { return fakes.queues; },
+            .list_printers =
+                [this] {
+                    if (fakes.printers_fail)
+                    {
+                        throw std::runtime_error{"CUPS stopped answering"};
+                    }
+                    return fakes.queues;
+                },
             .list_paper = [this](const std::string &destination) -> std::expected<std::vector<PaperSize>, std::string> {
                 if (not fakes.paper.contains(destination))
                 {

@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <optional>
 #include <Pbox/Box/BoxController.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -44,10 +45,10 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(QString printerDestination READ printerDestination WRITE setPrinterDestination NOTIFY draftChanged FINAL)
     /// The CUPS queues, each a map of name, description and isDefault, read by refreshPrinters().
     Q_PROPERTY(QVariantList printerQueues READ printerQueues NOTIFY printersChanged FINAL)
-    /// The chosen printer's paper sizes, each a map of media, label and borderless.
+    /// The chosen printer's paper sizes, each a map of media, label and borderless. The first leaves it to the printer.
     Q_PROPERTY(QVariantList paperSizes READ paperSizes NOTIFY printersChanged FINAL)
     /// The media of the chosen paper size, or empty when the printer picks.
-    Q_PROPERTY(QString paperSize READ paperSize NOTIFY draftChanged FINAL)
+    Q_PROPERTY(QString paperSize READ paperSize NOTIFY paperSizeChanged FINAL)
     /// Why the paper sizes could not be read, or empty.
     Q_PROPERTY(QString printerProblem READ printerProblem NOTIFY printersChanged FINAL)
 
@@ -88,7 +89,7 @@ class AdminBoxModel : public QObject
     Q_INVOKABLE void useAddress(const QString &ipv4);
     /// Asks the box for the CUPS queues and the chosen printer for its paper sizes.
     Q_INVOKABLE void refreshPrinters();
-    /// Prints on one of the paper sizes from now on. Its options replace the printer's.
+    /// Prints on one of the paper sizes from now on. Its options replace the printer's. Empty leaves it to the printer.
     Q_INVOKABLE void choosePaper(const QString &media);
 
     /// The box layer as edited, with the PIN the box has now.
@@ -97,16 +98,19 @@ class AdminBoxModel : public QObject
     void reset(const BoxSettings &saved);
     /// Whether anything but the PIN differs from what was saved. The PIN has its own way in.
     bool changed(const BoxSettings &saved) const;
-    /// Keeps the draft's PIN in step after the PIN alone was saved, so the other edits stay.
-    void setPin(const std::string &pin);
+    /// Takes the PIN that was just saved on its own, so the draft's other edits stay.
+    void adoptSavedPin(const std::string &pin);
 
   Q_SIGNALS:
     void draftChanged();
     void addressesChanged();
     void printersChanged();
+    void paperSizeChanged();
 
   private:
     void refreshPaper();
+    void setQueues(std::vector<PrinterQueue> queues);
+    void setPaper(std::vector<PaperSize> paper, QString problem);
 
     BoxController &controller_;
     GuiDispatcher dispatcher_;
@@ -122,6 +126,14 @@ class AdminBoxModel : public QObject
     std::string paper_media_;
     std::vector<PrinterQueue> queues_;
     std::vector<PaperSize> paper_;
+    // Built once per change, because QML reads them on every binding update.
+    QVariantList queue_list_;
+    QVariantList paper_list_;
+    // At most one listing of each kind waits on CUPS, so tapping refresh again queues nothing more.
+    bool queues_asked_{false};
+    std::optional<std::string> paper_asked_for_;
+    // Set once the printer page asked for the sizes, so a reset reads them again for the saved printer.
+    bool paper_wanted_{false};
     QString printer_problem_;
     // Last, so its work is joined before anything it touches goes.
     exec::async_scope scope_;

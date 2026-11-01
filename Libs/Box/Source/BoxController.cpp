@@ -317,7 +317,8 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
 
 namespace
 {
-// Long enough for a printer on the network, short enough that the admin never waits long for an empty list.
+// How long each step of a listing may wait on CUPS or the printer, such as connecting. A whole listing takes a few
+// of these at most, and a shutdown ends it at once.
 constexpr std::chrono::seconds kPrinterAnswer{5};
 } // namespace
 
@@ -328,7 +329,7 @@ QueuesSender BoxController::printerQueues()
                            {
                                return options_.list_printers();
                            }
-                           return listCupsQueues(kPrinterAnswer);
+                           return listCupsQueues(kPrinterAnswer, listing_stop_.get_token());
                        }));
 }
 
@@ -340,7 +341,7 @@ PaperSender BoxController::paperSizes(std::string destination)
                            {
                                return options_.list_paper(destination);
                            }
-                           return listPaperSizes(destination, kPrinterAnswer);
+                           return listPaperSizes(destination, kPrinterAnswer, listing_stop_.get_token());
                        }));
 }
 
@@ -365,6 +366,8 @@ ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace
 
 ShutdownSender BoxController::shutdown()
 {
+    // Listings queued on the settings thread run before the shutdown there, so they are told to stop from here.
+    listing_stop_.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
     // A failure leaves devices running, so the destructor ends the program then, as it must.
     // It runs on the settings thread, where the devices live, so it only ever meets a change while that waits.

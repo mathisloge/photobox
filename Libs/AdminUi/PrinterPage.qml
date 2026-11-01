@@ -20,6 +20,16 @@ ScrollView {
         return page.fieldProblems[field] ?? "";
     }
 
+    // The list is an argument, so a binding follows a new list too, also one of the same length.
+    function indexWhere(list, role, value) {
+        return list.findIndex(entry => entry[role] === value);
+    }
+
+    function textWhere(list, role, value, textRole, otherwise) {
+        const entry = list.find(item => item[role] === value);
+        return entry ? entry[textRole] : otherwise;
+    }
+
     contentWidth: availableWidth
     // Printers come and go while the box runs, so the lists are read whenever the page shows.
     onVisibleChanged: {
@@ -55,8 +65,9 @@ ScrollView {
                     model: page.box.printerQueues
                     textRole: "description"
                     valueRole: "name"
-                    currentIndex: queues.count > 0 ? queues.indexOfValue(page.box.printerDestination) : -1
-                    displayText: queues.currentIndex < 0 ? qsTr("Keiner gewählt") : queues.currentText
+                    // The ComboBox moves its own index when a new list comes, so what it shows is looked up instead.
+                    currentIndex: page.indexWhere(page.box.printerQueues, "name", page.box.printerDestination)
+                    displayText: page.textWhere(page.box.printerQueues, "name", page.box.printerDestination, "description", qsTr("Keiner gewählt"))
                     onActivated: page.box.printerDestination = queues.currentValue
                 }
                 Button {
@@ -98,8 +109,8 @@ ScrollView {
                 model: page.box.paperSizes
                 textRole: "label"
                 valueRole: "media"
-                currentIndex: paper.count > 0 ? paper.indexOfValue(page.box.paperSize) : -1
-                displayText: paper.currentIndex < 0 ? qsTr("Wie der Drucker es vorgibt") : paper.currentText
+                currentIndex: page.indexWhere(page.box.paperSizes, "media", page.box.paperSize)
+                displayText: page.textWhere(page.box.paperSizes, "media", page.box.paperSize, "label", qsTr("Wie der Drucker es vorgibt"))
                 onActivated: page.box.choosePaper(paper.currentValue)
             }
             // CUPS and the printer give this reason, so it is shown as it comes, never as markup.

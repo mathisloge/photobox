@@ -5,6 +5,7 @@
 #pragma once
 #include <chrono>
 #include <expected>
+#include <stop_token>
 #include <string>
 #include <vector>
 #include <Pbox/Core/Printer.hpp>
@@ -21,16 +22,18 @@ namespace Pbox
  *
  * Printers CUPS only found on the network are left out, because the box
  * prints to queues set up with CUPS's own tools. Without CUPS, or when it
- * does not answer in time, the list is empty.
+ * does not answer, the list is empty. A stop ends the wait early.
  */
-std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout);
+std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std::stop_token stop = {});
 
 /**
- * The paper sizes a printer offers, with and without margins.
+ * The paper sizes a printer offers, each once, the borderless ones marked.
  *
  * @param destination A CUPS queue name, or an IPP address for a printer CUPS does not know.
- * @returns the sizes, or why the printer could not be asked.
+ * @param timeout How long each step may wait on the printer.
+ * @returns the sizes, or why the printer could not be asked. A stop ends the wait early.
  */
 std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::string &destination,
-                                                                  std::chrono::milliseconds timeout);
+                                                                  std::chrono::milliseconds timeout,
+                                                                  std::stop_token stop = {});
 } // namespace Pbox

@@ -94,6 +94,24 @@ inline bool accepts(int port)
  * It keeps every document it receives in a temporary folder, so a test can
  * look at what was printed without a CUPS daemon or a real printer.
  */
+// CUPS reads the server from the environment on every thread, while cupsSetServer() only sets the calling one.
+class CupsServerForTest
+{
+  public:
+    explicit CupsServerForTest(const std::string &server)
+    {
+        setenv("CUPS_SERVER", server.c_str(), 1);
+    }
+    CupsServerForTest(const CupsServerForTest &) = delete;
+    CupsServerForTest &operator=(const CupsServerForTest &) = delete;
+    CupsServerForTest(CupsServerForTest &&) = delete;
+    CupsServerForTest &operator=(CupsServerForTest &&) = delete;
+    ~CupsServerForTest()
+    {
+        unsetenv("CUPS_SERVER");
+    }
+};
+
 class IppEvePrinter
 {
   public:

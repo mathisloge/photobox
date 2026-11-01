@@ -29,6 +29,10 @@ namespace Pbox::Ui
  * It edits copies and hands them to the controller, which saves and applies
  * them. Results come back on the GUI thread. Shut the controller down before
  * destroying this view model, because changes still waiting complete then.
+ *
+ * QML passes a broken file's fate as a bool and a file's place as a number,
+ * because the admin's pages do not import this module, so their tests can
+ * pass a stub. Each becomes its enum, BrokenFile or ImportPlace, right here.
  */
 class AdminViewModel : public QObject
 {
@@ -210,7 +214,7 @@ class AdminViewModel : public QObject
     QVariantList shown_problems_;
     QVariantMap field_problems_;
     // A date that does not parse. Kept apart, so nothing is applied while it stands.
-    std::optional<SettingsProblem> date_problem_;
+    std::optional<SettingsProblem> date_problem_ = std::nullopt;
     // What was typed into the date field while it does not parse.
     QString typed_date_;
     bool unlocked_{false};

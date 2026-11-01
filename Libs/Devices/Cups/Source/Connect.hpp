@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <expected>
 #include <memory>
@@ -34,6 +35,20 @@ std::string reasonFor(std::string_view destination, std::string_view step);
 /// Throws reasonFor() as a std::runtime_error.
 [[noreturn]] void fail(std::string_view destination, std::string_view step);
 
+/// libcups takes a plain int to cancel a wait. A std::stop_callback with this sets that int.
+struct CancelOnStop
+{
+    int *flag;
+
+    void operator()() const noexcept
+    {
+        // Only this write can be atomic, because libcups reads the plain int as it is. An aligned int written in one
+        // store is seen whole by its next read.
+        std::atomic_ref<int>{*flag}.store(1);
+    }
+};
+static_assert(std::atomic_ref<int>::is_always_lock_free);
+
 /**
  * An open connection to a printer, a CUPS queue or an IPP address.
  *
@@ -62,7 +77,7 @@ class Connection
     cups_dest_t *dest() const noexcept;
     /// The path requests to this printer go to.
     const std::string &resource() const noexcept;
-    /// True once the stop token asked for it, so a stop can be told from a failure.
+    /// True once the stop token asked for it, so a stop can be told from a failure. False after a move.
     bool stopped() const noexcept;
 
   private:

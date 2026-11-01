@@ -69,6 +69,17 @@ class Options
         count_ = cupsAddOption(name.c_str(), value.c_str(), count_, &options_);
     }
 
+    /// For libcups calls that add options themselves. The count and the list stay owned here.
+    int *countSlot() noexcept
+    {
+        return &count_;
+    }
+
+    cups_option_t **listSlot() noexcept
+    {
+        return &options_;
+    }
+
     int count() const noexcept
     {
         return count_;

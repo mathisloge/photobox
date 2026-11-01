@@ -11,6 +11,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <vector>
 #include <Pbox/Core/Camera.hpp>
@@ -228,6 +229,8 @@ class BoxController
     std::mutex status_observer_mutex_;
     std::move_only_function<void()> status_observer_;
     std::atomic_bool stopping_{false};
+    // Ends a printer listing that waits on CUPS, as soon as a shutdown is asked for.
+    std::stop_source listing_stop_;
     std::atomic_bool shut_down_{false};
     exec::async_scope scope_;
 };

@@ -9,6 +9,8 @@
 #include <format>
 #include <stdexcept>
 #include <utility>
+#include <boost/url/parse.hpp>
+#include <boost/url/url.hpp>
 
 namespace Pbox::Cups
 {
@@ -18,9 +20,25 @@ std::string lastCupsError()
     return reason != nullptr ? reason : "no reason given";
 }
 
+namespace
+{
+// An address may carry a user and a password, which must not reach the log or the admin.
+std::string withoutUserInfo(std::string_view destination)
+{
+    auto parsed = boost::urls::parse_uri(destination);
+    if (not parsed)
+    {
+        return std::string{destination};
+    }
+    boost::urls::url address{*parsed};
+    address.remove_userinfo();
+    return std::string{address.buffer()};
+}
+} // namespace
+
 std::string reasonFor(std::string_view destination, std::string_view step)
 {
-    return std::format("The printer '{}' {}: {}", destination, step, lastCupsError());
+    return std::format("The printer '{}' {}: {}", withoutUserInfo(destination), step, lastCupsError());
 }
 
 [[noreturn]] void fail(std::string_view destination, std::string_view step)
@@ -33,23 +51,11 @@ struct Connection::Wait
 {
     static constexpr std::chrono::milliseconds kTick{1000};
 
-    /// cupsConnectDest only takes a plain int to cancel, so a stop sets that int.
-    struct SetCancel
-    {
-        int *flag;
-
-        void operator()() const noexcept
-        {
-            // libcups reads the plain int while it connects, so it is written atomically from here.
-            std::atomic_ref<int>{*flag}.store(1);
-        }
-    };
-
     Wait(std::chrono::milliseconds timeout, std::stop_token stop_token)
         : tick{std::clamp(timeout, std::chrono::milliseconds{1}, kTick)}
         , ticks_left{static_cast<int>((timeout + tick - std::chrono::milliseconds{1}) / tick)}
         , stop{std::move(stop_token)}
-        , on_stop{stop, SetCancel{&cancel}}
+        , on_stop{stop, CancelOnStop{&cancel}}
     {}
     Wait(const Wait &) = delete;
     Wait &operator=(const Wait &) = delete;
@@ -57,7 +63,7 @@ struct Connection::Wait
     Wait &operator=(Wait &&) = delete;
     ~Wait() = default;
 
-    static int keepWaiting(http_t * /*http*/, void *data)
+    static int keepWaiting(http_t * /*http*/, void *data) noexcept
     {
         auto &wait = *static_cast<Wait *>(data);
         return not wait.stop.stop_requested() and --wait.ticks_left > 0 ? 1 : 0;
@@ -68,7 +74,7 @@ struct Connection::Wait
     std::stop_token stop;
     // Before on_stop, which points at it.
     int cancel{0};
-    std::stop_callback<SetCancel> on_stop;
+    std::stop_callback<CancelOnStop> on_stop;
 };
 
 std::expected<Connection, std::string> Connection::open(const std::string &destination,
@@ -131,6 +137,6 @@ const std::string &Connection::resource() const noexcept
 
 bool Connection::stopped() const noexcept
 {
-    return wait_->stop.stop_requested();
+    return wait_ != nullptr and wait_->stop.stop_requested();
 }
 } // namespace Pbox::Cups

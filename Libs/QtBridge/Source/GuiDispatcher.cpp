@@ -28,6 +28,11 @@ GuiDispatcher::GuiDispatcher(QObject *context)
 
 void GuiDispatcher::post(std::move_only_function<void()> task) const
 {
+    // A context that is already gone takes nothing. The view models also require their senders to end first.
+    if (context_.isNull())
+    {
+        return;
+    }
     auto envelope = std::make_unique<Envelope>();
     envelope->task = std::move(task);
     envelope->sealed.store(true, std::memory_order_release);

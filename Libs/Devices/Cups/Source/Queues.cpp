@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <stop_token>
 #include <Pbox/Logging/Logger.hpp>
 #include "Connect.hpp"
 #include "PaperSize.hpp"
@@ -31,23 +32,34 @@ PaperSize paperSizeFrom(const cups_size_t &size, bool borderless)
 
 namespace
 {
-int collectQueue(void *data, unsigned /*flags*/, cups_dest_t *dest)
+// libcups calls this from C, so nothing may throw through it. A list that cannot grow ends the listing.
+int collectQueue(void *data, unsigned /*flags*/, cups_dest_t *dest) noexcept
 {
-    auto &queues = *static_cast<std::vector<PrinterQueue> *>(data);
-    const char *info = cupsGetOption("printer-info", dest->num_options, dest->options);
-    queues.push_back(
-        {.name = dest->name, .description = info != nullptr ? info : dest->name, .is_default = dest->is_default != 0});
-    return 1;
+    try
+    {
+        auto &queues = *static_cast<std::vector<PrinterQueue> *>(data);
+        const char *info = cupsGetOption("printer-info", dest->num_options, dest->options);
+        queues.push_back({.name = dest->name,
+                          .description = info != nullptr ? info : dest->name,
+                          .is_default = dest->is_default != 0});
+        return 1;
+    }
+    catch (...)
+    {
+        return 0;
+    }
 }
 } // namespace
 
-std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout)
+std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std::stop_token stop)
 {
     std::vector<PrinterQueue> queues;
+    int cancel{0};
+    const std::stop_callback on_stop{stop, Cups::CancelOnStop{&cancel}};
     // Only queues set up in CUPS, not the printers it merely found on the network.
     const int done = cupsEnumDests(CUPS_DEST_FLAGS_NONE,
                                    static_cast<int>(timeout.count()),
-                                   nullptr,
+                                   &cancel,
                                    0,
                                    CUPS_PRINTER_DISCOVERED,
                                    &collectQueue,
@@ -61,9 +73,10 @@ std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout)
 }
 
 std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::string &destination,
-                                                                  std::chrono::milliseconds timeout)
+                                                                  std::chrono::milliseconds timeout,
+                                                                  std::stop_token stop)
 {
-    auto opened = Cups::Connection::open(destination, timeout);
+    auto opened = Cups::Connection::open(destination, timeout, std::move(stop));
     if (not opened)
     {
         return std::unexpected(std::move(opened.error()));
@@ -75,35 +88,27 @@ std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::str
         return std::unexpected(Cups::reasonFor(destination, "did not say what it can print"));
     }
     std::vector<PaperSize> sizes;
-    // Without the flag the sizes with margins, with it the borderless ones the printer offers too.
-    for (const unsigned flags : {unsigned{CUPS_MEDIA_FLAGS_DEFAULT}, unsigned{CUPS_MEDIA_FLAGS_BORDERLESS}})
+    // One pass gives every size, the borderless ones too. They are told apart by their margins.
+    const int count = cupsGetDestMediaCount(connection.http(), connection.dest(), info.get(), CUPS_MEDIA_FLAGS_DEFAULT);
+    for (int i = 0; i < count and not connection.stopped(); ++i)
     {
-        const bool borderless = flags == CUPS_MEDIA_FLAGS_BORDERLESS;
-        const int count = cupsGetDestMediaCount(connection.http(), connection.dest(), info.get(), flags);
-        for (int i = 0; i < count; ++i)
+        cups_size_t size{};
+        if (cupsGetDestMediaByIndex(
+                connection.http(), connection.dest(), info.get(), i, CUPS_MEDIA_FLAGS_DEFAULT, &size) == 0)
         {
-            cups_size_t size{};
-            if (cupsGetDestMediaByIndex(connection.http(), connection.dest(), info.get(), i, flags, &size) == 0)
-            {
-                continue;
-            }
-            // A size with margins after all is the one already listed without the flag.
-            const bool no_margins = size.left == 0 and size.right == 0 and size.top == 0 and size.bottom == 0;
-            if (borderless and not no_margins)
-            {
-                continue;
-            }
-            auto paper = Cups::paperSizeFrom(size, borderless);
-            cups_option_t *added = nullptr;
-            const int count_added =
-                cupsAddDestMediaOptions(connection.http(), connection.dest(), info.get(), flags, &size, 0, &added);
-            for (int option = 0; option < count_added; ++option)
-            {
-                paper.options.emplace(added[option].name, added[option].value);
-            }
-            cupsFreeOptions(count_added, added);
-            sizes.push_back(std::move(paper));
+            continue;
         }
+        const bool borderless = size.left == 0 and size.right == 0 and size.top == 0 and size.bottom == 0;
+        auto paper = Cups::paperSizeFrom(size, borderless);
+        // libcups writes media-col for the size, with the margins that make it borderless or not.
+        Cups::Options options;
+        *options.countSlot() = cupsAddDestMediaOptions(
+            connection.http(), connection.dest(), info.get(), CUPS_MEDIA_FLAGS_DEFAULT, &size, 0, options.listSlot());
+        for (int option = 0; option < options.count(); ++option)
+        {
+            paper.options.emplace(options.get()[option].name, options.get()[option].value);
+        }
+        sizes.push_back(std::move(paper));
     }
     return sizes;
 }
