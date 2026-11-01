@@ -126,6 +126,7 @@ ColumnLayout {
                 }
             }
             FieldProblem {
+                objectName: "copiesProblem"
                 Layout.fillWidth: true
                 text: page.problem("sessions[" + row.index + "].max_copies")
             }

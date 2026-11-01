@@ -75,5 +75,8 @@ TestCase {
         compare(countdown.text, "must be at most 60 seconds");
         compare(countdown.visible, true);
         compare(findChild(page, "dateProblem").visible, false);
+        stubAdmin.fieldProblems = { date: "must be a date like 2026-11-14" };
+        compare(countdown.visible, false);
+        compare(findChild(page, "dateProblem").text, "must be a date like 2026-11-14");
     }
 }

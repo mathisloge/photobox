@@ -34,10 +34,14 @@ TestCase {
         compare(message.text, "");
     }
 
-    // The message does not come back by itself once a lockout is over.
+    // The view model starts the lockout inside the call that says the PIN was wrong, so the menu sets the
+    // message after the lockout began. It must not come back by itself once the lockout is over.
     function test_a_lockout_clears_a_wrong_pin() {
-        const lock = createTemporaryObject(lockComponent, testCase, { wrongPin: true });
+        const lock = createTemporaryObject(lockComponent, testCase);
         lock.lockedSeconds = 30;
+        lock.wrongPin = true;
+        compare(findChild(lock, "wrongPin").text, "");
+        lock.lockedSeconds = 29;
         lock.lockedSeconds = 0;
         compare(findChild(lock, "wrongPin").text, "");
     }

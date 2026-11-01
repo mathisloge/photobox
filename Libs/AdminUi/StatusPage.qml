@@ -45,9 +45,12 @@ ColumnLayout {
                 Accessible.ignored: true
             }
             // Names and details come from box.json and the devices, so they are never read as markup.
+            // A long name gives way as well, so the row never runs past the page.
             Label {
+                Layout.maximumWidth: row.width / 2
                 text: qsTr("%1: %2").arg(page.kindNames[row.kind]).arg(row.name)
                 textFormat: Text.PlainText
+                elide: Text.ElideRight
             }
             Label {
                 Layout.fillWidth: true

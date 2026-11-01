@@ -258,6 +258,15 @@ TEST_CASE("a date in another form is not taken", "[admin]")
     REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
 }
 
+TEST_CASE("a new event takes its date only in the form shown", "[admin]")
+{
+    AdminRig f;
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026/11/14"), false);
+    f.settle();
+    REQUIRE(f.admin.currentEvent() != QStringLiteral("hochzeit"));
+    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+}
+
 TEST_CASE("typing a date says it does not parse only once", "[admin]")
 {
     AdminRig f;
@@ -277,6 +286,18 @@ TEST_CASE("each field's problem can be looked up by its name", "[admin]")
     const auto by_field = f.admin.fieldProblems();
     REQUIRE(by_field.value(QStringLiteral("countdown")).toString() == QStringLiteral("must be at most 60 seconds"));
     REQUIRE_FALSE(by_field.contains(QString{}));
+}
+
+TEST_CASE("a row's problem is found by its row and the date comes first", "[admin]")
+{
+    AdminRig f;
+    REQUIRE(f.admin.sessions()->setData(f.admin.sessions()->index(0), QString{}, AdminSessionModel::NameRole));
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE(f.admin.fieldProblems().value(QStringLiteral("sessions[0].name")).toString() ==
+            QStringLiteral("must not be empty"));
+    f.admin.setEventDate(QStringLiteral("2026-1"));
+    REQUIRE(f.admin.problems().front().toMap().value(QStringLiteral("field")).toString() == QStringLiteral("date"));
 }
 
 TEST_CASE("a refused change keeps the problems already shown", "[admin]")

@@ -533,6 +533,9 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     // Saved means the files changed. Problems without a change keep the edits for fixing.
     const bool saved =
         snapshot.event != saved_.event or snapshot.box != saved_.box or snapshot.event_id != saved_.event_id;
+    // Taken before the reload, so the problems are built once for the whole change.
+    const bool problems_changed = problems != problems_;
+    problems_ = std::move(problems);
     if (saved and change != Change::Box)
     {
         reload();
@@ -550,7 +553,10 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         Q_EMIT settingsChanged();
         problemsUpdated();
     }
-    setProblems(std::move(problems));
+    else if (problems_changed)
+    {
+        problemsUpdated();
+    }
 }
 
 void AdminViewModel::setProblems(std::vector<SettingsProblem> problems)

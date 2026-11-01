@@ -102,5 +102,10 @@ TestCase {
         const remove = rowButton(list, 0, "removeSession");
         const right = remove.mapToItem(page, remove.width, 0).x;
         verify(right <= page.width);
+        // The copies problem has a line of its own below the row, so it takes no room from the buttons.
+        const problem = findChild(list.itemAtIndex(0), "copiesProblem");
+        verify(!!problem, "Object exists");
+        compare(problem.text, "must be at most 10");
+        verify(problem.mapToItem(page, 0, 0).y > remove.mapToItem(page, 0, remove.height).y);
     }
 }
