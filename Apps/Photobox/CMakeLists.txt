@@ -8,6 +8,8 @@ qt_add_executable(
     main.cpp
     Peripherals.cpp
     Peripherals.hpp
+    PhoneDownload.cpp
+    PhoneDownload.hpp
     StorageTargets.cpp
     StorageTargets.hpp
 )
@@ -21,6 +23,7 @@ target_link_libraries(
         Photobox::Core2
         Photobox::CupsPrinter
         Photobox::EspHome
+        Photobox::Download
         Photobox::FakeCamera
         Photobox::GPhoto2Camera
         Photobox::GuestUi
@@ -62,7 +65,7 @@ if(BUILD_TESTING)
     foreach(
         mode
         IN
-        ITEMS broken first developer collage printer storage buzzers
+        ITEMS broken first developer collage printer storage buzzers phone
     )
         add_test(
             NAME PhotoboxNext.${mode}Settings
@@ -84,6 +87,7 @@ if(BUILD_TESTING)
         PhotoboxNext.printerSettings
         PhotoboxNext.storageSettings
         PhotoboxNext.buzzersSettings
+        PhotoboxNext.phoneSettings
         PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             FIXTURES_REQUIRED photobox_test_data

@@ -15,6 +15,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/GuiDispatcher.hpp
         Include/Pbox/Ui/LiveViewBridge.hpp
         Include/Pbox/Ui/PreviewImageProvider.hpp
+        Include/Pbox/Ui/QrImageProvider.hpp
         Include/Pbox/Ui/QtLogging.hpp
         Include/Pbox/Ui/SessionListModel.hpp
         Source/Backend.cpp
@@ -22,6 +23,7 @@ qt_add_qml_module(
         Source/GuiDispatcher.cpp
         Source/LiveViewBridge.cpp
         Source/PreviewImageProvider.cpp
+        Source/QrImageProvider.cpp
         Source/QtLogging.cpp
         Source/SessionListModel.cpp
 )
@@ -46,6 +48,7 @@ photobox_add_tests(
     SOURCES
         Tests/GuestViewModel.test.cpp
         Tests/LiveViewBridge.test.cpp
+        Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
     LIBS Photobox::QtBridge Photobox::TestSupport Qt6::Test
 )

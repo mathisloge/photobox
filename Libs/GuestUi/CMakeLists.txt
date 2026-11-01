@@ -14,6 +14,7 @@ qt_add_qml_module(
         CountdownOverlay.qml
         GuestWindow.qml
         IdleScreen.qml
+        PhoneBlock.qml
         PreviewScreen.qml
         PrintBlock.qml
         ShotStatus.qml

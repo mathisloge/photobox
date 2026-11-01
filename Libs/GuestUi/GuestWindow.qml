@@ -39,28 +39,42 @@ ApplicationWindow {
     }
 
     readonly property bool offeringPrints: window.guest.screen === GuestViewModel.Presentation && window.guest.printOffered
+    readonly property bool offeringPhone: window.guest.screen === GuestViewModel.Presentation && window.guest.phoneOffered
 
     PreviewScreen {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        // The print block takes the right third while prints are offered.
-        width: window.offeringPrints ? parent.width * 2 / 3 : parent.width
+        // The blocks take the right third while either of them shows.
+        width: window.offeringPrints || window.offeringPhone ? parent.width * 2 / 3 : parent.width
         source: window.guest.previewSource
         visible: window.guest.screen === GuestViewModel.Presentation || window.guest.screen === GuestViewModel.ShotPreview
     }
 
-    PrintBlock {
+    Column {
         anchors.right: parent.right
         anchors.rightMargin: 32
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width / 3 - 64
-        visible: window.offeringPrints
-        copies: window.guest.copies
-        maxCopies: window.guest.maxCopies
-        sent: window.guest.printSent
-        confirmMs: window.guest.printConfirmMs
-        onTapped: window.guest.press()
+        spacing: 24
+
+        PrintBlock {
+            width: parent.width
+            visible: window.offeringPrints
+            copies: window.guest.copies
+            maxCopies: window.guest.maxCopies
+            sent: window.guest.printSent
+            confirmMs: window.guest.printConfirmMs
+            onTapped: window.guest.press()
+        }
+
+        PhoneBlock {
+            width: parent.width
+            visible: window.offeringPhone
+            wifiSource: window.guest.wifiQrSource
+            downloadSource: window.guest.downloadQrSource
+            downloadUrl: window.guest.downloadUrl
+        }
     }
 
     ShotStatus {

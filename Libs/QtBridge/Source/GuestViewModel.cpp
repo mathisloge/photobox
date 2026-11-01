@@ -5,6 +5,7 @@
 #include "Pbox/Ui/GuestViewModel.hpp"
 #include <QPointer>
 #include "Pbox/Ui/PreviewImageProvider.hpp"
+#include "Pbox/Ui/QrImageProvider.hpp"
 
 namespace Pbox::Ui
 {
@@ -134,6 +135,26 @@ int GuestViewModel::printConfirmMs() const
     return print_confirm_ms_;
 }
 
+bool GuestViewModel::phoneOffered() const
+{
+    return phone_offered_;
+}
+
+QString GuestViewModel::wifiQrSource() const
+{
+    return wifi_qr_source_;
+}
+
+QString GuestViewModel::downloadQrSource() const
+{
+    return download_qr_source_;
+}
+
+QString GuestViewModel::downloadUrl() const
+{
+    return download_url_;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -174,6 +195,38 @@ void GuestViewModel::apply(const GuestState &state)
         Q_EMIT shotsChanged();
     }
     applyPrintOffer(state.session.print.value_or(PrintOffer{.max_copies = 0}), state.session.print.has_value());
+    applyPhoneOffer(state.phone);
+}
+
+void GuestViewModel::applyPhoneOffer(const std::optional<PhoneOffer> &offer)
+{
+    const auto url = offer.has_value() ? QString::fromStdString(offer->download_url) : QString{};
+    QString wifi_source;
+    if (offer.has_value() and not offer->wifi_join.empty())
+    {
+        wifi_source = QrImageProvider::source(QString::fromStdString(offer->wifi_join));
+    }
+    const auto download_source = url.isEmpty() ? QString{} : QrImageProvider::source(url);
+    if (offer.has_value() != phone_offered_)
+    {
+        phone_offered_ = offer.has_value();
+        Q_EMIT phoneOfferedChanged();
+    }
+    if (wifi_source != wifi_qr_source_)
+    {
+        wifi_qr_source_ = wifi_source;
+        Q_EMIT wifiQrSourceChanged();
+    }
+    if (download_source != download_qr_source_)
+    {
+        download_qr_source_ = download_source;
+        Q_EMIT downloadQrSourceChanged();
+    }
+    if (url != download_url_)
+    {
+        download_url_ = url;
+        Q_EMIT downloadUrlChanged();
+    }
 }
 
 void GuestViewModel::applyPrintOffer(const PrintOffer &offer, bool offered)

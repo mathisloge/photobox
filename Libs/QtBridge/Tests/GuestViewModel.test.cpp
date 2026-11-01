@@ -13,8 +13,11 @@
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
+#include <Pbox/Testing/TestShare.hpp>
+#include <Pbox/Testing/TestStorage.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
+#include <Pbox/Ui/QrImageProvider.hpp>
 #include <Pbox/Ui/SessionListModel.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -302,4 +305,97 @@ TEST_CASE("the print offer reaches QML", "[viewmodel][print]")
     REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Idle);
     REQUIRE_FALSE(f.view_model.printOffered());
     REQUIRE(f.view_model.copies() == 0);
+}
+
+namespace
+{
+// A box that keeps its photos and shares them, as one with phone download set up.
+struct PhoneFixture
+{
+    explicit PhoneFixture(std::string wifi_join)
+        : photobox{manual.runtime(),
+                   {.camera = camera, .storage = &storage, .share = &share},
+                   withWifi(Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}}),
+                            std::move(wifi_join))}
+    {
+        settle();
+    }
+    PhoneFixture(const PhoneFixture &) = delete;
+    PhoneFixture &operator=(const PhoneFixture &) = delete;
+    PhoneFixture(PhoneFixture &&) = delete;
+    PhoneFixture &operator=(PhoneFixture &&) = delete;
+    ~PhoneFixture()
+    {
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+        QCoreApplication::processEvents();
+    }
+
+    static Pbox::PhotoboxConfig withWifi(Pbox::PhotoboxConfig config, std::string wifi_join)
+    {
+        config.wifi_join = std::move(wifi_join);
+        return config;
+    }
+
+    void settle()
+    {
+        manual.executor.runReady();
+        QCoreApplication::processEvents();
+    }
+
+    void present()
+    {
+        view_model.startSession(QStringLiteral("single"));
+        settle();
+        manual.executor.advanceBy(3s);
+        QCoreApplication::processEvents();
+        camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+        settle();
+    }
+
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestStorage storage;
+    Pbox::Testing::TestShare share;
+    Pbox::Photobox photobox;
+    Pbox::Ui::PreviewImageProvider provider;
+    GuestViewModel view_model{photobox, provider};
+};
+} // namespace
+
+TEST_CASE("the phone offer reaches QML", "[viewmodel][phone]")
+{
+    PhoneFixture f{"WIFI:T:nopass;S:Photobox;;"};
+    QSignalSpy offered{&f.view_model, &GuestViewModel::phoneOfferedChanged};
+    QSignalSpy wifi{&f.view_model, &GuestViewModel::wifiQrSourceChanged};
+    QSignalSpy download{&f.view_model, &GuestViewModel::downloadQrSourceChanged};
+    QSignalSpy url{&f.view_model, &GuestViewModel::downloadUrlChanged};
+    f.present();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Presentation);
+    REQUIRE(f.view_model.phoneOffered());
+    REQUIRE(f.view_model.downloadUrl() == QStringLiteral("http://box/d/page-1/"));
+    REQUIRE(f.view_model.downloadQrSource() ==
+            Pbox::Ui::QrImageProvider::source(QStringLiteral("http://box/d/page-1/")));
+    REQUIRE(f.view_model.wifiQrSource() ==
+            Pbox::Ui::QrImageProvider::source(QStringLiteral("WIFI:T:nopass;S:Photobox;;")));
+    REQUIRE(offered.count() == 1);
+    REQUIRE(wifi.count() == 1);
+    REQUIRE(download.count() == 1);
+    REQUIRE(url.count() == 1);
+
+    f.manual.executor.advanceBy(6s);
+    QCoreApplication::processEvents();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Idle);
+    REQUIRE_FALSE(f.view_model.phoneOffered());
+    REQUIRE(f.view_model.wifiQrSource().isEmpty());
+    REQUIRE(f.view_model.downloadQrSource().isEmpty());
+    REQUIRE(f.view_model.downloadUrl().isEmpty());
+}
+
+TEST_CASE("without Wi-Fi only the download code is offered", "[viewmodel][phone]")
+{
+    PhoneFixture f{""};
+    f.present();
+    REQUIRE(f.view_model.phoneOffered());
+    REQUIRE(f.view_model.wifiQrSource().isEmpty());
+    REQUIRE_FALSE(f.view_model.downloadQrSource().isEmpty());
 }

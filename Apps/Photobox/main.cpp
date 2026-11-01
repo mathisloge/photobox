@@ -31,9 +31,11 @@
 #include <Pbox/Ui/Backend.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
+#include <Pbox/Ui/QrImageProvider.hpp>
 #include <Pbox/Ui/QtLogging.hpp>
 #include <QtQml/qqmlextensionplugin.h>
 #include "Peripherals.hpp"
+#include "PhoneDownload.hpp"
 #include "StorageTargets.hpp"
 
 Q_IMPORT_QML_PLUGIN(Photobox_GuestPlugin)
@@ -215,6 +217,7 @@ int run(int argc, char *argv[])
     std::unique_ptr<Pbox::Camera> camera;
     std::unique_ptr<Pbox::Printer> printer;
     std::unique_ptr<Pbox::EventStorage> storage;
+    std::unique_ptr<Pbox::PhotoShare> share;
     Pbox::Peripherals peripherals;
     std::optional<Pbox::LightDriver> lights;
     std::optional<Pbox::Photobox> photobox;
@@ -247,6 +250,10 @@ int run(int argc, char *argv[])
         if (storage != nullptr)
         {
             stopping.push_back(storage->shutdown());
+        }
+        if (share != nullptr)
+        {
+            stopping.push_back(share->shutdown());
         }
         for (auto &[id, buzzer] : peripherals.buzzers)
         {
@@ -289,6 +296,9 @@ int run(int argc, char *argv[])
         Pbox::ExecutorScheduler{storage_thread},
         Pbox::EventStorageOptions{.event_folder = settings.eventFolder(), .event_id = settings.currentEventId()},
         Pbox::makeStorageTargets(settings.box().storage));
+    auto phone = Pbox::makePhoneDownload(settings.box(), settings.eventFolder());
+    share = std::move(phone.share);
+    prepared.config.wifi_join = std::move(phone.wifi_join);
     peripherals = Pbox::makePeripherals(settings.box().esphome);
     std::vector<Pbox::BuzzerLink> buzzer_links;
     for (auto &[id, buzzer] : peripherals.buzzers)
@@ -310,7 +320,8 @@ int run(int argc, char *argv[])
     }
     lights.emplace(std::move(buzzer_links), peripherals.camera_light.get());
     photobox.emplace(runtime,
-                     Pbox::PhotoboxDevices{.camera = *camera, .printer = printer.get(), .storage = storage.get()},
+                     Pbox::PhotoboxDevices{
+                         .camera = *camera, .printer = printer.get(), .storage = storage.get(), .share = share.get()},
                      std::move(prepared.config));
     // Presses only reach the box once it exists.
     for (auto &[id, buzzer] : peripherals.buzzers)
@@ -333,6 +344,9 @@ int run(int argc, char *argv[])
         // engine and the view model still exist.
         const ShutdownGuard shutdown_before_engine{shutdown};
         engine.addImageProvider(QString::fromLatin1(Pbox::Ui::PreviewImageProvider::kProviderId), previews);
+        // The engine takes ownership of the provider.
+        engine.addImageProvider(QString::fromLatin1(Pbox::Ui::QrImageProvider::kProviderId),
+                                new Pbox::Ui::QrImageProvider);
         engine.setInitialProperties({{QStringLiteral("visibility"),
                                       parser.isSet(fullscreen_option) ? QWindow::FullScreen : QWindow::Windowed}});
         engine.loadFromModule("Photobox.Guest", "GuestWindow");

@@ -12,6 +12,8 @@
 # MODE=storage names a WebDAV target nobody answers at and leaves a stale
 # upload queue entry, which must be dropped while the box still starts.
 # MODE=buzzers names a buzzer nobody answers at, which must not stop the box.
+# MODE=phone sets up the Wi-Fi and phone download, whose server must start and
+# whose Wi-Fi password must never reach the log.
 file(REMOVE_RECURSE "${DATA}")
 file(MAKE_DIRECTORY "${DATA}")
 set(broken_box "{\"current_event\": \"x\",")
@@ -48,6 +50,14 @@ elseif(MODE STREQUAL "buzzers")
         WRITE "${event}/event.json"
         "{\"sessions\": [{\"id\": \"single\", \"name\": \"Einzelfoto\", \"triggers\": [\"button-1\"]}]}"
     )
+elseif(MODE STREQUAL "phone")
+    set(event "${DATA}/events/mein-event")
+    file(MAKE_DIRECTORY "${event}")
+    file(
+        WRITE "${DATA}/box.json"
+        "{\"current_event\": \"mein-event\", \"wifi\": {\"ssid\": \"Photobox\", \"password\": \"geheim123\"}, \"phone_download\": {\"address\": \"http://127.0.0.1:18473\", \"port\": 18473}}"
+    )
+    file(WRITE "${event}/event.json" "{\"name\": \"Mein Event\"}")
 elseif(MODE STREQUAL "collage")
     set(event "${DATA}/events/mein-event")
     file(MAKE_DIRECTORY "${event}/templates")
@@ -146,6 +156,16 @@ elseif(MODE STREQUAL "buzzers")
     # A settings line means the trigger or the device did not reach the box as written.
     if(output MATCHES "Settings:")
         message(FATAL_ERROR "The buzzer settings were not taken.\n${output}")
+    endif()
+elseif(MODE STREQUAL "phone")
+    if(NOT output MATCHES "Phone download at http://127.0.0.1:18473")
+        message(FATAL_ERROR "The phone download did not start.\n${output}")
+    endif()
+    if(output MATCHES "geheim123")
+        message(FATAL_ERROR "The Wi-Fi password reached the log.\n${output}")
+    endif()
+    if(output MATCHES "Settings:")
+        message(FATAL_ERROR "The phone settings were not taken.\n${output}")
     endif()
 elseif(MODE STREQUAL "first")
     if(NOT EXISTS "${DATA}/events/mein-event/event.json")

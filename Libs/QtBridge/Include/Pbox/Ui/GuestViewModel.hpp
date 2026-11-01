@@ -5,6 +5,7 @@
 #pragma once
 #include <QObject>
 #include <QString>
+#include <optional>
 #include <Pbox/Core/Photobox.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include "GuiDispatcher.hpp"
@@ -46,6 +47,14 @@ class GuestViewModel : public QObject
     Q_PROPERTY(bool printSent READ printSent NOTIFY printSentChanged FINAL)
     /// How long after the last added copy the copies print. The screen runs its own timer from it.
     Q_PROPERTY(int printConfirmMs READ printConfirmMs NOTIFY printConfirmMsChanged FINAL)
+    /// True while the presented session's photos can be downloaded to a phone.
+    Q_PROPERTY(bool phoneOffered READ phoneOffered NOTIFY phoneOfferedChanged FINAL)
+    /// The image of the Wi-Fi join code. Empty without Wi-Fi.
+    Q_PROPERTY(QString wifiQrSource READ wifiQrSource NOTIFY wifiQrSourceChanged FINAL)
+    /// The image of the code that opens the session's page.
+    Q_PROPERTY(QString downloadQrSource READ downloadQrSource NOTIFY downloadQrSourceChanged FINAL)
+    /// The page's link as text, for phones that cannot scan.
+    Q_PROPERTY(QString downloadUrl READ downloadUrl NOTIFY downloadUrlChanged FINAL)
 
   public:
     enum class Screen
@@ -80,6 +89,10 @@ class GuestViewModel : public QObject
     int maxCopies() const;
     bool printSent() const;
     int printConfirmMs() const;
+    bool phoneOffered() const;
+    QString wifiQrSource() const;
+    QString downloadQrSource() const;
+    QString downloadUrl() const;
 
   Q_SIGNALS:
     void screenChanged();
@@ -93,10 +106,15 @@ class GuestViewModel : public QObject
     void maxCopiesChanged();
     void printSentChanged();
     void printConfirmMsChanged();
+    void phoneOfferedChanged();
+    void wifiQrSourceChanged();
+    void downloadQrSourceChanged();
+    void downloadUrlChanged();
 
   private:
     void apply(const GuestState &state);
     void applyPrintOffer(const PrintOffer &offer, bool offered);
+    void applyPhoneOffer(const std::optional<PhoneOffer> &offer);
 
     Photobox &photobox_;
     GuiDispatcher dispatcher_;
@@ -113,5 +131,9 @@ class GuestViewModel : public QObject
     int max_copies_{0};
     bool print_sent_{false};
     int print_confirm_ms_{0};
+    bool phone_offered_{false};
+    QString wifi_qr_source_;
+    QString download_qr_source_;
+    QString download_url_;
 };
 } // namespace Pbox::Ui
