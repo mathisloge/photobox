@@ -19,7 +19,8 @@ qt_add_qml_module(
 )
 add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
 
-target_link_libraries(PhotoboxAdminUi PUBLIC Qt6::Quick Qt6::QuickControls2)
+# Only QML lives here, so nothing reaches consumers through headers.
+target_link_libraries(PhotoboxAdminUi PRIVATE Qt6::Quick Qt6::QuickControls2)
 
 if(BUILD_TESTING)
     qt_add_executable(AdminUiQmlTests Tests/main.cpp)

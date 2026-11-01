@@ -23,9 +23,10 @@ qt_add_qml_module(
 )
 add_library(Photobox::GuestUiPlugin ALIAS PhotoboxGuestUiplugin)
 
+# Only QML lives here, so nothing reaches consumers through headers.
 target_link_libraries(
     PhotoboxGuestUi
-    PUBLIC
+    PRIVATE
         Qt6::Quick
         Qt6::QuickControls2
         Qt6::Multimedia
@@ -43,6 +44,7 @@ if(BUILD_TESTING)
         GuestUiQmlTests
         PRIVATE
             Qt6::QuickTest
+            Photobox::QtBridge
             Photobox::GuestUi
             Photobox::GuestUiPlugin
             Photobox::QtBridgePlugin

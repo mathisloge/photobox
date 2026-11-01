@@ -8,6 +8,7 @@ project(photobox VERSION 0.0.1 LANGUAGES CXX)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN 1)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -65,7 +66,7 @@ if(BUILD_TESTING)
     list(APPEND CMAKE_MODULE_PATH "${Catch2_DIR}")
     include(Catch)
     find_package(quite CONFIG QUIET)
-    find_package(Qt6 REQUIRED COMPONENTS Test QuickTest)
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test QuickTest)
 endif()
 
 find_package(
@@ -74,11 +75,9 @@ find_package(
     REQUIRED
     COMPONENTS Core Gui Qml Quick QuickControls2 Network Multimedia PrintSupport
 )
-qt_policy(SET QTP0001 NEW)
-qt_policy(SET QTP0003 NEW)
-qt_policy(SET QTP0004 NEW)
-qt_policy(SET QTP0005 NEW)
-qt_standard_project_setup()
+# Opts into every Qt CMake policy up to 6.12, among them the /qt/qml resource
+# prefix and target names in the QML module dependency keywords.
+qt_standard_project_setup(REQUIRES 6.12)
 # Every QML module gets a folder that matches its URI, which qmllint and qmlls expect.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml")
 
