@@ -33,7 +33,7 @@ quill::Logger *createLogger(std::string_view name)
     }
     auto console_sink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("console_sink");
     // The admin's log page reads the newest lines from here.
-    auto recent_sink = quill::Frontend::create_or_get_sink<RecentLogSink>("recent_sink", kRecentLogLines);
+    auto recent_sink = quill::Frontend::create_or_get_sink<RecentLogSink>(kRecentSinkName, kRecentLogLines);
     auto *logger =
         quill::Frontend::create_or_get_logger(logger_name, {std::move(console_sink), std::move(recent_sink)});
     logger->set_log_level(quill::LogLevel::Debug);

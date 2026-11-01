@@ -321,6 +321,8 @@ exec::task<void> BoxController::shutDownAll()
     }
     stopping_ = true;
     cutPresses(devices_);
+    // The devices are about to stop, so the status page must not read them any more.
+    forgetDeviceRows();
     co_await photobox_->shutdown();
     // A change that waited for the box ended with it, so the scope empties now.
     scope_.request_stop();
@@ -454,7 +456,7 @@ void BoxController::followStatusOf(BuiltDevices &devices)
         }
         if (devices.camera_light != nullptr)
         {
-            rows_.push_back({.name = "camera_light", .kind = DeviceKind::CameraLight});
+            rows_.push_back({.name = devices.camera_light_id, .kind = DeviceKind::CameraLight});
         }
         std::ranges::copy(devices.left_out, std::back_inserter(rows_));
         storage_for_status_ = devices.storage.get();
@@ -472,8 +474,8 @@ void BoxController::followStatusOf(BuiltDevices &devices)
     }
     if (devices.camera_light != nullptr)
     {
-        devices.camera_light->setHealthObserver([this, generation](DeviceHealth health) {
-            setHealth(generation, "camera_light", DeviceKind::CameraLight, health);
+        devices.camera_light->setHealthObserver([this, generation, id = devices.camera_light_id](DeviceHealth health) {
+            setHealth(generation, id, DeviceKind::CameraLight, health);
         });
     }
     statusChanged();

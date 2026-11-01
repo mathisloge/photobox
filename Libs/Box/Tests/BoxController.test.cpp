@@ -313,3 +313,16 @@ TEST_CASE("the camera row follows the camera", "[box][status]")
     rig.settle();
     REQUIRE(rig.controller.status().front().health == Pbox::DeviceHealth::Connecting);
 }
+
+TEST_CASE("the status is safe after shutdown", "[box][status]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+        writeText(
+            root / "box.json",
+            R"({"storage": [{"id": "cloud", "webdav": {"url": "https://cloud.example.org/dav", "user": "box", "password": "x"}}]})");
+    }};
+    rig.fakes.backlog = {{"cloud", 2}};
+    rig.shutDown();
+    // Only the camera's row is left, and nothing reads the stopped storage.
+    REQUIRE(rig.controller.status().size() == 1);
+}

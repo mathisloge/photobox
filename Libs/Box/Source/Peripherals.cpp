@@ -34,6 +34,7 @@ void cameraLight(BuiltDevices &peripherals, const EspHomeSettings &settings)
         return;
     }
     peripherals.camera_light = std::make_unique<EspHomeCameraLight>(EspHomeOptions{.url = settings.url});
+    peripherals.camera_light_id = settings.id;
     LOG_INFO(logger_peripherals(), "Camera light {} at {}", settings.id, settings.url);
 }
 

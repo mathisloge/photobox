@@ -41,6 +41,8 @@ struct BuiltDevices
     /// Each with the id that sessions name it by.
     std::vector<std::pair<std::string, std::unique_ptr<Buzzer>>> buzzers;
     std::unique_ptr<CameraLight> camera_light;
+    /// The light's id from box.json, which its status row shows.
+    std::string camera_light_id;
     /// The text of the Wi-Fi join code, or empty without Wi-Fi.
     std::string wifi_join;
     /// One line per device that was left out, as the status page shows it.

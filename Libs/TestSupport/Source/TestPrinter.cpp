@@ -87,12 +87,13 @@ void TestPrinter::setHealthObserver(HealthObserver observer)
     health_observer_ = std::move(observer);
     if (health_observer_)
     {
-        health_observer_(DeviceHealth::Ok);
+        health_observer_(health_);
     }
 }
 
 void TestPrinter::setHealth(DeviceHealth health)
 {
+    health_ = health;
     if (health_observer_)
     {
         health_observer_(health);

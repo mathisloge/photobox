@@ -48,6 +48,7 @@ std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSetti
     std::vector<NamedTarget> targets;
     for (const auto &entry : settings)
     {
+        const auto before = targets.size() + left_out.size();
         for (const auto kind : kTargetKinds)
         {
             try
@@ -70,6 +71,15 @@ std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSetti
                                     .health = DeviceHealth::Error,
                                     .detail = error.what()});
             }
+        }
+        // An entry no kind could use would otherwise vanish, and the status page would call it fine.
+        if (targets.size() + left_out.size() == before)
+        {
+            LOG_WARNING(logger_storage_targets(), "Settings: the storage target {} names no kind of storage", entry.id);
+            left_out.push_back({.name = entry.id,
+                                .kind = DeviceKind::StorageTarget,
+                                .health = DeviceHealth::Error,
+                                .detail = "names no kind of storage"});
         }
     }
     return targets;

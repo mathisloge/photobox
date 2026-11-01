@@ -9,6 +9,12 @@
 #include <Pbox/Logging/Logger.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+TEST_CASE("the log is readable before any logger exists", "[logging][buffer]")
+{
+    // Each test runs in a process of its own, so nothing has logged yet here.
+    REQUIRE_NOTHROW(Pbox::recentLogLines());
+}
+
 TEST_CASE("the newest lines come first", "[logging][buffer]")
 {
     Pbox::setupLogging();

@@ -78,6 +78,7 @@ class TestPrinter final : public Printer
 
     std::deque<PendingJob *> pending_;
     HealthObserver health_observer_;
+    DeviceHealth health_{DeviceHealth::Ok};
     bool refuse_next_job_{false};
     std::size_t received_jobs_{0};
 };

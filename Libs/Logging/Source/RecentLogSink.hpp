@@ -14,6 +14,9 @@
 
 namespace Pbox
 {
+/// The name quill knows the sink by.
+inline constexpr auto kRecentSinkName = "recent_sink";
+
 /// Keeps the newest log lines in memory for the admin's log page.
 class RecentLogSink final : public quill::Sink
 {
