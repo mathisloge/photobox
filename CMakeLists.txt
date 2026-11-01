@@ -87,6 +87,7 @@ pkg_check_modules(gphoto2 REQUIRED IMPORTED_TARGET libgphoto2)
 message(STATUS "Found gphoto2 ${gphoto2_VERSION}")
 pkg_check_modules(cups REQUIRED IMPORTED_TARGET cups>=2.4)
 message(STATUS "Found cups ${cups_VERSION}")
+pkg_check_modules(qrcodegen REQUIRED IMPORTED_TARGET qrcodegen)
 
 add_subdirectory(Libs)
 add_subdirectory(Apps)

@@ -28,16 +28,21 @@ target_sources(
                 Include/Pbox/Core/PhotoStorage.hpp
                 Include/Pbox/Core/Printer.hpp
                 Include/Pbox/Core/PrintMode.hpp
+                Include/Pbox/Core/QrCode.hpp
                 Include/Pbox/Core/Runtime.hpp
                 Include/Pbox/Core/Scheduler.hpp
                 Include/Pbox/Core/Session.hpp
                 Include/Pbox/Core/StorageTarget.hpp
-    PRIVATE Source/AsioExecutor.cpp Source/Lights.cpp Source/Photobox.cpp
+    PRIVATE
+        Source/AsioExecutor.cpp
+        Source/Lights.cpp
+        Source/Photobox.cpp
+        Source/QrCode.cpp
 )
 target_link_libraries(
     PhotoboxCore2
     PUBLIC STDEXEC::stdexec Photobox::Imaging
-    PRIVATE Boost::headers Photobox::Logging2
+    PRIVATE Boost::headers Photobox::Logging2 PkgConfig::qrcodegen
 )
 
 photobox_add_tests(
@@ -46,6 +51,7 @@ photobox_add_tests(
         Tests/AsioExecutor.test.cpp
         Tests/Lights.test.cpp
         Tests/Photobox.test.cpp
+        Tests/QrCode.test.cpp
         Tests/Scheduler.test.cpp
     LIBS Photobox::Core2 Photobox::TestSupport
 )

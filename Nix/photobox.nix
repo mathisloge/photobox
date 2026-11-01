@@ -24,6 +24,7 @@
   gnutls,
   openssl,
   libusb1,
+  qrcodegen,
   catch2_3,
   libgphoto2-vcamera,
 }:
@@ -85,6 +86,7 @@ stdenv.mkDerivation (finalAttrs: {
     # cups.pc names gnutls, so pkg-config needs it to answer for cups.
     gnutls
     openssl
+    qrcodegen
   ];
 
   checkInputs = [ catch2_3 ];
