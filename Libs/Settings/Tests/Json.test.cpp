@@ -288,3 +288,28 @@ TEST_CASE("storage targets round-trip", "[settings][json][storage]")
     REQUIRE(old.has_value());
     REQUIRE(old->storage.empty());
 }
+
+TEST_CASE("ESPHome devices round-trip", "[settings][json][esphome]")
+{
+    const Pbox::BoxSettings box{
+        .current_event = "x",
+        .esphome = {{.id = "button-1", .kind = Pbox::EspHomeKind::Buzzer, .url = "http://photobox-trigger-1.local"},
+                    {.id = "ring", .kind = Pbox::EspHomeKind::CameraLight, .url = "http://photobox-camera.local"}}};
+    const auto json = toJson(box);
+    REQUIRE(json.contains("\"kind\": \"camera_light\""));
+    const auto back = parseBoxSettings(json);
+    REQUIRE(back.has_value());
+    REQUIRE(*back == box);
+}
+
+TEST_CASE("sessions list their buzzers", "[settings][json][esphome]")
+{
+    Pbox::EventSettings event;
+    event.sessions.front().triggers = {"button-1"};
+    const auto back = parseEventSettings(toJson(event));
+    REQUIRE(back.has_value());
+    REQUIRE(*back == event);
+    const auto old = parseEventSettings(R"({"sessions":[{"id":"a","name":"A"}]})");
+    REQUIRE(old.has_value());
+    REQUIRE(old->sessions.front().triggers.empty());
+}

@@ -28,6 +28,7 @@ from the admin menu.
 | `developer_mode` | `true` runs the fake camera, so the box works without one. `--camera` overrides it. |
 | `printer`        | The printer for prints, see [Printer](#printer). Left out or `null`, no session offers prints. |
 | `storage`        | Where photos are copied besides the event folder, see [Storage](#storage). |
+| `esphome`        | The buzzers and the camera's light ring, see [ESPHome devices](#esphome-devices). |
 
 ### Printer
 
@@ -102,6 +103,26 @@ What is saved, and where:
   folder, such as `mein-event`.
 - **https:** the box trusts the certificates of the system. A NAS with a
   self-signed certificate can only be reached over `http` for now.
+
+### ESPHome devices
+
+Buzzers and the light ring around the camera run ESPHome. The box reaches
+each one over its own web server:
+
+```json
+"esphome": [{"id": "button-1", "kind": "buzzer", "url": "http://photobox-trigger-1.local"},
+            {"id": "ring", "kind": "camera_light", "url": "http://photobox-camera.local"}]
+```
+
+| Field  | Meaning                                                             |
+|--------|---------------------------------------------------------------------|
+| `id`   | A short name using a–z, 0–9, `-` and `_`. Sessions name their buzzers by it. |
+| `kind` | `"buzzer"` for a button with its light, flashed from `EspHome/photobox-trigger-*.yaml`. `"camera_light"` for the ring around the lens, flashed from `EspHome/photobox-camera.yaml`. |
+| `url`  | The device's address, `http://` followed by its name or IP address. |
+
+A session lists the buzzers that start it in `triggers`, for example
+`"triggers": ["button-1"]` in event.json. A buzzer starts at most one session.
+A buzzer that is offline never stops the box. It reconnects on its own.
 
 ## event.json
 

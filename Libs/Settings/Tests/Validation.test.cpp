@@ -260,3 +260,31 @@ TEST_CASE("a WebDAV target needs its address and login", "[settings][validation]
             std::vector<std::pair<std::string, std::string>>{{"storage[0].webdav.user", "must not be empty"},
                                                              {"storage[0].webdav.password", "must not be empty"}});
 }
+
+TEST_CASE("an ESPHome device needs an id and an address", "[settings][validation][esphome]")
+{
+    const auto device = [](std::string id, std::string url) {
+        return Pbox::EspHomeSettings{.id = std::move(id), .kind = Pbox::EspHomeKind::Buzzer, .url = std::move(url)};
+    };
+    REQUIRE(Pbox::validate(Pbox::BoxSettings{.esphome = {device("button-1", "http://photobox.local")}}).empty());
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("", "http://photobox.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{{"esphome[0].id", "must not be empty"}});
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("Knopf 1", "http://photobox.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{{"esphome[0].id", "may only use a-z, 0-9, - and _"}});
+    REQUIRE(problemsOf(Pbox::BoxSettings{
+                .esphome = {device("button-1", "http://a.local"), device("button-1", "http://b.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{{"esphome[1].id", "'button-1' is used twice"}});
+    REQUIRE(
+        problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "photobox.local")}}) ==
+        std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must start with https:// or http://"}});
+}
+
+TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")
+{
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "a", .name = "A", .triggers = {"button-1"}},
+                      {.id = "b", .name = "B", .triggers = {"button-1", ""}}};
+    REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
+                                     {"sessions[1].triggers[0]", "'button-1' already starts another session"},
+                                     {"sessions[1].triggers[1]", "must not be empty"}});
+}

@@ -61,9 +61,28 @@ bool isTargetId(std::string_view id)
         id, [](char c) { return (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '-' or c == '_'; });
 }
 
-void validateWebDav(std::vector<SettingsProblem> &problems, const std::string &path, const WebDavSettings &webdav)
+// Ids end up in files such as the upload queue, and in sessions that point at a device.
+void requireId(std::vector<SettingsProblem> &problems,
+               const std::string &field,
+               const std::string &id,
+               std::set<std::string_view> &ids)
 {
-    const std::string_view url = webdav.url;
+    if (id.empty())
+    {
+        add(problems, field, "must not be empty");
+    }
+    else if (not isTargetId(id))
+    {
+        add(problems, field, "may only use a-z, 0-9, - and _");
+    }
+    else if (not ids.insert(id).second)
+    {
+        add(problems, field, std::format("'{}' is used twice", id));
+    }
+}
+
+void requireHttpUrl(std::vector<SettingsProblem> &problems, const std::string &field, std::string_view url)
+{
     std::string_view scheme;
     for (const std::string_view candidate : {"https://", "http://"})
     {
@@ -75,13 +94,18 @@ void validateWebDav(std::vector<SettingsProblem> &problems, const std::string &p
     }
     if (scheme.empty())
     {
-        add(problems, path + ".url", "must start with https:// or http://");
+        add(problems, field, "must start with https:// or http://");
     }
     else if (const auto host = url.substr(scheme.size()); host.empty() or host.starts_with('/'))
     {
-        add(problems, path + ".url", "must name a server");
+        add(problems, field, "must name a server");
     }
-    requireText(problems, path + ".url", webdav.url);
+    requireText(problems, field, url);
+}
+
+void validateWebDav(std::vector<SettingsProblem> &problems, const std::string &path, const WebDavSettings &webdav)
+{
+    requireHttpUrl(problems, path + ".url", webdav.url);
     if (webdav.user.empty())
     {
         add(problems, path + ".user", "must not be empty");
@@ -99,18 +123,7 @@ void validateStorageTarget(std::vector<SettingsProblem> &problems,
                            const StorageTargetSettings &target,
                            std::set<std::string_view> &ids)
 {
-    if (target.id.empty())
-    {
-        add(problems, path + ".id", "must not be empty");
-    }
-    else if (not isTargetId(target.id))
-    {
-        add(problems, path + ".id", "may only use a-z, 0-9, - and _");
-    }
-    else if (not ids.insert(target.id).second)
-    {
-        add(problems, path + ".id", std::format("'{}' is used twice", target.id));
-    }
+    requireId(problems, path + ".id", target.id, ids);
     if (target.webdav.has_value())
     {
         validateWebDav(problems, path + ".webdav", *target.webdav);
@@ -193,6 +206,7 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         add(problems, "sessions", "add at least one session");
     }
     std::set<std::string_view> ids;
+    std::set<std::string_view> triggers;
     for (std::size_t i = 0; i < event.sessions.size(); ++i)
     {
         const auto &session = event.sessions[i];
@@ -214,6 +228,21 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         if (session.max_copies < 1 or session.max_copies > 10)
         {
             add(problems, std::format("sessions[{}].max_copies", i), "must be between 1 and 10");
+        }
+        for (std::size_t t = 0; t < session.triggers.size(); ++t)
+        {
+            const auto &trigger = session.triggers[t];
+            const auto field = std::format("sessions[{}].triggers[{}]", i, t);
+            requireText(problems, field, trigger);
+            if (trigger.empty())
+            {
+                add(problems, field, "must not be empty");
+            }
+            // A press must say which session to start, so a buzzer belongs to one session.
+            else if (not triggers.insert(trigger).second)
+            {
+                add(problems, field, std::format("'{}' already starts another session", trigger));
+            }
         }
         if (session.collage.has_value())
         {
@@ -262,6 +291,13 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
     for (std::size_t i = 0; i < box.storage.size(); ++i)
     {
         validateStorageTarget(problems, std::format("storage[{}]", i), box.storage[i], target_ids);
+    }
+    std::set<std::string_view> device_ids;
+    for (std::size_t i = 0; i < box.esphome.size(); ++i)
+    {
+        const auto path = std::format("esphome[{}]", i);
+        requireId(problems, path + ".id", box.esphome[i].id, device_ids);
+        requireHttpUrl(problems, path + ".url", box.esphome[i].url);
     }
     return problems;
 }

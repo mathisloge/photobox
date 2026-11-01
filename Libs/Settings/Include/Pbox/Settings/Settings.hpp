@@ -50,6 +50,8 @@ struct SessionSettings
     PrintMode print{PrintMode::OnRequest};
     /// The most copies guests can ask for in one session.
     int max_copies{3};
+    /// The ids of the buzzers that start this session, from box.json.
+    std::vector<std::string> triggers{};
     /// Set for a collage. A session without it takes a single photo.
     std::optional<CollageSettings> collage{};
     bool operator==(const SessionSettings &) const = default;
@@ -98,6 +100,26 @@ struct WebDavSettings
     bool operator==(const WebDavSettings &) const = default;
 };
 
+/// What an ESPHome device in the box is for.
+enum class EspHomeKind : std::uint8_t
+{
+    /// A button guests press, with a light that shows what a press does.
+    Buzzer,
+    /// The light ring around the camera lens.
+    CameraLight,
+};
+
+/// A device that runs ESPHome and is reached over its own web server.
+struct EspHomeSettings
+{
+    /// Sessions name their buzzers by this.
+    std::string id;
+    EspHomeKind kind{EspHomeKind::Buzzer};
+    /// Such as "http://photobox-trigger-1.local".
+    std::string url;
+    bool operator==(const EspHomeSettings &) const = default;
+};
+
 /// One place besides the event folder where photos are copied to.
 struct StorageTargetSettings
 {
@@ -118,6 +140,7 @@ struct BoxSettings
     std::optional<PrinterSettings> printer{};
     /// Every photo is copied to all of these in the background.
     std::vector<StorageTargetSettings> storage{};
+    std::vector<EspHomeSettings> esphome{};
     bool operator==(const BoxSettings &) const = default;
 };
 } // namespace Pbox
