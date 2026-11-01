@@ -19,6 +19,7 @@ struct WebDavOptions
     std::string url;
     /// Sent with HTTP Basic authentication, so https keeps it private on the way.
     std::string user;
+    /// For Nextcloud an app password, which can be revoked without touching the account.
     std::string password;
     /// Trusts this certificate authority instead of the system's, for a server with its own certificate.
     std::optional<std::filesystem::path> ca_file{};
@@ -31,7 +32,9 @@ struct WebDavOptions
  *
  * Each upload makes its own connection and creates the event's folder the
  * first time it is used. The network work runs on the target's own thread. A
- * stop cancels the step that is running, so it ends at once.
+ * stop cancels the step that is running, so it ends at once. A name lookup
+ * cannot be cancelled, so a stop only ends the wait for it. The lookup then
+ * finishes in the target's own scope, and shutdown waits for it.
  */
 class WebDavTarget final : public StorageTarget
 {

@@ -195,3 +195,19 @@ TEST_CASE("an unreadable certificate file is named", "[webdav]")
             {.url = "https://127.0.0.1/dav", .user = "a", .password = "b", .ca_file = "/no/such/ca.pem"}),
         ContainsSubstring("/no/such/ca.pem"));
 }
+
+TEST_CASE("a server name is looked up", "[webdav]")
+{
+    const Pbox::Testing::FakeDav server;
+    auto by_name = options(server);
+    by_name.url.replace(by_name.url.find("127.0.0.1"), 9, "localhost");
+    TargetRig rig{by_name};
+    REQUIRE_NOTHROW(rig.upload());
+    REQUIRE(server.requests().size() == 2);
+}
+
+TEST_CASE("a name that does not exist fails the upload", "[webdav]")
+{
+    TargetRig rig{{.url = "http://no-such-host.invalid/dav", .user = "a", .password = "b", .timeout = 5s}};
+    REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("no-such-host.invalid"));
+}

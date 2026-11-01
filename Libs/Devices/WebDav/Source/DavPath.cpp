@@ -52,8 +52,14 @@ DavAddress parseDavUrl(std::string_view url)
     }
     const auto colon = authority.rfind(':');
     address.host = std::string{authority.substr(0, colon)};
-    address.port =
-        colon == std::string_view::npos ? (address.tls ? "443" : "80") : std::string{authority.substr(colon + 1)};
+    if (colon == std::string_view::npos)
+    {
+        address.port = address.tls ? "443" : "80";
+    }
+    else
+    {
+        address.port = std::string{authority.substr(colon + 1)};
+    }
     if (address.host.empty() or address.port.empty() or
         not std::ranges::all_of(address.port, [](char c) { return c >= '0' and c <= '9'; }))
     {

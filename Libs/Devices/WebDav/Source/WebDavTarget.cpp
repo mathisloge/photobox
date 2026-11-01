@@ -7,10 +7,12 @@
 #include <cstdio>
 #include <exception>
 #include <format>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/post.hpp>
@@ -59,15 +61,32 @@ struct ForwardStop
     }
 };
 
-// A stop may come from any thread, so the cancel is posted to the resolver's own thread.
-struct ForwardCancel
+/**
+ * The answer of one name lookup, and the wait for it.
+ *
+ * A lookup cannot be cancelled once it runs, so it is spawned into the
+ * target's scope, which owns it until it ends. The upload waits on a timer
+ * instead, which the answer, a stop or the timeout ends. Everything here
+ * happens on the pool's one thread.
+ */
+struct Lookup
 {
-    asio::thread_pool::executor_type executor;
-    asio::ip::tcp::resolver *resolver;
-    void operator()() const noexcept
+    explicit Lookup(const asio::any_io_executor &executor)
+        : wake{executor}
+    {}
+
+    void answer(std::vector<asio::ip::tcp::endpoint> found, std::exception_ptr failure) noexcept
     {
-        asio::post(executor, [resolver = resolver] { resolver->cancel(); });
+        done = true;
+        endpoints = std::move(found);
+        error = std::move(failure);
+        wake.cancel();
     }
+
+    asio::steady_timer wake;
+    bool done{false};
+    std::exception_ptr error;
+    std::vector<asio::ip::tcp::endpoint> endpoints;
 };
 } // namespace
 
@@ -97,7 +116,7 @@ struct WebDavTarget::Impl
 
     exec::task<void> send(Upload upload);
     exec::task<void> connectAndSend(const Upload &upload, const std::string &event_folder);
-    exec::task<asio::ip::tcp::resolver::results_type> resolve();
+    exec::task<std::vector<asio::ip::tcp::endpoint>> resolve();
     template <class Stream>
     exec::task<void> exchange(Stream &stream, const Upload &upload, const std::string &event_folder);
     template <class Stream, class Request>
@@ -185,52 +204,51 @@ exec::task<void> WebDavTarget::Impl::exchange(Stream &stream, const Upload &uplo
     }
 }
 
-exec::task<asio::ip::tcp::resolver::results_type> WebDavTarget::Impl::resolve()
+exec::task<std::vector<asio::ip::tcp::endpoint>> WebDavTarget::Impl::resolve()
 {
-    auto executor = pool.get_executor();
-    asio::ip::tcp::resolver resolver{executor};
-    // A name lookup ignores asio cancellation, but resolver.cancel() ends it.
-    // Both the timeout and a stop do that on the pool's own thread, because the
-    // resolver must not be touched from another one.
-    asio::steady_timer deadline{executor, options.timeout};
-    deadline.async_wait([&resolver](const boost::system::error_code &error) {
-        if (not error)
+    boost::system::error_code not_an_address;
+    const auto ip = asio::ip::make_address(address.host, not_an_address);
+    if (not not_an_address)
+    {
+        co_return std::vector{asio::ip::tcp::endpoint{ip, static_cast<unsigned short>(std::stoi(address.port))}};
+    }
+    // Why shared: the lookup in the scope and this wait both hold it, and the
+    // lookup may end after the upload stopped waiting.
+    auto lookup = std::make_shared<Lookup>(pool.get_executor());
+    lookup->wake.expires_after(options.timeout);
+    scope.spawn(stdexec::let_value(stdexec::just(asio::ip::tcp::resolver{pool.get_executor()}),
+                                   [host = address.host, port = address.port](asio::ip::tcp::resolver &resolver) {
+                                       return resolver.async_resolve(host, port, use_sender);
+                                   }) |
+                stdexec::then([lookup](const asio::ip::tcp::resolver::results_type &found) {
+                    lookup->answer({found.begin(), found.end()}, nullptr);
+                }) |
+                stdexec::upon_error([lookup](std::exception_ptr failure) noexcept { lookup->answer({}, failure); }) |
+                stdexec::upon_stopped([lookup]() noexcept {
+                    lookup->answer({}, std::make_exception_ptr(std::runtime_error{"the lookup was stopped"}));
+                }));
+    // The answer and a stop both end the wait early. Either way the wait itself just returns.
+    co_await (lookup->wake.async_wait(use_sender) | stdexec::upon_stopped([] {}));
+    if (lookup->done)
+    {
+        if (lookup->error)
         {
-            resolver.cancel();
+            try
+            {
+                std::rethrow_exception(lookup->error);
+            }
+            catch (const std::exception &failure)
+            {
+                throw std::runtime_error{std::format("The name {} was not found: {}", address.host, failure.what())};
+            }
         }
-    });
-    std::optional<stdexec::inplace_stop_callback<ForwardCancel>> on_stop;
-    on_stop.emplace(co_await stdexec::read_env(stdexec::get_stop_token), ForwardCancel{executor, &resolver});
-    std::exception_ptr error;
-    asio::ip::tcp::resolver::results_type endpoints;
-    try
-    {
-        endpoints = co_await (resolver.async_resolve(address.host, address.port, use_sender) |
-                              stdexec::upon_stopped([] { return asio::ip::tcp::resolver::results_type{}; }));
+        co_return std::move(lookup->endpoints);
     }
-    catch (...)
+    if ((co_await stdexec::read_env(stdexec::get_stop_token)).stop_requested())
     {
-        error = std::current_exception();
-    }
-    const bool timed_out = deadline.expiry() <= asio::steady_timer::clock_type::now();
-    // The stop callback goes first, so nothing can post a cancel after the last post below.
-    on_stop.reset();
-    deadline.cancel();
-    // Handlers that still refer to the resolver run before it goes away, because the pool has one thread.
-    co_await asio::post(executor, use_sender);
-    if (error)
-    {
-        std::rethrow_exception(error);
-    }
-    if (endpoints.empty())
-    {
-        if (timed_out)
-        {
-            throw std::runtime_error{std::format("The name {} was not found in time", address.host)};
-        }
         co_await stdexec::just_stopped();
     }
-    co_return endpoints;
+    throw std::runtime_error{std::format("The name {} was not found in time", address.host)};
 }
 
 exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const std::string &event_folder)
@@ -266,25 +284,31 @@ exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const 
 exec::task<void> WebDavTarget::Impl::send(Upload upload)
 {
     const auto event_folder = std::filesystem::path{upload.remote_path}.parent_path().generic_string();
-    // The upload stops when its caller stops it, and when the target shuts down.
-    stdexec::inplace_stop_source stop;
-    const stdexec::inplace_stop_callback<ForwardStop> caller_stopped{
-        co_await stdexec::read_env(stdexec::get_stop_token), ForwardStop{&stop}};
-    const stdexec::inplace_stop_callback<ForwardStop> shutting_down{shutdown_source.get_token(), ForwardStop{&stop}};
+    const auto caller = co_await stdexec::read_env(stdexec::get_stop_token);
     std::exception_ptr error;
     bool finished{false};
-    try
+    // The stop source and its callbacks end with this block, before the caller
+    // hears of the result. A stopped upload never resumes, and they would
+    // otherwise refer to a target that may be gone by then.
     {
-        // A stopped upload is turned into a flag here, so its sockets and the
-        // open photo are closed on the pool's thread before the caller hears of it.
-        finished = co_await (stdexec::write_env(connectAndSend(upload, event_folder),
-                                                stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
-                             stdexec::then([] { return true; }) | stdexec::upon_stopped([] { return false; }));
-    }
-    catch (const std::exception &failure)
-    {
-        error = std::make_exception_ptr(std::runtime_error{
-            std::format("Uploading to {}:{} failed: {}", address.host, address.port, failure.what())});
+        // The upload stops when its caller stops it, and when the target shuts down.
+        stdexec::inplace_stop_source stop;
+        const stdexec::inplace_stop_callback<ForwardStop> caller_stopped{caller, ForwardStop{&stop}};
+        const stdexec::inplace_stop_callback<ForwardStop> shutting_down{shutdown_source.get_token(),
+                                                                        ForwardStop{&stop}};
+        try
+        {
+            // A stopped upload is turned into a flag here, so its sockets and the
+            // open photo are closed on the pool's thread before the caller hears of it.
+            finished = co_await (stdexec::write_env(connectAndSend(upload, event_folder),
+                                                    stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
+                                 stdexec::then([] { return true; }) | stdexec::upon_stopped([] { return false; }));
+        }
+        catch (const std::exception &failure)
+        {
+            error = std::make_exception_ptr(std::runtime_error{
+                std::format("Uploading to {}:{} failed: {}", address.host, address.port, failure.what())});
+        }
     }
     if (error)
     {
