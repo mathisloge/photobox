@@ -461,6 +461,39 @@ void AdminViewModel::setPin(const QString &pin, bool replace_broken)
     run(Change::Box, controller_.applyBox(std::move(box), brokenFile(replace_broken)));
 }
 
+void AdminViewModel::importFile(const QUrl &file, int place)
+{
+    touch();
+    if (not unlocked_)
+    {
+        return;
+    }
+    if (not file.isLocalFile())
+    {
+        Q_EMIT importFailed(tr("Die Datei liegt nicht auf dieser Box"));
+        return;
+    }
+    const auto where = place == 1 ? ImportPlace::Certificates : ImportPlace::Templates;
+    scope_.spawn(controller_.importFile(file.toLocalFile().toStdString(), where) |
+                 stdexec::then([dispatcher = dispatcher_, this, place](
+                                   std::expected<std::filesystem::path, std::string> copied) noexcept {
+                     dispatcher.post([this, place, copied = std::move(copied)] {
+                         if (copied)
+                         {
+                             Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
+                         }
+                         else
+                         {
+                             Q_EMIT importFailed(QString::fromStdString(copied.error()));
+                         }
+                     });
+                 }) |
+                 stdexec::upon_error([dispatcher = dispatcher_, this](std::exception_ptr) noexcept {
+                     dispatcher.post([this] { Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden")); });
+                 }) |
+                 stdexec::upon_stopped([]() noexcept {}));
+}
+
 void AdminViewModel::refreshLog()
 {
     // The waiting photos change without a report, so their rows are read again with the log.

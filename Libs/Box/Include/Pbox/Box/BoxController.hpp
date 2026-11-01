@@ -24,6 +24,7 @@
 #include <exec/async_scope.hpp>
 #include <exec/task.hpp>
 #include "Devices.hpp"
+#include "FileImport.hpp"
 
 namespace Pbox
 {
@@ -71,6 +72,22 @@ using ApplySender = exec::any_sender<
                                                       stdexec::set_error_t(std::exception_ptr),
                                                       stdexec::set_stopped_t()>,
                        StopQuery>>;
+
+/// Where a file the admin picked is copied to, so the settings that name it stay self-contained.
+enum class ImportPlace : std::uint8_t
+{
+    /// Collage templates, into the event's "templates" folder.
+    Templates,
+    /// Certificates for storage targets, into the data folder's "certificates" folder, because they belong to the box.
+    Certificates,
+};
+
+/// Completes with the copy's path relative to the event folder or the data folder, or with why it failed.
+using ImportSender = exec::any_sender<exec::any_receiver<
+    stdexec::completion_signatures<stdexec::set_value_t(std::expected<std::filesystem::path, std::string>),
+                                   stdexec::set_error_t(std::exception_ptr),
+                                   stdexec::set_stopped_t()>,
+    StopQuery>>;
 
 /**
  * The assembled box: its settings, its devices and the Photobox that runs them.
@@ -131,6 +148,9 @@ class BoxController
     ApplySender createEvent(std::string name,
                             std::optional<std::chrono::year_month_day> date,
                             BrokenFile broken = BrokenFile::Keep);
+
+    /// Copies a picked file to its place, on the settings thread, where the settings files are written too.
+    ImportSender importFile(std::filesystem::path source, ImportPlace place);
 
     /// The box first, then every device together. The camera is main's. No other call is allowed afterwards.
     ShutdownSender shutdown();

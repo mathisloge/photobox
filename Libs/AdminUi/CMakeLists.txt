@@ -14,6 +14,7 @@ qt_add_qml_module(
         AdminOverlay.qml
         EventPage.qml
         FieldProblem.qml
+        FilePickButton.qml
         LockScreen.qml
         NewPinPopup.qml
         PinPad.qml

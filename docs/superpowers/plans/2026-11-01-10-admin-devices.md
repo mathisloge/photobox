@@ -79,9 +79,7 @@ The later-plan notes that concern devices are folded in here, each in the task t
   - "Übernehmen" applies the box draft first, when it differs from the saved box, then the event draft.
   - A box apply that comes back with problems stops there, so the event is not applied on top of a box that was refused.
   - "Verwerfen" resets both drafts and puts the camera back to the saved values.
-- **The file picker:**
-  - The roots are the event folder and every mount point under `/media`, `/run/media` and `/mnt`, read from `/proc/self/mounts`.
-  - It lists folders and files with the asked extensions, case-insensitive.
+- **The file picker** is Qt's `FileDialog`, starting at `/media`, where the sticks are mounted (user ruling).
   - A chosen file is copied, never moved:
     - collage templates go to `<event>/templates/`;
     - CA files go to `<data>/certificates/`.
@@ -115,7 +113,7 @@ The later-plan notes that concern devices are folded in here, each in the task t
 
 ## Review Focus
 
-- **A USB stick pulled while the picker shows it, or during the copy.** Expected: the picker says the folder is gone, and the event folder holds no partial file. Test in Task 2: an import from a source that disappears mid-copy leaves no file and no temp file.
+- **A USB stick pulled during the copy.** Expected: the admin says the copy failed, and the event folder holds no partial file. Test in Task 2: an import from a source that disappears mid-copy leaves no file and no temp file.
 - **A template picked twice, or one named like a template another session uses.** Expected: the second copy gets a new name, and the other session's file is untouched. Test in Task 2: importing `a.svg` twice gives `a.svg` and `a-2.svg`.
 - **CUPS not running, or a CUPS that never answers.** Expected: the printer page shows "Keine Drucker gefunden" within 5 s, and the admin never freezes. Test in Task 3: `CUPS_SERVER` pointing at a free local port gives an empty list, no throw.
 - **The camera dropping while the camera page is open.** Expected: the page falls back to "Keine Kamera verbunden" and offers the settings again after the reconnect. Applying meanwhile fails with a problem, not a crash. Test in Task 6: a test camera whose `readSettings()` fails gives an empty list and a problem.
@@ -181,51 +179,49 @@ The later-plan notes that concern devices are folded in here, each in the task t
 
 ---
 
-### Task 2: The file picker
+### Task 2: Picking a file with Qt's file dialog
+
+User ruling: the folder browsing is Qt's `FileDialog` (Qt Quick Dialogs), not a picker of our own. The core only copies the chosen file into the event.
 
 **Files:**
 - Create:
-  - `Libs/Box/Include/Pbox/Box/FileBrowser.hpp`, `Libs/Box/Source/FileBrowser.cpp`;
-  - `Libs/QtBridge/Include/Pbox/Ui/FilePickerModel.hpp`, `Source/FilePickerModel.cpp`;
-  - `Libs/AdminUi/FilePicker.qml`.
-- Modify: `Libs/Box/Include/Pbox/Box/BoxController.hpp` and `Source/BoxController.cpp`.
+  - `Libs/Box/Include/Pbox/Box/FileImport.hpp`, `Libs/Box/Source/FileImport.cpp`;
+  - `Libs/AdminUi/FilePickButton.qml`.
+- Modify:
+  - `Libs/Box/Include/Pbox/Box/BoxController.hpp` and `Source/BoxController.cpp`;
+  - `AdminViewModel`.
 - Test:
-  - `Libs/Box/Tests/FileBrowser.test.cpp`;
-  - `Libs/QtBridge/Tests/FilePickerModel.test.cpp`;
-  - `Libs/AdminUi/Tests/tst_FilePicker.qml`.
+  - `Libs/Box/Tests/FileImport.test.cpp`;
+  - `Libs/QtBridge/Tests/AdminViewModel.test.cpp`;
+  - `Libs/AdminUi/Tests/tst_FilePickButton.qml`.
 
 **Interfaces:**
-- Produces, Qt-free and blocking:
-  - `struct BrowseRoot { std::string label; std::filesystem::path path; };`
-  - `std::vector<BrowseRoot> browseRoots(const std::filesystem::path &event_folder, const std::filesystem::path &mounts = "/proc/self/mounts");`. The event folder comes first and is labelled "Event". Each stick is labelled by its last path part. The mount paths in `/proc/self/mounts` are octal-escaped (`\040` for a space).
-  - `struct BrowseEntry { std::string name; bool folder; };`
-  - `std::expected<std::vector<BrowseEntry>, std::string> listFolder(const std::filesystem::path &folder, std::span<const std::string> extensions);`. It lists folders first, then files, each by name. Hidden entries are left out.
-  - `std::expected<std::filesystem::path, std::string> importFile(const std::filesystem::path &source, const std::filesystem::path &into);`. It returns the new file's name, and follows the rules above.
-- Produces on `BoxController`. Each runs on the settings thread and is nested in the controller's scope:
-  - `RootsSender browseRoots()`;
-  - `ListSender listFolder(std::filesystem::path folder, std::vector<std::string> extensions)`;
-  - `ImportSender importFile(std::filesystem::path source, ImportPlace place)`, where `enum class ImportPlace { Templates, Certificates }`. It completes with the path relative to the event folder (for templates) or to the data folder (for certificates).
-- Produces in the bridge:
-  - `class FilePickerModel : public QObject`, with `QVariantList roots`, `QString folder`, `QVariantList entries` and `QString problem`;
-  - `Q_INVOKABLE void open(const QStringList &extensions, int place)`, `enter(name)`, `up()` and `choose(name)`. The place is an `ImportPlace` and is kept until the choice.
-  - `signal imported(QString relative_path, int place)`, with `signal failed(QString message)` instead when the import fails. Whoever opened the picker remembers which row asked, and acts only on its own place.
-  - `AdminViewModel` owns one and exposes it as `filePicker`.
-- `FilePicker.qml` is a modal `Popup` showing the roots, the folder path, a list and "Zurück". A tap on a folder enters it, and a tap on a file chooses it.
+- Produces, Qt-free and blocking: `std::expected<std::filesystem::path, std::string> importFile(const std::filesystem::path &source, const std::filesystem::path &into);`. It returns the new file's name. A name that is taken gets `-2`, `-3`, … before the extension. The copy goes to a hidden temporary file and is renamed when complete.
+- Produces on `BoxController`:
+  - `enum class ImportPlace { Templates, Certificates }`;
+  - `ImportSender importFile(std::filesystem::path source, ImportPlace place)`. It runs on the settings thread and completes with the path relative to the event folder (`templates/<name>`) or the data folder (`certificates/<name>`).
+- Produces on `AdminViewModel`:
+  - `Q_INVOKABLE void importFile(const QUrl &file, int place)`;
+  - `signal imported(QString relative_path, int place)` and `signal importFailed(QString message)`.
+  - Whoever asked remembers which row it was for, and acts only on its own place.
+- Produces **`FilePickButton.qml`**: a Button that opens a `FileDialog` with these properties:
+  - `options: FileDialog.DontUseNativeDialog`, so the dev machine shows what the box shows;
+  - `currentFolder: "file:///media"`, where the sticks are mounted;
+  - `nameFilters` from its own `property list<string> nameFilters`.
+  On `accepted` it calls `admin.importFile(selectedFile, place)`. The button has `property var admin`, `property int place` and `property list<string> nameFilters`.
 
-- [ ] **Step 1: Write the failing tests** (`FileBrowser.test.cpp`, with a `TempDir`):
-  - `"the event comes first and sticks follow"`: a fake mounts file with `/dev/sda1 /media/USB\040STICK vfat …` and `/dev/root / ext4 …` gives `[Event, "USB STICK"]`.
-  - `"folders come first and only the asked files show"`: `.SVG` matches `svg`, and `.hidden` is left out.
-  - `"a second import gets a new name"`: importing `a.svg` twice gives `a.svg` and `a-2.svg`, and both files exist with the source's bytes.
-  - `"a source that vanishes leaves nothing behind"`: import from a path that does not exist. The result is an error, and the target folder is empty (no `.tmp`).
-  - `"a stick that is gone is a problem, not a throw"`: `listFolder` on a missing folder returns an error.
-  - `FilePickerModel.test.cpp`: `open({"svg"}, Templates)` lists the roots. `choose("a.svg")` emits `imported("templates/a.svg", Templates)`.
-  - `tst_FilePicker.qml`: with a stub model, a tap on a folder calls `enter`, and on a file calls `choose`.
+- [ ] **Step 1: Write the failing tests.**
+  - `FileImport.test.cpp`:
+    - `"a second import gets a new name"`: importing `a.svg` twice gives `a.svg` and `a-2.svg`, and both files exist with the source's bytes;
+    - `"a source that vanishes leaves nothing behind"`: an import from a path that does not exist is an error, and the target folder holds no file and no `.tmp`.
+  - `AdminViewModel.test.cpp`:
+    - `"a picked template is copied into the event"`: `importFile(file:///…/a.svg, Templates)` emits `imported("templates/a.svg", 0)`, and the file is there;
+    - `"a picked file that is gone says so"`: `importFailed` is emitted.
+  - `tst_FilePickButton.qml`: a click opens the dialog. Accepting it with a `selectedFile` calls the stub's `importFile` with that URL and the place.
 - [ ] **Step 2: Run them to verify they fail.**
 - [ ] **Step 3: Implement.**
-  - The import copies to `<into>/.<name>.tmp`, then renames the copy into place.
-  - `FilePickerModel` keeps the absolute folder in C++ and never takes a path from QML. QML only passes entry names, so it cannot reach outside a root.
-- [ ] **Step 4: Run the tests.** Expected: all pass.
-- [ ] **Step 5: Commit** `feat(box): pick files from the event folder and USB sticks`.
+- [ ] **Step 4: Run the tests.** Hand check on the box: the dialog opens on `/media` and shows a plugged-in stick, and its touch targets are big enough.
+- [ ] **Step 5: Commit** `feat(box): copy a file picked with Qt's file dialog into the event`.
 
 ---
 
@@ -356,7 +352,7 @@ The later-plan notes that concern devices are folded in here, each in the task t
   - **`StorageTargetModel : QAbstractListModel`**:
     - roles `targetId`, `url`, `user`, `password`, `caFile`, `saved` and `waiting`, the backlog from `admin.status`;
     - `add()`, `remove(row)` and `resend(row)`.
-  - A CA file is picked through `FilePickerModel` with place `Certificates` and extensions `pem` and `crt`.
+  - A CA file is picked with `FilePickButton`, place `Certificates`, name filters `*.pem *.crt`.
 - Folded notes:
   - **URL handling moves to Boost.URL** (user ruling: no hand-written code for what Boost has). Link `Boost::url`.
     - `parseHttpUrl` keeps its signature and `HttpAddress` result, but is built on `boost::urls::parse_uri`. It accepts the schemes http and https, takes host, port and path from the parsed URL, and refuses user info, a query and a fragment.
@@ -455,8 +451,7 @@ The later-plan notes that concern devices are folded in here, each in the task t
 - Produces in the bridge:
   - `CollagePreviewProvider`, image provider id `collage-preview`. It keeps only the newest preview. The page asks for `image://collage-preview/<n>`, with a counter so a new preview reloads.
   - `AdminViewModel`:
-    - `Q_INVOKABLE void pickTemplate(int row)` opens the file picker for `svg` with place `Templates`;
-    - on `imported`, it sets the row's template, loads the slots and chooses all of them;
+    - the collage editor's `FilePickButton` (place `Templates`, filter `*.svg`) remembers its row, and on `imported` for `Templates` `Q_INVOKABLE void useTemplate(int row, const QString &relative_path)` sets the row's template, loads the slots and chooses all of them;
     - `Q_INVOKABLE void previewSession(int row)`.
   - A session with a template is a collage. "Kein Collage" clears the template and the slots.
 - Folded note: an `<image>` with an id but no size is not a slot and no longer fails the template.

@@ -314,6 +314,24 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     }
 }
 
+ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace place)
+{
+    return scope_.nest(
+        stdexec::schedule(options_.settings_thread) |
+        stdexec::then([this, source = std::move(source), place]() -> std::expected<std::filesystem::path, std::string> {
+            const bool is_template = place == ImportPlace::Templates;
+            const std::filesystem::path folder_name = is_template ? "templates" : "certificates";
+            const auto base = is_template ? store_.eventFolder() : options_.data_folder;
+            auto imported = Pbox::importFile(source, base / folder_name);
+            if (not imported)
+            {
+                LOG_WARNING(logger_box(), "A picked file could not be copied: {}", imported.error());
+                return std::unexpected(std::move(imported.error()));
+            }
+            return folder_name / *imported;
+        }));
+}
+
 ShutdownSender BoxController::shutdown()
 {
     // A shutdown must always finish, so it ignores the caller's stop.

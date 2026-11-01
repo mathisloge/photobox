@@ -352,6 +352,55 @@ TEST_CASE("replacing a broken event without edits takes the banner away", "[admi
     REQUIRE_FALSE(f.admin.eventBroken());
 }
 
+TEST_CASE("a picked template is copied into the event", "[admin][files]")
+{
+    AdminRig f;
+    const auto source = f.rig.dir.path() / "stick" / "rahmen.svg";
+    writeText(source, "<svg/>");
+    QSignalSpy imported{&f.admin, &AdminViewModel::imported};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(source.string())), 0);
+    f.settle();
+    REQUIRE(imported.count() == 1);
+    REQUIRE(imported.front().at(0).toString() == QStringLiteral("templates/rahmen.svg"));
+    REQUIRE(imported.front().at(1).toInt() == 0);
+    const auto event_folder = f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id;
+    REQUIRE(fs::exists(event_folder / "templates" / "rahmen.svg"));
+}
+
+TEST_CASE("a picked certificate goes to the box, not the event", "[admin][files]")
+{
+    AdminRig f;
+    const auto source = f.rig.dir.path() / "stick" / "nas.pem";
+    writeText(source, "-----BEGIN CERTIFICATE-----");
+    QSignalSpy imported{&f.admin, &AdminViewModel::imported};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(source.string())), 1);
+    f.settle();
+    REQUIRE(imported.count() == 1);
+    REQUIRE(imported.front().at(0).toString() == QStringLiteral("certificates/nas.pem"));
+    REQUIRE(fs::exists(f.rig.dir.path() / "certificates" / "nas.pem"));
+}
+
+TEST_CASE("a picked file that is gone says so", "[admin][files]")
+{
+    AdminRig f;
+    QSignalSpy failed{&f.admin, &AdminViewModel::importFailed};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString((f.rig.dir.path() / "gone.svg").string())), 0);
+    f.settle();
+    REQUIRE(failed.count() == 1);
+}
+
+TEST_CASE("a locked menu copies nothing", "[admin][files]")
+{
+    AdminRig f;
+    const auto source = f.rig.dir.path() / "stick" / "rahmen.svg";
+    writeText(source, "<svg/>");
+    f.admin.lock();
+    QSignalSpy imported{&f.admin, &AdminViewModel::imported};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(source.string())), 0);
+    f.settle();
+    REQUIRE(imported.count() == 0);
+}
+
 TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")
 {
     AdminRig f{

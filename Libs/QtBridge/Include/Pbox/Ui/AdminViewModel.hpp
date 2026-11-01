@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 #include <chrono>
@@ -141,6 +142,13 @@ class AdminViewModel : public QObject
     Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);
     Q_INVOKABLE void createEvent(const QString &name, const QString &date, bool replace_broken);
     Q_INVOKABLE void setPin(const QString &pin, bool replace_broken);
+    /**
+     * Copies a file picked in Qt's file dialog to its place, so the settings that name it stay self-contained.
+     *
+     * @param place 0 for a collage template into the event, 1 for a certificate into the box's data folder.
+     * Says imported() or importFailed() once done. A locked menu copies nothing.
+     */
+    Q_INVOKABLE void importFile(const QUrl &file, int place);
     /// Reads the log and the devices' rows again, such as the photos waiting for a storage target.
     Q_INVOKABLE void refreshLog();
     /// Any touch in the menu keeps it open. It locks after the idle timeout without one.
@@ -157,6 +165,9 @@ class AdminViewModel : public QObject
     void draftChanged();
     void logLinesChanged();
     void problemsChanged();
+    /// The copy is in place. The path is relative to the event folder for a template, or to the data folder.
+    void imported(const QString &relative_path, int place);
+    void importFailed(const QString &message);
 
   private:
     /// What a change replaces once it completed.
