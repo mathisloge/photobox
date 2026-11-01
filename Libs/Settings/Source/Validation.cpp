@@ -102,6 +102,40 @@ void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::stri
     }
 }
 
+// The limits come from Wi-Fi itself: a name holds 32 bytes and a WPA passphrase 8 to 63 characters.
+void validateWifi(std::vector<SettingsProblem> &problems, const WifiSettings &wifi)
+{
+    requireText(problems, "wifi.ssid", wifi.ssid);
+    requireText(problems, "wifi.password", wifi.password);
+    if (wifi.ssid.empty())
+    {
+        add(problems, "wifi.ssid", "must not be empty");
+    }
+    else if (wifi.ssid.size() > 32)
+    {
+        add(problems, "wifi.ssid", "may be at most 32 bytes long");
+    }
+    if (not wifi.password.empty() and (wifi.password.size() < 8 or wifi.password.size() > 63))
+    {
+        add(problems, "wifi.password", "must be empty or 8 to 63 characters long");
+    }
+}
+
+// Phones open the address as it is, and the box serves no https and no other path.
+void validatePhoneDownload(std::vector<SettingsProblem> &problems, const PhoneDownloadSettings &download)
+{
+    const auto problems_before = problems.size();
+    requirePlainHttpUrl(problems, "phone_download.address", download.address);
+    if (problems.size() == problems_before and not parseHttpUrl(download.address).base_path.empty())
+    {
+        add(problems, "phone_download.address", "must not have a path");
+    }
+    if (download.port < 1 or download.port > 65535)
+    {
+        add(problems, "phone_download.port", "must be between 1 and 65535");
+    }
+}
+
 void requireHttpUrl(std::vector<SettingsProblem> &problems, const std::string &field, std::string_view url)
 {
     std::string_view scheme;
@@ -324,6 +358,14 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
         const auto path = std::format("esphome[{}]", i);
         requireId(problems, path + ".id", box.esphome[i].id, device_ids);
         requirePlainHttpUrl(problems, path + ".url", box.esphome[i].url);
+    }
+    if (box.wifi.has_value())
+    {
+        validateWifi(problems, *box.wifi);
+    }
+    if (box.phone_download.has_value())
+    {
+        validatePhoneDownload(problems, *box.phone_download);
     }
     return problems;
 }

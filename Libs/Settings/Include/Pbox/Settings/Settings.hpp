@@ -129,6 +129,26 @@ struct StorageTargetSettings
     bool operator==(const StorageTargetSettings &) const = default;
 };
 
+/// The Wi-Fi guests join to reach the box. Its join QR code shows on the presentation screen.
+struct WifiSettings
+{
+    std::string ssid;
+    /// Empty for an open network. Guests see it in the join code on purpose.
+    std::string password;
+    bool operator==(const WifiSettings &) const = default;
+};
+
+/// Where guests open their photos on their phone.
+struct PhoneDownloadSettings
+{
+    /// What the QR code points at, such as "http://192.168.4.1:8080". It must be the box's address on the guests'
+    /// network.
+    std::string address;
+    /// Where the box listens. It differs from the address's port only when a router forwards it.
+    int port{8080};
+    bool operator==(const PhoneDownloadSettings &) const = default;
+};
+
 /// Everything that belongs to the hardware and travels with the box.
 struct BoxSettings
 {
@@ -140,7 +160,12 @@ struct BoxSettings
     std::optional<PrinterSettings> printer{};
     /// Every photo is copied to all of these in the background.
     std::vector<StorageTargetSettings> storage{};
+    /// The buzzers and the light ring around the camera.
     std::vector<EspHomeSettings> esphome{};
+    /// Without it, guests get no Wi-Fi join code.
+    std::optional<WifiSettings> wifi{};
+    /// Without it, guests get no download code.
+    std::optional<PhoneDownloadSettings> phone_download{};
     bool operator==(const BoxSettings &) const = default;
 };
 } // namespace Pbox

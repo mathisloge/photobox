@@ -302,6 +302,25 @@ TEST_CASE("ESPHome devices round-trip", "[settings][json][esphome]")
     REQUIRE(*back == box);
 }
 
+TEST_CASE("Wi-Fi and phone download round-trip", "[settings][json][phone]")
+{
+    const Pbox::BoxSettings box{.current_event = "x",
+                                .wifi = Pbox::WifiSettings{.ssid = "Photobox", .password = "geheim123"},
+                                .phone_download =
+                                    Pbox::PhoneDownloadSettings{.address = "http://192.168.4.1:8080", .port = 8080}};
+    const auto back = parseBoxSettings(toJson(box));
+    REQUIRE(back.has_value());
+    REQUIRE(*back == box);
+}
+
+TEST_CASE("plan 7 files have no Wi-Fi and no phone download", "[settings][json][phone]")
+{
+    const auto old = parseBoxSettings(R"({"current_event": "x"})");
+    REQUIRE(old.has_value());
+    REQUIRE_FALSE(old->wifi.has_value());
+    REQUIRE_FALSE(old->phone_download.has_value());
+}
+
 TEST_CASE("sessions list their buzzers", "[settings][json][esphome]")
 {
     Pbox::EventSettings event;

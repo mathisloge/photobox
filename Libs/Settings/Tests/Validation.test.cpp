@@ -296,6 +296,60 @@ TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")
                                      {"sessions[1].triggers[1]", "must not be empty"}});
 }
 
+namespace
+{
+Pbox::BoxSettings withWifi(std::string ssid, std::string password)
+{
+    return Pbox::BoxSettings{.wifi = Pbox::WifiSettings{.ssid = std::move(ssid), .password = std::move(password)}};
+}
+
+Pbox::BoxSettings withDownload(std::string address, int port = 8080)
+{
+    return Pbox::BoxSettings{.phone_download =
+                                 Pbox::PhoneDownloadSettings{.address = std::move(address), .port = port}};
+}
+} // namespace
+
+TEST_CASE("a Wi-Fi needs a name", "[settings][validation][phone]")
+{
+    REQUIRE(problemsOf(withWifi("", "")) ==
+            std::vector<std::pair<std::string, std::string>>{{"wifi.ssid", "must not be empty"}});
+    REQUIRE(problemsOf(withWifi(std::string(33, 'x'), "")) ==
+            std::vector<std::pair<std::string, std::string>>{{"wifi.ssid", "may be at most 32 bytes long"}});
+    REQUIRE(Pbox::validate(withWifi(std::string(32, 'x'), "")).empty());
+}
+
+TEST_CASE("a Wi-Fi password fits WPA", "[settings][validation][phone]")
+{
+    REQUIRE(problemsOf(withWifi("Photobox", "kurz")) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"wifi.password", "must be empty or 8 to 63 characters long"}});
+    REQUIRE(problemsOf(withWifi("Photobox", std::string(64, 'x'))) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"wifi.password", "must be empty or 8 to 63 characters long"}});
+    REQUIRE(Pbox::validate(withWifi("Photobox", "")).empty());
+    REQUIRE(Pbox::validate(withWifi("Photobox", "geheim12")).empty());
+}
+
+TEST_CASE("the download address is plain http without a path", "[settings][validation][phone]")
+{
+    REQUIRE(problemsOf(withDownload("https://box")) ==
+            std::vector<std::pair<std::string, std::string>>{{"phone_download.address", "must start with http://"}});
+    REQUIRE(problemsOf(withDownload("box:8080")) ==
+            std::vector<std::pair<std::string, std::string>>{{"phone_download.address", "must start with http://"}});
+    REQUIRE(problemsOf(withDownload("http://box/fotos")) ==
+            std::vector<std::pair<std::string, std::string>>{{"phone_download.address", "must not have a path"}});
+    REQUIRE(Pbox::validate(withDownload("http://192.168.4.1:8080")).empty());
+}
+
+TEST_CASE("the download port is a real port", "[settings][validation][phone]")
+{
+    REQUIRE(problemsOf(withDownload("http://box", 0)) ==
+            std::vector<std::pair<std::string, std::string>>{{"phone_download.port", "must be between 1 and 65535"}});
+    REQUIRE(problemsOf(withDownload("http://box", 70000)) ==
+            std::vector<std::pair<std::string, std::string>>{{"phone_download.port", "must be between 1 and 65535"}});
+}
+
 TEST_CASE("a trigger names a device id", "[settings][validation][esphome]")
 {
     Pbox::EventSettings event;

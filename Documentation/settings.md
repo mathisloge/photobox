@@ -29,6 +29,8 @@ from the admin menu.
 | `printer`        | The printer for prints, see [Printer](#printer). Left out or `null`, no session offers prints. |
 | `storage`        | Where photos are copied besides the event folder, see [Storage](#storage). |
 | `esphome`        | The buzzers and the camera's light ring, see [ESPHome devices](#esphome-devices). |
+| `wifi`           | The Wi-Fi guests join to reach the box, see [Phone download](#phone-download). |
+| `phone_download` | Where guests open their photos on their phone, see [Phone download](#phone-download). |
 
 ### Printer
 
@@ -141,6 +143,38 @@ What guests see on a buzzer's light:
 The ring around the lens is off between photos. A dot runs around it during
 the countdown, and it pulses fast while the camera takes the photo, so guests
 look at the lens until the photo is done.
+
+### Phone download
+
+Guests can take their photo or collage home on their phone. The box serves
+each session's photos on a page of its own, under a link nobody can guess:
+
+```json
+"wifi": {"ssid": "Photobox", "password": "geheim123"},
+"phone_download": {"address": "http://192.168.4.1:8080", "port": 8080}
+```
+
+| Field                    | Meaning                                                      |
+|--------------------------|--------------------------------------------------------------|
+| `wifi.ssid`              | The network's name, at most 32 bytes.                        |
+| `wifi.password`          | Empty for an open network, or 8 to 63 characters for WPA.    |
+| `phone_download.address` | What phones open, `http://` followed by the box's name or IP address and the port, without a path. |
+| `phone_download.port`    | Where the box listens, 1 to 65535. It differs from the address's port only when a router forwards it. |
+
+`address` must be the box's address on the network the guests are on. The box
+cannot tell which of its networks that is, so it never guesses.
+
+What guests see next to the finished photo:
+
+- With both set up, two numbered codes: **1** joins the Wi-Fi and **2** opens
+  the session's page.
+- Without `wifi`, the page's code alone, for a box on the venue's own Wi-Fi.
+- Without `phone_download`, no codes at all.
+
+The Wi-Fi password is shown to guests on purpose, inside the join code. The
+join code works for open, WPA and WPA2 networks, and for WPA3 networks that
+also allow WPA2. A network that only allows WPA3 needs its own setting on many
+phones, so the box's hotspot should allow WPA2 as well.
 
 ## event.json
 
