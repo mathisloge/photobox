@@ -466,6 +466,16 @@ TEST_CASE("a box file with an unknown key still asks for its PIN", "[settings][s
     REQUIRE(store.menuPin() == std::optional<std::string>{"2468"});
 }
 
+TEST_CASE("a box file that is a folder keeps the menu shut", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    // A folder where box.json should be is there, but it gives no text and so no PIN.
+    fs::create_directories(dir.path() / "box.json");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE_FALSE(store.menuPin().has_value());
+}
+
 TEST_CASE("a PIN the pad cannot type keeps the menu shut", "[settings][store]")
 {
     const Pbox::Testing::TempDir dir;

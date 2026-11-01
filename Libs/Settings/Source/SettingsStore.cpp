@@ -206,6 +206,8 @@ void SettingsStore::open()
         problems_.push_back(problemIn(kBoxFile, std::format("could not be checked: {}", error.message())));
         box_writable = false;
         box_broken_ = true;
+        // Nothing of the file was read, so its PIN is unknown and the menu stays shut.
+        box_pin_unknown_ = true;
     }
     else if (box_presence == Presence::Present)
     {
