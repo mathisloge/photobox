@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <system_error>
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Pbox
@@ -89,19 +88,16 @@ void writeFileAtomically(const std::filesystem::path &file,
     auto temp = file;
     temp += ".tmp";
     {
-        const auto mode = static_cast<mode_t>(permissions);
-        Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode)};
+        // A temp file left over from a crash would keep its old permissions, so it never gets reused.
+        std::error_code stale;
+        std::filesystem::remove(temp, stale);
+        Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, static_cast<mode_t>(permissions))};
         if (out.get() < 0)
         {
             fail("Could not create the file", temp);
         }
         try
         {
-            // The umask may have taken permissions away, and a password file must not depend on it.
-            if (::fchmod(out.get(), mode) != 0)
-            {
-                fail("Could not set the file's permissions", temp);
-            }
             writeAll(out, content, temp);
             if (::fsync(out.get()) != 0)
             {

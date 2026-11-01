@@ -20,9 +20,9 @@ inline constexpr auto kPrivateFile = std::filesystem::perms::owner_read | std::f
  * Replaces a file so that a power cut leaves either the old or the new content.
  *
  * The content goes to "<name>.tmp" first, is flushed to the disk and then
- * renamed over the file. The file gets exactly the given permissions, whatever
- * the old one had. Throws std::filesystem::filesystem_error, and the old file
- * stays as it was.
+ * renamed over the file. The file gets the given permissions, less what the
+ * umask takes away, whatever the old one had. Throws
+ * std::filesystem::filesystem_error, and the old file stays as it was.
  */
 void writeFileAtomically(const std::filesystem::path &file,
                          std::string_view content,

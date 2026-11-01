@@ -216,6 +216,9 @@ void SettingsStore::open()
         if (box_problems.empty())
         {
             box_ = std::move(*box);
+            // A box.json from before it held passwords is made private now. A stick that cannot do that is no problem.
+            std::error_code ignored;
+            fs::permissions(boxFile(), kPrivateFile, ignored);
         }
         else
         {
@@ -313,7 +316,7 @@ std::optional<SettingsProblem> SettingsStore::keepsBrokenBox(BrokenFile broken) 
 {
     if (box_broken_ and broken == BrokenFile::Keep)
     {
-        return problemIn(kBoxFile, "could not be read and is kept until it is replaced on purpose");
+        return problemIn(kBoxFile, "has mistakes or could not be read, and is kept until it is replaced on purpose");
     }
     return std::nullopt;
 }
@@ -336,6 +339,13 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveBox(BoxSett
     }
     try
     {
+        // A broken box.json ran on an event that may only exist in memory. It gets its file before box.json names it.
+        if (not eventExists(box.current_event))
+        {
+            createNewFolder(eventFile(box.current_event).parent_path());
+            writeFileAtomically(eventFile(box.current_event), toJson(event_));
+            syncFolder(root_ / kEventsFolder);
+        }
         writeBox(box);
     }
     catch (const fs::filesystem_error &error)
@@ -447,16 +457,25 @@ std::expected<std::string, std::vector<SettingsProblem>> SettingsStore::createEv
         box.current_event = id;
         const auto folder = eventFile(id).parent_path();
         createNewFolder(folder);
+        // The problem names the file that failed, so the admin can point at it.
+        auto failed = relativeEventFile(id);
         try
         {
             writeFileAtomically(eventFile(id), toJson(event));
             syncFolder(root_ / kEventsFolder);
+            failed = kBoxFile;
             writeBox(box);
         }
-        catch (...)
+        catch (const fs::filesystem_error &error)
         {
             // A half-created event would show up in the list without ever having been chosen.
             // Only the folder this call created is removed.
+            std::error_code ignored;
+            fs::remove_all(folder, ignored);
+            return std::unexpected(std::vector{problemIn(failed, error.code().message())});
+        }
+        catch (...)
+        {
             std::error_code ignored;
             fs::remove_all(folder, ignored);
             throw;

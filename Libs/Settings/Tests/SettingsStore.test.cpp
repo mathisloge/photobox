@@ -481,17 +481,22 @@ TEST_CASE("a broken box.json is kept until replaced on purpose", "[settings][sto
     writeText(dir.path() / "box.json", broken);
     Pbox::SettingsStore store{dir.path()};
     REQUIRE(store.boxBroken());
-    const Pbox::SettingsProblem kept{.file = "box.json",
-                                     .line = std::nullopt,
-                                     .field = {},
-                                     .message = "could not be read and is kept until it is replaced on purpose"};
+    const Pbox::SettingsProblem kept{
+        .file = "box.json",
+        .line = std::nullopt,
+        .field = {},
+        .message = "has mistakes or could not be read, and is kept until it is replaced on purpose"};
 
     const auto saved = store.saveBox(Pbox::BoxSettings{});
     REQUIRE_FALSE(saved.has_value());
     REQUIRE(saved.error() == std::vector{kept});
     REQUIRE(contentOf(dir.path() / "box.json") == broken);
-    REQUIRE(store.switchEvent("mein-event").error() == std::vector{kept});
-    REQUIRE(store.createEvent("Party", {}).error() == std::vector{kept});
+    const auto switched = store.switchEvent("mein-event");
+    REQUIRE_FALSE(switched.has_value());
+    REQUIRE(switched.error() == std::vector{kept});
+    const auto created = store.createEvent("Party", {});
+    REQUIRE_FALSE(created.has_value());
+    REQUIRE(created.error() == std::vector{kept});
     REQUIRE(contentOf(dir.path() / "box.json") == broken);
 
     REQUIRE(store.saveBox(Pbox::BoxSettings{}, Pbox::BrokenFile::Replace).has_value());
@@ -501,6 +506,73 @@ TEST_CASE("a broken box.json is kept until replaced on purpose", "[settings][sto
 }
 
 TEST_CASE("an event switch may replace a broken box.json on purpose", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    writeText(dir.path() / "box.json", "{");
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE(store.switchEvent("mein-event", Pbox::BrokenFile::Replace).has_value());
+    REQUIRE_FALSE(store.boxBroken());
+    REQUIRE(Pbox::SettingsStore{dir.path()}.currentEventId() == "mein-event");
+}
+
+TEST_CASE("an invalid box.json counts as broken", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    // It reads fine, but saving over it would drop its valid fields.
+    writeText(dir.path() / "box.json", R"({"current_event": "mein-event", "developer_mode": true, "admin_pin": "1"})");
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE_FALSE(store.saveBox(Pbox::BoxSettings{}).has_value());
+}
+
+TEST_CASE("replacing a broken box.json writes the event it names", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    writeText(dir.path() / "box.json", "{");
+    writeText(eventFile(dir, "mein-event"), "{\"countdown\": true}");
+    Pbox::SettingsStore store{dir.path()};
+    // No usable event, so the box runs on one that only exists in memory.
+    REQUIRE(store.currentEventId() == "mein-event-2");
+    REQUIRE(store.saveBox(store.box(), Pbox::BrokenFile::Replace).has_value());
+    REQUIRE(fs::is_regular_file(eventFile(dir, "mein-event-2")));
+    const Pbox::SettingsStore reopened{dir.path()};
+    REQUIRE(reopened.currentEventId() == "mein-event-2");
+}
+
+TEST_CASE("an old box.json is made private", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    fs::permissions(dir.path() / "box.json",
+                    fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read);
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(fs::status(dir.path() / "box.json").permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+}
+
+TEST_CASE("a failed box write names box.json", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    fs::remove(dir.path() / "box.json");
+    fs::create_directory(dir.path() / "box.json");
+    const auto created = store.createEvent("Party", {});
+    REQUIRE_FALSE(created.has_value());
+    REQUIRE(created.error().front().file == "box.json");
+}
+
+TEST_CASE("a new event may replace a broken box.json on purpose", "[settings][store]")
 {
     const Pbox::Testing::TempDir dir;
     {
