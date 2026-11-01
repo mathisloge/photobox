@@ -12,10 +12,12 @@
 
 namespace Pbox
 {
+/// Where a WebDAV target uploads and how it logs in.
 struct WebDavOptions
 {
     /// The full address of the folder uploads go into. It must exist.
     std::string url;
+    /// Sent with HTTP Basic authentication, so https keeps it private on the way.
     std::string user;
     std::string password;
     /// Trusts this certificate authority instead of the system's, for a server with its own certificate.
@@ -34,7 +36,7 @@ struct WebDavOptions
 class WebDavTarget final : public StorageTarget
 {
   public:
-    /// Throws std::invalid_argument for an address that is not http:// or https://.
+    /// Throws std::invalid_argument for an address it cannot use or a certificate file it cannot read.
     explicit WebDavTarget(WebDavOptions options);
     WebDavTarget(const WebDavTarget &) = delete;
     WebDavTarget &operator=(const WebDavTarget &) = delete;

@@ -32,4 +32,7 @@ TEST_CASE("bad addresses are refused", "[webdav][path]")
     REQUIRE_THROWS_AS(Pbox::parseDavUrl("ftp://x"), std::invalid_argument);
     REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://"), std::invalid_argument);
     REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://:443/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://anna:secret@cloud/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://cloud:http/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://cloud/x?y"), std::invalid_argument);
 }

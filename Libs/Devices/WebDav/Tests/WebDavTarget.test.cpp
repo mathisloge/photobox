@@ -164,3 +164,34 @@ TEST_CASE("an unreachable server fails the upload", "[webdav]")
     TargetRig rig{gone};
     REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("127.0.0.1"));
 }
+
+TEST_CASE("shutdown stops an upload that is still running", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    server.hang();
+    TargetRig rig{options(server)};
+    exec::async_scope scope;
+    std::atomic_bool stopped{false};
+    scope.spawn(rig.target.upload({.file = rig.photo, .remote_path = "mein-event/x.jpg"}) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) |
+                stdexec::upon_stopped([&]() noexcept { stopped = true; }));
+    for (int i = 0; i < 200 and server.requests().empty(); ++i)
+    {
+        std::this_thread::sleep_for(10ms);
+    }
+    REQUIRE_FALSE(server.requests().empty());
+    // Nobody stops the upload itself. The shutdown has to.
+    const auto started = std::chrono::steady_clock::now();
+    stdexec::sync_wait(rig.target.shutdown());
+    REQUIRE(std::chrono::steady_clock::now() - started < 1s);
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(stopped);
+}
+
+TEST_CASE("an unreadable certificate file is named", "[webdav]")
+{
+    REQUIRE_THROWS_WITH(
+        Pbox::WebDavTarget(
+            {.url = "https://127.0.0.1/dav", .user = "a", .password = "b", .ca_file = "/no/such/ca.pem"}),
+        ContainsSubstring("/no/such/ca.pem"));
+}

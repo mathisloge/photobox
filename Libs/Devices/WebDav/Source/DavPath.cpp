@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Devices/WebDav/DavPath.hpp"
+#include <algorithm>
 #include <format>
 #include <stdexcept>
 
@@ -44,11 +45,17 @@ DavAddress parseDavUrl(std::string_view url)
     const auto slash = rest.find('/');
     const auto authority = rest.substr(0, slash);
     auto path = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash);
+    // A user name in the address would end up in error messages, and the box sends it on its own.
+    if (authority.contains('@') or authority.contains('[') or rest.contains('?') or rest.contains('#'))
+    {
+        throw std::invalid_argument{"The WebDAV address must not hold a user name, a query or an IPv6 address"};
+    }
     const auto colon = authority.rfind(':');
     address.host = std::string{authority.substr(0, colon)};
     address.port =
         colon == std::string_view::npos ? (address.tls ? "443" : "80") : std::string{authority.substr(colon + 1)};
-    if (address.host.empty() or address.port.empty())
+    if (address.host.empty() or address.port.empty() or
+        not std::ranges::all_of(address.port, [](char c) { return c >= '0' and c <= '9'; }))
     {
         throw std::invalid_argument{std::format("'{}' names no server", url)};
     }

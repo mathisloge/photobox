@@ -7,11 +7,15 @@
 #include <cstdio>
 #include <exception>
 #include <format>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/post.hpp>
 #include <boost/asio/ssl.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/core/detail/base64.hpp>
 #include <boost/beast/http.hpp>
@@ -45,6 +49,26 @@ http::verb mkcol()
 {
     return http::string_to_verb("MKCOL");
 }
+
+struct ForwardStop
+{
+    stdexec::inplace_stop_source *target;
+    void operator()() const noexcept
+    {
+        target->request_stop();
+    }
+};
+
+// A stop may come from any thread, so the cancel is posted to the resolver's own thread.
+struct ForwardCancel
+{
+    asio::thread_pool::executor_type executor;
+    asio::ip::tcp::resolver *resolver;
+    void operator()() const noexcept
+    {
+        asio::post(executor, [resolver = resolver] { resolver->cancel(); });
+    }
+};
 } // namespace
 
 struct WebDavTarget::Impl
@@ -57,7 +81,13 @@ struct WebDavTarget::Impl
         tls.set_verify_mode(asio::ssl::verify_peer);
         if (options.ca_file.has_value())
         {
-            tls.load_verify_file(options.ca_file->string());
+            boost::system::error_code error;
+            tls.load_verify_file(options.ca_file->string(), error);
+            if (error)
+            {
+                throw std::invalid_argument{std::format(
+                    "The certificate file {} cannot be read: {}", options.ca_file->string(), error.message())};
+            }
         }
         else
         {
@@ -66,6 +96,8 @@ struct WebDavTarget::Impl
     }
 
     exec::task<void> send(Upload upload);
+    exec::task<void> connectAndSend(const Upload &upload, const std::string &event_folder);
+    exec::task<asio::ip::tcp::resolver::results_type> resolve();
     template <class Stream>
     exec::task<void> exchange(Stream &stream, const Upload &upload, const std::string &event_folder);
     template <class Stream, class Request>
@@ -79,6 +111,8 @@ struct WebDavTarget::Impl
     // Only touched on the pool's one thread.
     std::set<std::string> created_folders;
     std::atomic_bool shut_down{false};
+    // Stops the uploads that are running, because the scope's own stop does not reach them.
+    stdexec::inplace_stop_source shutdown_source;
     exec::async_scope scope;
 };
 
@@ -151,41 +185,114 @@ exec::task<void> WebDavTarget::Impl::exchange(Stream &stream, const Upload &uplo
     }
 }
 
+exec::task<asio::ip::tcp::resolver::results_type> WebDavTarget::Impl::resolve()
+{
+    auto executor = pool.get_executor();
+    asio::ip::tcp::resolver resolver{executor};
+    // A name lookup ignores asio cancellation, but resolver.cancel() ends it.
+    // Both the timeout and a stop do that on the pool's own thread, because the
+    // resolver must not be touched from another one.
+    asio::steady_timer deadline{executor, options.timeout};
+    deadline.async_wait([&resolver](const boost::system::error_code &error) {
+        if (not error)
+        {
+            resolver.cancel();
+        }
+    });
+    std::optional<stdexec::inplace_stop_callback<ForwardCancel>> on_stop;
+    on_stop.emplace(co_await stdexec::read_env(stdexec::get_stop_token), ForwardCancel{executor, &resolver});
+    std::exception_ptr error;
+    asio::ip::tcp::resolver::results_type endpoints;
+    try
+    {
+        endpoints = co_await (resolver.async_resolve(address.host, address.port, use_sender) |
+                              stdexec::upon_stopped([] { return asio::ip::tcp::resolver::results_type{}; }));
+    }
+    catch (...)
+    {
+        error = std::current_exception();
+    }
+    const bool timed_out = deadline.expiry() <= asio::steady_timer::clock_type::now();
+    // The stop callback goes first, so nothing can post a cancel after the last post below.
+    on_stop.reset();
+    deadline.cancel();
+    // Handlers that still refer to the resolver run before it goes away, because the pool has one thread.
+    co_await asio::post(executor, use_sender);
+    if (error)
+    {
+        std::rethrow_exception(error);
+    }
+    if (endpoints.empty())
+    {
+        if (timed_out)
+        {
+            throw std::runtime_error{std::format("The name {} was not found in time", address.host)};
+        }
+        co_await stdexec::just_stopped();
+    }
+    co_return endpoints;
+}
+
+exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const std::string &event_folder)
+{
+    auto executor = pool.get_executor();
+    const auto endpoints = co_await resolve();
+    if (address.tls)
+    {
+        beast::ssl_stream<beast::tcp_stream> stream{executor, tls};
+        // The server name lets a server with several sites pick the right certificate. TLS forbids it for addresses.
+        boost::system::error_code not_an_address;
+        asio::ip::make_address(address.host, not_an_address);
+        if (not_an_address and not SSL_set_tlsext_host_name(stream.native_handle(), address.host.c_str()))
+        {
+            throw std::runtime_error{"The server name could not be set for TLS"};
+        }
+        stream.set_verify_callback(asio::ssl::host_name_verification{address.host});
+        beast::get_lowest_layer(stream).expires_after(options.timeout);
+        co_await beast::get_lowest_layer(stream).async_connect(endpoints, use_sender);
+        beast::get_lowest_layer(stream).expires_after(options.timeout);
+        co_await stream.async_handshake(asio::ssl::stream_base::client, use_sender);
+        co_await exchange(stream, upload, event_folder);
+    }
+    else
+    {
+        beast::tcp_stream stream{executor};
+        stream.expires_after(options.timeout);
+        co_await stream.async_connect(endpoints, use_sender);
+        co_await exchange(stream, upload, event_folder);
+    }
+}
+
 exec::task<void> WebDavTarget::Impl::send(Upload upload)
 {
     const auto event_folder = std::filesystem::path{upload.remote_path}.parent_path().generic_string();
-    auto executor = pool.get_executor();
+    // The upload stops when its caller stops it, and when the target shuts down.
+    stdexec::inplace_stop_source stop;
+    const stdexec::inplace_stop_callback<ForwardStop> caller_stopped{
+        co_await stdexec::read_env(stdexec::get_stop_token), ForwardStop{&stop}};
+    const stdexec::inplace_stop_callback<ForwardStop> shutting_down{shutdown_source.get_token(), ForwardStop{&stop}};
+    std::exception_ptr error;
+    bool finished{false};
     try
     {
-        asio::ip::tcp::resolver resolver{executor};
-        const auto endpoints = co_await resolver.async_resolve(address.host, address.port, use_sender);
-        if (address.tls)
-        {
-            beast::ssl_stream<beast::tcp_stream> stream{executor, tls};
-            // The server name lets a server with several sites pick the right certificate.
-            if (not SSL_set_tlsext_host_name(stream.native_handle(), address.host.c_str()))
-            {
-                throw std::runtime_error{"The server name could not be set for TLS"};
-            }
-            stream.set_verify_callback(asio::ssl::host_name_verification{address.host});
-            beast::get_lowest_layer(stream).expires_after(options.timeout);
-            co_await beast::get_lowest_layer(stream).async_connect(endpoints, use_sender);
-            beast::get_lowest_layer(stream).expires_after(options.timeout);
-            co_await stream.async_handshake(asio::ssl::stream_base::client, use_sender);
-            co_await exchange(stream, upload, event_folder);
-        }
-        else
-        {
-            beast::tcp_stream stream{executor};
-            stream.expires_after(options.timeout);
-            co_await stream.async_connect(endpoints, use_sender);
-            co_await exchange(stream, upload, event_folder);
-        }
+        // A stopped upload is turned into a flag here, so its sockets and the
+        // open photo are closed on the pool's thread before the caller hears of it.
+        finished = co_await (stdexec::write_env(connectAndSend(upload, event_folder),
+                                                stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
+                             stdexec::then([] { return true; }) | stdexec::upon_stopped([] { return false; }));
     }
-    catch (const std::exception &error)
+    catch (const std::exception &failure)
     {
-        throw std::runtime_error{
-            std::format("Uploading to {}:{} failed: {}", address.host, address.port, error.what())};
+        error = std::make_exception_ptr(std::runtime_error{
+            std::format("Uploading to {}:{} failed: {}", address.host, address.port, failure.what())});
+    }
+    if (error)
+    {
+        std::rethrow_exception(error);
+    }
+    if (not finished)
+    {
+        co_await stdexec::just_stopped();
     }
 }
 
@@ -217,6 +324,7 @@ UploadSender WebDavTarget::upload(Upload upload)
 
 ShutdownSender WebDavTarget::shutdown()
 {
+    impl_->shutdown_source.request_stop();
     impl_->scope.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
     return stdexec::write_env(impl_->scope.on_empty() | stdexec::then([this]() noexcept { impl_->shut_down = true; }),
