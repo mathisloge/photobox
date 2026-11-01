@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 #include <boost/asio.hpp>
@@ -135,6 +136,7 @@ class FakeEspHome
 
   private:
     using Socket = boost::asio::ip::tcp::socket;
+    static constexpr std::size_t kChunkSize = 40;
 
     struct Stream
     {
@@ -161,8 +163,14 @@ class FakeEspHome
             boost::system::error_code ignored;
             if (stream.chunked)
             {
-                boost::asio::write(
-                    *stream.socket, boost::asio::buffer(std::format("{:x}\r\n{}\r\n", text.size(), text)), ignored);
+                // Small chunks cut lines apart, so a client that does not decode them reads broken events.
+                for (std::size_t start = 0; start < text.size(); start += kChunkSize)
+                {
+                    const auto piece = std::string_view{text}.substr(start, kChunkSize);
+                    boost::asio::write(*stream.socket,
+                                       boost::asio::buffer(std::format("{:x}\r\n{}\r\n", piece.size(), piece)),
+                                       ignored);
+                }
             }
             else
             {

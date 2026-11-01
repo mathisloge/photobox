@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <Pbox/Devices/EspHome/EspHomeBuzzer.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -46,7 +47,16 @@ struct BuzzerRig
     BuzzerRig &operator=(BuzzerRig &&) = delete;
     ~BuzzerRig()
     {
-        stdexec::sync_wait(buzzer.shutdown());
+        shutdown();
+    }
+
+    /// Shuts the buzzer down once, so a test may do it early.
+    void shutdown()
+    {
+        if (not std::exchange(shut_down, true))
+        {
+            stdexec::sync_wait(buzzer.shutdown());
+        }
     }
 
     DeviceHealth health()
@@ -59,6 +69,7 @@ struct BuzzerRig
     std::atomic_int presses{0};
     std::mutex mutex;
     std::vector<DeviceHealth> healths;
+    bool shut_down{false};
 };
 } // namespace
 
@@ -107,6 +118,24 @@ TEST_CASE("a chunked stream with a burst of states is read whole", "[esphome][bu
     REQUIRE(within(2s, [&] { return rig.presses == 1; }));
     // A broken event is skipped, and the stream stays open.
     REQUIRE(device.streamsOpened() == 1);
+}
+
+TEST_CASE("a press may ask for a new light right away", "[esphome][buzzer]")
+{
+    Pbox::Testing::FakeEspHome device;
+    BuzzerRig rig{device.url()};
+    // The box answers a press with a new light, so the observer calls back into the buzzer.
+    rig.buzzer.setPressObserver([&rig] {
+        rig.buzzer.show(BuzzerLight::Countdown);
+        ++rig.presses;
+    });
+    REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    device.pushButton(false);
+    device.pushButton(true);
+    device.pushButton(false);
+    REQUIRE(within(1s, [&] { return rig.presses == 1; }));
+    REQUIRE(within(2s, [&] { return not device.posts().empty(); }));
+    REQUIRE(device.posts().back() == "/light/StatusLight/turn_on?effect=CountdownMode");
 }
 
 TEST_CASE("the first state after connecting is no press", "[esphome][buzzer]")
@@ -205,7 +234,7 @@ TEST_CASE("shutdown completes with a stream open", "[esphome][buzzer]")
     BuzzerRig rig{device.url()};
     REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
     const auto started = std::chrono::steady_clock::now();
-    stdexec::sync_wait(rig.buzzer.shutdown());
+    rig.shutdown();
     REQUIRE(std::chrono::steady_clock::now() - started < 1s);
 }
 
@@ -220,6 +249,6 @@ TEST_CASE("an unreachable device never blocks", "[esphome][buzzer]")
     REQUIRE(std::chrono::steady_clock::now() - started < 50ms);
     REQUIRE(within(2s, [&] { return rig.health() == DeviceHealth::Error; }));
     const auto shutdown_started = std::chrono::steady_clock::now();
-    stdexec::sync_wait(rig.buzzer.shutdown());
+    rig.shutdown();
     REQUIRE(std::chrono::steady_clock::now() - shutdown_started < 1s);
 }

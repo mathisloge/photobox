@@ -47,5 +47,6 @@ class EventStreamParser
     std::vector<StateEvent> ready_;
     std::size_t malformed_{0};
     bool oversized_{false};
+    bool skipping_line_{false};
 };
 } // namespace Pbox

@@ -81,6 +81,20 @@ TEST_CASE("an endless line is dropped, and the stream goes on", "[esphome][strea
     REQUIRE(parser.take().size() == 1);
 }
 
+TEST_CASE("the rest of an endless line is skipped, even when it ends a read", "[esphome][stream]")
+{
+    Pbox::EventStreamParser parser;
+    parser.feed("event: state\n");
+    parser.feed("data: " + std::string(70 * 1024, 'x'));
+    parser.feed(std::string(100, 'x'));
+    parser.feed("\n");
+    parser.feed("\n");
+    REQUIRE(parser.malformed() == 1);
+    parser.feed(kPressed);
+    REQUIRE(parser.take().size() == 1);
+    REQUIRE(parser.malformed() == 1);
+}
+
 TEST_CASE("an event too large to be real is dropped", "[esphome][stream]")
 {
     Pbox::EventStreamParser parser;

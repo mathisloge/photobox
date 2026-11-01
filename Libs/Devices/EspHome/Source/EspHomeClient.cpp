@@ -94,9 +94,18 @@ void EspHomeClient::queue(std::string path)
     waiting_ = std::move(path);
     if (not std::exchange(sending_, true))
     {
-        scope_.spawn(stdexec::starts_on(pool_.get_scheduler(), sendCommands()) |
-                     stdexec::upon_error([this](std::exception_ptr) noexcept { sending_ = false; }) |
-                     stdexec::upon_stopped([this]() noexcept { sending_ = false; }));
+        try
+        {
+            scope_.spawn(stdexec::starts_on(pool_.get_scheduler(), sendCommands()) |
+                         stdexec::upon_error([this](std::exception_ptr) noexcept { sending_ = false; }) |
+                         stdexec::upon_stopped([this]() noexcept { sending_ = false; }));
+        }
+        catch (...)
+        {
+            // Otherwise every later command would wait for a loop that never started.
+            sending_ = false;
+            throw;
+        }
     }
 }
 
@@ -145,6 +154,10 @@ void EspHomeClient::report(DeviceHealth health, const std::string &reason)
     catch (const std::exception &error)
     {
         LOG_ERROR(logger_esphome(), "The health observer of {} failed: {}", options_.url, error.what());
+    }
+    catch (...)
+    {
+        LOG_ERROR(logger_esphome(), "The health observer of {} failed", options_.url);
     }
 }
 
@@ -210,7 +223,8 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
     }
 
     EventStreamParser events;
-    std::array<char, 2048> chunk{};
+    // Smaller than one socket read, so a full piece is an everyday case and not one only a burst reaches.
+    std::array<char, 256> chunk{};
     std::size_t malformed_seen{0};
     while (not parser.is_done())
     {

@@ -60,6 +60,17 @@ std::optional<StateEvent> parseState(std::string_view json)
 
 void EventStreamParser::feed(std::string_view chunk)
 {
+    // The rest of a line that was too long is thrown away up to its end.
+    if (skipping_line_)
+    {
+        const auto end = chunk.find('\n');
+        if (end == std::string_view::npos)
+        {
+            return;
+        }
+        chunk.remove_prefix(end + 1);
+        skipping_line_ = false;
+    }
     partial_.append(chunk);
     std::size_t start = 0;
     for (auto end = partial_.find('\n', start); end != std::string::npos; end = partial_.find('\n', start))
@@ -73,11 +84,11 @@ void EventStreamParser::feed(std::string_view chunk)
         start = end + 1;
     }
     partial_.erase(0, start);
-    // The rest of an endless line is then read as a line of its own and ignored.
     if (partial_.size() > kMaxEvent)
     {
         partial_.clear();
         oversized_ = true;
+        skipping_line_ = true;
     }
 }
 
