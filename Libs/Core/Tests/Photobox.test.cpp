@@ -19,6 +19,7 @@
 #include <Pbox/Testing/Sessions.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
+#include <Pbox/Testing/TestShare.hpp>
 #include <Pbox/Testing/TestStorage.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -673,6 +674,10 @@ struct ProbeLog
     std::optional<std::string> keep_part{};
     /// What keep() handed back.
     std::optional<std::vector<std::byte>> kept_back{};
+    /// The session keeps these parts one after another when it starts.
+    std::vector<std::string> keep_parts{};
+    /// It shows the presentation once those are kept.
+    bool present_after_keeping{false};
 };
 
 struct Nothing
@@ -703,6 +708,10 @@ class ProbeSession final : public Pbox::Session
             context_.run(keepPhoto());
         }
         context_.publish({.screen = GuestScreen::WaitingForPress});
+        if (not log_.keep_parts.empty())
+        {
+            context_.run(keepAll());
+        }
         context_.run(longWork());
     }
     bool press() override
@@ -755,6 +764,18 @@ class ProbeSession final : public Pbox::Session
         log_.kept_back.emplace(bytes.begin(), bytes.end());
     }
 
+    exec::task<void> keepAll()
+    {
+        for (const auto &part : log_.keep_parts)
+        {
+            co_await context_.keep(Pbox::EncodedImage{std::vector<std::byte>(5, std::byte{0x17})}, part);
+        }
+        if (log_.present_after_keeping)
+        {
+            context_.publish({.screen = GuestScreen::Presentation});
+        }
+    }
+
     // Holds a stop callback on the session's own stop token while it waits, as
     // a capture does. Its frame is destroyed after the stop, so the session's
     // stop source must still exist then. Address sanitizer checks that.
@@ -792,19 +813,26 @@ Pbox::PhotoboxConfig probeConfig(ProbeLog &log, const std::vector<std::string> &
     return config;
 }
 
+Pbox::PhotoboxConfig withWifi(Pbox::PhotoboxConfig config)
+{
+    config.wifi_join = "WIFI:T:nopass;S:Photobox;;";
+    return config;
+}
+
 constexpr auto kSessionStart = std::chrono::sys_days{std::chrono::year{2026} / 11 / 14} + std::chrono::hours{20} +
                                std::chrono::minutes{15} + std::chrono::seconds{3};
 
 // Two probe sessions, "a" and "b", and a printer the test answers by hand.
 struct ProbeBox
 {
-    explicit ProbeBox(bool with_printer = true, bool with_storage = true)
+    explicit ProbeBox(bool with_printer = true, bool with_storage = true, bool with_share = true)
         : photobox{manual.runtime(),
                    {.camera = camera,
                     .printer = with_printer ? &printer : nullptr,
                     .storage = with_storage ? &storage : nullptr,
+                    .share = with_share ? &share : nullptr,
                     .wall_clock = [] { return kSessionStart; }},
-                   probeConfig(log, {"a", "b"})}
+                   withWifi(probeConfig(log, {"a", "b"}))}
     {
         photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         manual.executor.runReady();
@@ -843,10 +871,13 @@ struct ProbeBox
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
     Pbox::Testing::TestStorage storage;
+    Pbox::Testing::TestShare share;
     Pbox::Photobox photobox;
     std::vector<Pbox::GuestState> states;
     bool shut_down{false};
 };
+
+constexpr std::string_view kWifiJoin = "WIFI:T:nopass;S:Photobox;;";
 } // namespace
 
 TEST_CASE("presses and camera health reach the running session", "[photobox][session]")
@@ -1159,8 +1190,10 @@ class ElsewhereStorage final : public Pbox::PhotoStorage
     Pbox::KeepSender keep(Pbox::EncodedImage image, Pbox::PhotoName /*name*/) override
     {
         return stdexec::schedule(Pbox::ExecutorScheduler{thread_}) |
-               stdexec::then([image = std::move(image)]() mutable noexcept { return std::move(image); }) |
-               stdexec::upon_stopped([]() noexcept { return Pbox::EncodedImage{}; });
+               stdexec::then([image = std::move(image)]() mutable noexcept {
+                   return Pbox::KeptPhoto{.image = std::move(image), .file = std::nullopt};
+               }) |
+               stdexec::upon_stopped([]() noexcept { return Pbox::KeptPhoto{}; });
     }
 
   private:
@@ -1186,6 +1219,91 @@ TEST_CASE("a photo kept on another thread is handed back on the core", "[photobo
     manual.executor.runReady();
     REQUIRE(log.kept_back == std::vector<std::byte>(5, std::byte{0x17}));
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("a presented photo offers its download", "[photobox][phone]")
+{
+    ProbeBox box;
+    box.log.keep_parts = {"photo"};
+    box.log.present_after_keeping = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.states.back().screen == GuestScreen::Presentation);
+    REQUIRE(box.states.back().phone ==
+            Pbox::PhoneOffer{.download_url = "http://box/d/page-1/", .wifi_join = std::string{kWifiJoin}});
+    REQUIRE(box.share.files("page-1") == std::vector<std::string>{"photos/a_photo.jpg"});
+}
+
+TEST_CASE("a collage shares its shots and the collage on one page", "[photobox][phone]")
+{
+    ProbeBox box;
+    box.log.keep_parts = {"shot-1", "shot-2", "collage"};
+    box.log.present_after_keeping = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.share.pages().size() == 1);
+    REQUIRE(box.share.files("page-1") ==
+            std::vector<std::string>{"photos/a_shot-1.jpg", "photos/a_shot-2.jpg", "photos/a_collage.jpg"});
+}
+
+TEST_CASE("no download without a written photo", "[photobox][phone]")
+{
+    SECTION("the photo could not be written")
+    {
+        ProbeBox box;
+        box.storage.failWrites();
+        box.log.keep_parts = {"photo"};
+        box.log.present_after_keeping = true;
+        box.run([](auto &photobox) { photobox.startSession("a"); });
+        REQUIRE(box.states.back().screen == GuestScreen::Presentation);
+        REQUIRE_FALSE(box.states.back().phone.has_value());
+        REQUIRE(box.share.pages().empty());
+    }
+    SECTION("there is no storage")
+    {
+        ProbeBox box{true, false};
+        box.log.keep_parts = {"photo"};
+        box.log.present_after_keeping = true;
+        box.run([](auto &photobox) { photobox.startSession("a"); });
+        REQUIRE_FALSE(box.states.back().phone.has_value());
+        REQUIRE(box.share.pages().empty());
+    }
+    SECTION("phone download is off")
+    {
+        ProbeBox box{true, true, false};
+        box.log.keep_parts = {"photo"};
+        box.log.present_after_keeping = true;
+        box.run([](auto &photobox) { photobox.startSession("a"); });
+        REQUIRE(box.states.back().screen == GuestScreen::Presentation);
+        REQUIRE_FALSE(box.states.back().phone.has_value());
+    }
+}
+
+TEST_CASE("the offer ends with the presentation", "[photobox][phone]")
+{
+    ProbeBox box;
+    box.log.keep_parts = {"photo"};
+    box.log.present_after_keeping = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.states.back().phone.has_value());
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    REQUIRE_FALSE(box.states.back().phone.has_value());
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.states.back().phone->download_url == "http://box/d/page-2/");
+}
+
+TEST_CASE("another session's start hides the offer", "[photobox][phone]")
+{
+    ProbeBox box;
+    box.log.presenting = true;
+    box.log.keep_parts = {"photo"};
+    box.log.present_after_keeping = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.states.back().phone.has_value());
+    // The next session keeps nothing, so nothing of the first one may show.
+    box.log.keep_parts.clear();
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.states.back().active_session == "b");
+    REQUIRE_FALSE(box.states.back().phone.has_value());
 }
 
 TEST_CASE("a buzzer starts its session", "[photobox][buzzer]")

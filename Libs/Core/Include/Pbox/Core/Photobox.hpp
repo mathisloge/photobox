@@ -16,6 +16,7 @@
 #include <exec/async_scope.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
+#include "PhotoShare.hpp"
 #include "PhotoStorage.hpp"
 #include "Printer.hpp"
 #include "Runtime.hpp"
@@ -37,6 +38,8 @@ struct PhotoboxConfig
     std::map<std::string, SessionFactory> session_types{};
     /// The session each buzzer starts, by buzzer id. A buzzer that is not listed does nothing.
     std::map<std::string, std::string> buzzers{};
+    /// The Wi-Fi join code shown with a download, or empty without Wi-Fi.
+    std::string wifi_join{};
 };
 
 /// The devices the box works with. Only the camera is required.
@@ -47,6 +50,8 @@ struct PhotoboxDevices
     Printer *printer{nullptr};
     /// Without storage, photos are only shown and printed.
     PhotoStorage *storage{nullptr};
+    /// Without a share, guests get no download. It needs storage, because it shares kept files.
+    PhotoShare *share{nullptr};
     /// The time photos are named after. Tests set a fixed one.
     std::function<std::chrono::system_clock::time_point()> wall_clock{[] { return std::chrono::system_clock::now(); }};
 };
@@ -164,6 +169,7 @@ class Photobox
     Camera &camera_;
     Printer *printer_;
     PhotoStorage *storage_;
+    PhotoShare *share_;
     std::function<std::chrono::system_clock::time_point()> wall_clock_;
     PhotoboxConfig config_;
     // Settings that arrived during a session. Only the newest one is kept.

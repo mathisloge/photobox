@@ -18,7 +18,8 @@ struct HeldKeep;
  * A storage that only records what it is asked to keep.
  *
  * It hands every photo straight back, unless the test holds the next one to
- * see what happens while a photo is being written. Like the other test
+ * see what happens while a photo is being written. A photo is reported as
+ * "photos/<session>_<part>.jpg", though nothing is written. Like the other test
  * devices it must only be used from the test's thread.
  */
 class TestStorage final : public PhotoStorage
@@ -34,6 +35,8 @@ class TestStorage final : public PhotoStorage
     void holdNext();
     void release();
     bool holding() const;
+    /// From now on, every photo comes back without a file, as if the disk were full.
+    void failWrites();
 
     std::vector<PhotoName> kept;
     std::vector<std::vector<std::byte>> bytes;
@@ -42,6 +45,7 @@ class TestStorage final : public PhotoStorage
     friend struct Detail::HeldKeep;
 
     bool hold_next_{false};
+    bool fail_writes_{false};
     Detail::HeldKeep *held_{nullptr};
 };
 } // namespace Pbox::Testing

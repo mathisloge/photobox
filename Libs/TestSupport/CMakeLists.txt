@@ -25,6 +25,7 @@ target_sources(
                 Include/Pbox/Testing/TempDir.hpp
                 Include/Pbox/Testing/TestCamera.hpp
                 Include/Pbox/Testing/TestPrinter.hpp
+                Include/Pbox/Testing/TestShare.hpp
                 Include/Pbox/Testing/TestStorage.hpp
                 Include/Pbox/Testing/TestTarget.hpp
     PRIVATE
@@ -34,6 +35,7 @@ target_sources(
         Source/TempDir.cpp
         Source/TestCamera.cpp
         Source/TestPrinter.cpp
+        Source/TestShare.cpp
         Source/TestStorage.cpp
         Source/TestTarget.cpp
 )

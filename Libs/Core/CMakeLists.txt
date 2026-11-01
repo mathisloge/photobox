@@ -25,6 +25,7 @@ target_sources(
                 Include/Pbox/Core/GuestState.hpp
                 Include/Pbox/Core/Lights.hpp
                 Include/Pbox/Core/Photobox.hpp
+                Include/Pbox/Core/PhotoShare.hpp
                 Include/Pbox/Core/PhotoStorage.hpp
                 Include/Pbox/Core/Printer.hpp
                 Include/Pbox/Core/PrintMode.hpp

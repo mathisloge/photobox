@@ -68,6 +68,16 @@ struct SessionView
     std::optional<PrintOffer> print{};
 };
 
+/// What guests need to take the photos of the presented session home on their phone.
+struct PhoneOffer
+{
+    /// The session's own page, and the text of its QR code.
+    std::string download_url;
+    /// The text of the Wi-Fi join code. Empty without Wi-Fi.
+    std::string wifi_join;
+    bool operator==(const PhoneOffer &) const = default;
+};
+
 /// A preview is delivered once per capture and moved to its receiver, which owns it from then on.
 struct Preview
 {
@@ -88,6 +98,8 @@ struct GuestState
     std::optional<std::string> active_session;
     /// What the running session shows, passed on as it is. Reset to its defaults while idle, where only screen counts.
     SessionView session{};
+    /// Set while the running session presents and has a photo to download.
+    std::optional<PhoneOffer> phone{};
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
     std::uint64_t revision{0};

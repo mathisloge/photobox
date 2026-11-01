@@ -87,14 +87,15 @@ struct Rig
     std::vector<std::byte> keep(std::string_view content, std::string part = "photo")
     {
         exec::async_scope scope;
-        std::optional<Pbox::EncodedImage> back;
+        std::optional<Pbox::KeptPhoto> back;
         scope.spawn(storage.keep(Pbox::EncodedImage{bytesOf(content)},
                                  {.session_id = "single", .started = kStart, .part = std::move(part)}) |
-                    stdexec::then([&](Pbox::EncodedImage image) { back = std::move(image); }));
+                    stdexec::then([&](Pbox::KeptPhoto kept) { back = std::move(kept); }));
         thread.runReady();
         stdexec::sync_wait(scope.on_empty());
         REQUIRE(back.has_value());
-        const auto data = back->bytes();
+        file = back->file;
+        const auto data = back->image.bytes();
         return {data.begin(), data.end()};
     }
 
@@ -110,6 +111,8 @@ struct Rig
     Pbox::Testing::TestTarget *a{nullptr};
     Pbox::Testing::TestTarget *b{nullptr};
     Pbox::EventStorage storage;
+    /// The file the last keep reported.
+    std::optional<std::string> file;
     bool shut_down{false};
 };
 
@@ -126,6 +129,7 @@ TEST_CASE("a kept photo is written and handed back", "[storage]")
     Rig rig{folder.event};
     REQUIRE(rig.keep("jpeg bytes") == bytesOf("jpeg bytes"));
     REQUIRE(contentOf(folder.event / "photos" / kFirstName) == bytesOf("jpeg bytes"));
+    REQUIRE(rig.file == "photos/" + std::string{kFirstName});
     for (const auto &entry : std::filesystem::directory_iterator{folder.event / "photos"})
     {
         REQUIRE(entry.path().extension() == ".jpg");
@@ -272,6 +276,7 @@ TEST_CASE("an unwritable folder still hands the photo back", "[storage]")
     std::ofstream{folder.event / "photos"} << "not a folder";
     Rig rig{folder.event};
     REQUIRE(rig.keep("photo") == bytesOf("photo"));
+    REQUIRE_FALSE(rig.file.has_value());
     REQUIRE(rig.a->pendingUploads() == 0);
     REQUIRE(rig.storage.backlog().at("a") == 0);
 }
@@ -284,7 +289,7 @@ TEST_CASE("shutdown finishes a photo being written", "[storage]")
     bool handed_back{false};
     scope.spawn(rig.storage.keep(Pbox::EncodedImage{bytesOf("late")},
                                  {.session_id = "single", .started = kStart, .part = "photo"}) |
-                stdexec::then([&](Pbox::EncodedImage) { handed_back = true; }));
+                stdexec::then([&](Pbox::KeptPhoto) { handed_back = true; }));
     rig.shutDown();
     stdexec::sync_wait(scope.on_empty());
     REQUIRE(handed_back);

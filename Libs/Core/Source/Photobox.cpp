@@ -100,10 +100,22 @@ class Photobox::SessionHost final : public SessionContext
         }
         // A token nobody stops, so ending the session cannot cut the write short.
         stdexec::inplace_stop_source never_stopped;
-        co_return co_await stdexec::write_env(
+        auto kept = co_await stdexec::write_env(
             box_.storage_->keep(std::move(image),
                                 PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}),
             stdexec::prop{stdexec::get_stop_token, never_stopped.get_token()});
+        // The task resumes on the core, so the page is only ever touched there.
+        if (kept.file.has_value())
+        {
+            share(std::move(*kept.file));
+        }
+        co_return std::move(kept.image);
+    }
+
+    /// The page guests download this session's photos from, once it kept one.
+    const std::optional<SharePage> &page() const noexcept
+    {
+        return page_;
     }
 
     bool canPrint() const override
@@ -173,6 +185,27 @@ class Photobox::SessionHost final : public SessionContext
     std::unique_ptr<Session> session;
 
   private:
+    // Keeping a photo never fails, so a share that throws only costs the download.
+    void share(std::string file) noexcept
+    {
+        if (box_.share_ == nullptr)
+        {
+            return;
+        }
+        try
+        {
+            if (not page_.has_value())
+            {
+                page_ = box_.share_->newPage();
+            }
+            box_.share_->add(page_->id, std::move(file));
+        }
+        catch (const std::exception &error)
+        {
+            LOG_ERROR(logger_photobox(), "A photo could not be shared: {}", error.what());
+        }
+    }
+
     template <class Sender>
     void spawn(Sender sender)
     {
@@ -212,6 +245,7 @@ class Photobox::SessionHost final : public SessionContext
     stdexec::inplace_stop_callback<ForwardStop> box_stopped_;
     bool ended_{false};
     std::size_t pending_{0};
+    std::optional<SharePage> page_;
 };
 
 Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig config)
@@ -219,6 +253,7 @@ Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig conf
     , camera_{devices.camera}
     , printer_{devices.printer}
     , storage_{devices.storage}
+    , share_{devices.share}
     , wall_clock_{std::move(devices.wall_clock)}
     , config_{std::move(config)}
 {
@@ -537,6 +572,12 @@ void Photobox::returnToIdle()
 
 void Photobox::publish()
 {
+    // Only the presented session's own page is offered, and only once it holds a photo.
+    state_.phone.reset();
+    if (state_.screen == GuestScreen::Presentation and current_ != nullptr and current_->page().has_value())
+    {
+        state_.phone = PhoneOffer{.download_url = current_->page()->url, .wifi_join = config_.wifi_join};
+    }
     ++state_.revision;
     for (const auto &observer : observers_)
     {

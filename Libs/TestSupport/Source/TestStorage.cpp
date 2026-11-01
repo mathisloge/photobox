@@ -5,7 +5,10 @@
 #include "Pbox/Testing/TestStorage.hpp"
 #include <cstdio>
 #include <exception>
+#include <format>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Pbox::Testing
@@ -40,10 +43,12 @@ struct KeepOperation final : Detail::HeldKeep
 {
     using operation_state_concept = stdexec::operation_state_t;
 
-    KeepOperation(TestStorage &storage, bool hold, EncodedImage image, Receiver receiver)
+    KeepOperation(
+        TestStorage &storage, bool hold, EncodedImage image, std::optional<std::string> file, Receiver receiver)
         : storage{&storage}
         , hold{hold}
         , image{std::move(image)}
+        , file{std::move(file)}
         , receiver{std::move(receiver)}
     {}
 
@@ -59,28 +64,30 @@ struct KeepOperation final : Detail::HeldKeep
 
     void finish() noexcept override
     {
-        stdexec::set_value(std::move(receiver), std::move(image));
+        stdexec::set_value(std::move(receiver), KeptPhoto{.image = std::move(image), .file = std::move(file)});
     }
 
     TestStorage *storage;
     bool hold;
     EncodedImage image;
+    std::optional<std::string> file;
     Receiver receiver;
 };
 
 struct KeepSenderImpl
 {
     using sender_concept = stdexec::sender_t;
-    using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(EncodedImage)>;
+    using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(KeptPhoto)>;
 
     TestStorage *storage;
     bool hold;
     EncodedImage image;
+    std::optional<std::string> file;
 
     template <stdexec::receiver Receiver>
     KeepOperation<Receiver> connect(Receiver receiver) &&
     {
-        return KeepOperation<Receiver>{*storage, hold, std::move(image), std::move(receiver)};
+        return KeepOperation<Receiver>{*storage, hold, std::move(image), std::move(file), std::move(receiver)};
     }
 };
 } // namespace
@@ -98,8 +105,18 @@ KeepSender TestStorage::keep(EncodedImage image, PhotoName name)
 {
     const auto data = image.bytes();
     bytes.emplace_back(data.begin(), data.end());
+    std::optional<std::string> file;
+    if (not fail_writes_)
+    {
+        file = std::format("photos/{}_{}.jpg", name.session_id, name.part);
+    }
     kept.push_back(std::move(name));
-    return KeepSenderImpl{this, std::exchange(hold_next_, false), std::move(image)};
+    return KeepSenderImpl{this, std::exchange(hold_next_, false), std::move(image), std::move(file)};
+}
+
+void TestStorage::failWrites()
+{
+    fail_writes_ = true;
 }
 
 void TestStorage::holdNext()

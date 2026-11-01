@@ -70,7 +70,8 @@ struct PendingKeep
 
     void run(EventStorage &storage) noexcept
     {
-        if (const auto file = storage.write(image, name))
+        file = storage.write(image, name);
+        if (file.has_value())
         {
             storage.queue(*file);
         }
@@ -81,6 +82,7 @@ struct PendingKeep
 
     EncodedImage image;
     PhotoName name;
+    std::optional<std::string> file;
 
   protected:
     ~PendingKeep() = default;
@@ -106,7 +108,7 @@ struct KeepOperation final : Detail::PendingKeep
 
     void finish() noexcept override
     {
-        stdexec::set_value(std::move(receiver), std::move(image));
+        stdexec::set_value(std::move(receiver), KeptPhoto{.image = std::move(image), .file = std::move(file)});
     }
 
     EventStorage *storage;
@@ -116,7 +118,7 @@ struct KeepOperation final : Detail::PendingKeep
 struct KeepSenderImpl
 {
     using sender_concept = stdexec::sender_t;
-    using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(EncodedImage)>;
+    using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(KeptPhoto)>;
 
     EventStorage *storage;
     EncodedImage image;

@@ -4,6 +4,7 @@
 
 #pragma once
 #include <chrono>
+#include <optional>
 #include <string>
 #include <Pbox/Imaging/Image.hpp>
 #include <exec/any_sender_of.hpp>
@@ -23,8 +24,17 @@ struct PhotoName
     bool operator==(const PhotoName &) const = default;
 };
 
+/// A photo handed back after keeping it, and where it was written.
+struct KeptPhoto
+{
+    EncodedImage image;
+    /// Relative to the event folder, such as "photos/2026-11-14_20-15-03_single_photo.jpg". Empty when it could not be
+    /// written.
+    std::optional<std::string> file;
+};
+
 using KeepSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(EncodedImage)>, StopQuery>>;
+    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(KeptPhoto)>, StopQuery>>;
 
 /**
  * Where the box keeps every photo it takes.
