@@ -813,9 +813,11 @@ Pbox::PhotoboxConfig probeConfig(ProbeLog &log, const std::vector<std::string> &
     return config;
 }
 
+constexpr std::string_view kWifiJoin = "WIFI:T:nopass;S:Photobox;;";
+
 Pbox::PhotoboxConfig withWifi(Pbox::PhotoboxConfig config)
 {
-    config.wifi_join = "WIFI:T:nopass;S:Photobox;;";
+    config.wifi_join = std::string{kWifiJoin};
     return config;
 }
 
@@ -876,8 +878,6 @@ struct ProbeBox
     std::vector<Pbox::GuestState> states;
     bool shut_down{false};
 };
-
-constexpr std::string_view kWifiJoin = "WIFI:T:nopass;S:Photobox;;";
 } // namespace
 
 TEST_CASE("presses and camera health reach the running session", "[photobox][session]")
@@ -1263,6 +1263,7 @@ TEST_CASE("no download without a written photo", "[photobox][phone]")
         box.log.keep_parts = {"photo"};
         box.log.present_after_keeping = true;
         box.run([](auto &photobox) { photobox.startSession("a"); });
+        REQUIRE(box.states.back().screen == GuestScreen::Presentation);
         REQUIRE_FALSE(box.states.back().phone.has_value());
         REQUIRE(box.share.pages().empty());
     }
@@ -1275,6 +1276,36 @@ TEST_CASE("no download without a written photo", "[photobox][phone]")
         REQUIRE(box.states.back().screen == GuestScreen::Presentation);
         REQUIRE_FALSE(box.states.back().phone.has_value());
     }
+}
+
+TEST_CASE("a session that kept some of its files shares those", "[photobox][phone]")
+{
+    ProbeBox box;
+    box.storage.failPart("collage");
+    box.log.keep_parts = {"shot-1", "collage"};
+    box.log.present_after_keeping = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    REQUIRE(box.states.back().screen == GuestScreen::Presentation);
+    REQUIRE(box.states.back().phone.has_value());
+    REQUIRE(box.share.files("page-1") == std::vector<std::string>{"photos/a_shot-1.jpg"});
+}
+
+TEST_CASE("a photo kept after its session ended joins that session's page only", "[photobox][phone]")
+{
+    ProbeBox box;
+    box.log.keep_parts = {"photo"};
+    box.log.present_after_keeping = true;
+    box.storage.holdNext();
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    // The next session keeps its photo at once and presents it on a page of its own.
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.states.back().phone->download_url == "http://box/d/page-1/");
+    box.storage.release();
+    box.manual.executor.runReady();
+    REQUIRE(box.share.files("page-2") == std::vector<std::string>{"photos/a_photo.jpg"});
+    REQUIRE(box.states.back().phone->download_url == "http://box/d/page-1/");
 }
 
 TEST_CASE("the offer ends with the presentation", "[photobox][phone]")

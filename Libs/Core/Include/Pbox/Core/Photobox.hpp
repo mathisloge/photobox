@@ -69,9 +69,9 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * flow through the Session interface. All state lives on the core executor.
  * Public functions may be called from any thread and hop over to it, and
  * observers are called on it. The camera must be shut down before the box is
- * destroyed, because it reports its health into the box. The printer and the
- * storage may only be shut down after the box, because its print jobs and the
- * photos being kept run on them.
+ * destroyed, because it reports its health into the box. The printer, the
+ * storage and the share may only be shut down after the box, because its print
+ * jobs, the photos being kept and their pages run on them.
  */
 class Photobox
 {

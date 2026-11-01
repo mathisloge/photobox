@@ -194,15 +194,14 @@ class Photobox::SessionHost final : public SessionContext
         }
         try
         {
-            if (not page_.has_value())
-            {
-                page_ = box_.share_->newPage();
-            }
-            box_.share_->add(page_->id, std::move(file));
+            // The page only counts once it holds a file, so a failed add never offers an empty page.
+            auto page = page_.has_value() ? *page_ : box_.share_->newPage();
+            box_.share_->add(page.id, std::move(file));
+            page_ = std::move(page);
         }
-        catch (const std::exception &error)
+        catch (...)
         {
-            LOG_ERROR(logger_photobox(), "A photo could not be shared: {}", error.what());
+            LOG_ERROR(logger_photobox(), "A photo could not be shared: {}", describe(std::current_exception()));
         }
     }
 

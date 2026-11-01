@@ -66,6 +66,8 @@ class SessionContext
      * It never fails: a photo that cannot be written is reported by the
      * storage, and the image still comes back. The wait is not cut short when
      * the session ends, so a photo that is being written is always finished.
+     * Await it only from work started by run(), because it resumes on the core
+     * and updates the session's download page there.
      */
     virtual exec::task<EncodedImage> keep(EncodedImage image, std::string part) = 0;
 

@@ -106,7 +106,7 @@ KeepSender TestStorage::keep(EncodedImage image, PhotoName name)
     const auto data = image.bytes();
     bytes.emplace_back(data.begin(), data.end());
     std::optional<std::string> file;
-    if (not fail_writes_)
+    if (not fail_writes_ and fail_part_ != name.part)
     {
         file = std::format("photos/{}_{}.jpg", name.session_id, name.part);
     }
@@ -117,6 +117,11 @@ KeepSender TestStorage::keep(EncodedImage image, PhotoName name)
 void TestStorage::failWrites()
 {
     fail_writes_ = true;
+}
+
+void TestStorage::failPart(std::string part)
+{
+    fail_part_ = std::move(part);
 }
 
 void TestStorage::holdNext()

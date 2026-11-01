@@ -4,6 +4,8 @@
 
 #pragma once
 #include <cstddef>
+#include <optional>
+#include <string>
 #include <vector>
 #include <Pbox/Core/PhotoStorage.hpp>
 
@@ -37,6 +39,8 @@ class TestStorage final : public PhotoStorage
     bool holding() const;
     /// From now on, every photo comes back without a file, as if the disk were full.
     void failWrites();
+    /// Only photos of this part come back without a file.
+    void failPart(std::string part);
 
     std::vector<PhotoName> kept;
     std::vector<std::vector<std::byte>> bytes;
@@ -46,6 +50,7 @@ class TestStorage final : public PhotoStorage
 
     bool hold_next_{false};
     bool fail_writes_{false};
+    std::optional<std::string> fail_part_;
     Detail::HeldKeep *held_{nullptr};
 };
 } // namespace Pbox::Testing
