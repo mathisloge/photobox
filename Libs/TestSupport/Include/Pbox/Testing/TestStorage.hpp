@@ -39,7 +39,7 @@ class TestStorage final : public PhotoStorage
     bool holding() const;
     /// From now on, every photo comes back without a file, as if the disk were full.
     void failWrites();
-    /// Only photos of this part come back without a file.
+    /// From now on, photos of this part come back without a file. A later call names another part instead.
     void failPart(std::string part);
 
     std::vector<PhotoName> kept;

@@ -1281,13 +1281,15 @@ TEST_CASE("no download without a written photo", "[photobox][phone]")
 TEST_CASE("a session that kept some of its files shares those", "[photobox][phone]")
 {
     ProbeBox box;
-    box.storage.failPart("collage");
-    box.log.keep_parts = {"shot-1", "collage"};
+    // The first photo fails, so the page is only made by a later one.
+    box.storage.failPart("shot-1");
+    box.log.keep_parts = {"shot-1", "shot-2", "collage"};
     box.log.present_after_keeping = true;
     box.run([](auto &photobox) { photobox.startSession("a"); });
     REQUIRE(box.states.back().screen == GuestScreen::Presentation);
-    REQUIRE(box.states.back().phone.has_value());
-    REQUIRE(box.share.files("page-1") == std::vector<std::string>{"photos/a_shot-1.jpg"});
+    REQUIRE(box.states.back().phone ==
+            Pbox::PhoneOffer{.download_url = "http://box/d/page-1/", .wifi_join = std::string{kWifiJoin}});
+    REQUIRE(box.share.files("page-1") == std::vector<std::string>{"photos/a_shot-2.jpg", "photos/a_collage.jpg"});
 }
 
 TEST_CASE("a photo kept after its session ended joins that session's page only", "[photobox][phone]")
@@ -1301,11 +1303,16 @@ TEST_CASE("a photo kept after its session ended joins that session's page only",
     REQUIRE(box.states.back().screen == GuestScreen::Idle);
     // The next session keeps its photo at once and presents it on a page of its own.
     box.run([](auto &photobox) { photobox.startSession("b"); });
-    REQUIRE(box.states.back().phone->download_url == "http://box/d/page-1/");
+    const Pbox::PhoneOffer offer{.download_url = "http://box/d/page-1/", .wifi_join = std::string{kWifiJoin}};
+    REQUIRE(box.states.back().phone == offer);
+    const auto states_before = box.states.size();
     box.storage.release();
     box.manual.executor.runReady();
     REQUIRE(box.share.files("page-2") == std::vector<std::string>{"photos/a_photo.jpg"});
-    REQUIRE(box.states.back().phone->download_url == "http://box/d/page-1/");
+    REQUIRE(box.share.files("page-1") == std::vector<std::string>{"photos/b_photo.jpg"});
+    // The late photo changes nothing guests see.
+    REQUIRE(box.states.size() == states_before);
+    REQUIRE(box.states.back().phone == offer);
 }
 
 TEST_CASE("the offer ends with the presentation", "[photobox][phone]")
@@ -1319,7 +1326,8 @@ TEST_CASE("the offer ends with the presentation", "[photobox][phone]")
     REQUIRE(box.states.back().screen == GuestScreen::Idle);
     REQUIRE_FALSE(box.states.back().phone.has_value());
     box.run([](auto &photobox) { photobox.startSession("a"); });
-    REQUIRE(box.states.back().phone->download_url == "http://box/d/page-2/");
+    REQUIRE(box.states.back().phone ==
+            Pbox::PhoneOffer{.download_url = "http://box/d/page-2/", .wifi_join = std::string{kWifiJoin}});
 }
 
 TEST_CASE("another session's start hides the offer", "[photobox][phone]")
