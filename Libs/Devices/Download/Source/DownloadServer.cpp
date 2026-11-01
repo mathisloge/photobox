@@ -123,11 +123,7 @@ exec::task<void> DownloadServer::Impl::acceptAll()
         }
         catch (const boost::system::system_error &error)
         {
-            // A phone that gave up while connecting is normal at an event.
-            if (error.code() == asio::error::connection_aborted)
-            {
-                continue;
-            }
+            // Asio already retries a phone that gave up while connecting, so only the box's own trouble gets here.
             if (not std::exchange(failing, true))
             {
                 LOG_WARNING(logger_download(), "Phones cannot connect: {}", describeFailure(error));
@@ -175,7 +171,8 @@ exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
                 refused.keep_alive(false);
                 refused.prepare_payload();
                 co_await send(stream, refused, false);
-                // Closing at once with the body unread would reset the connection and lose the answer.
+                // The answer and its end go out before the close, so the phone reads the 413 even if the unread body
+                // resets the connection.
                 boost::system::error_code ignored;
                 stream.socket().shutdown(tcp::socket::shutdown_send, ignored);
                 co_return;

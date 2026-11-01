@@ -102,6 +102,8 @@ TEST_CASE("a guest gets the page and the photo", "[download][server]")
     REQUIRE(html[http::field::content_type] == "text/html; charset=utf-8");
     REQUIRE(html[http::field::cache_control] == "no-store");
     REQUIRE(html[http::field::referrer_policy] == "no-referrer");
+    REQUIRE(html["X-Content-Type-Options"] == "nosniff");
+    REQUIRE(html["Content-Security-Policy"].starts_with("default-src 'none'"));
     REQUIRE(html.body().contains("/d/" + page.id + "/1.jpg"));
 
     const auto photo = fetch(rig.server.port(), ServerRig::pagePath(page) + "1.jpg");
@@ -254,6 +256,28 @@ TEST_CASE("a phone that stops reading mid-photo is dropped", "[download][server]
     std::this_thread::sleep_for(1500ms);
     // The server gave up, so what is left to read ends long before the photo does.
     REQUIRE(walked_away.drain() < kBigPhoto);
+}
+
+TEST_CASE("a slow phone that keeps reading gets the whole photo", "[download][server]")
+{
+    // Every piece of progress starts the timeout over, so only a phone that stops reading is dropped.
+    ServerRig rig{{.idle_timeout = 300ms}};
+    const auto photo = sharedBigPhoto(rig);
+    HttpClient slow{rig.server.port(), 4096};
+    slow.sendRaw("GET " + photo + " HTTP/1.1\r\nHost: box\r\nConnection: close\r\n\r\n");
+    std::size_t total{0};
+    while (true)
+    {
+        const auto read = slow.readUpTo(1024 * 1024);
+        total += read;
+        if (read < 1024 * 1024)
+        {
+            break;
+        }
+        std::this_thread::sleep_for(100ms);
+    }
+    // Much longer than the timeout in all, yet the photo and its headers arrive whole.
+    REQUIRE(total > kBigPhoto);
 }
 
 TEST_CASE("shutdown completes while a photo is half sent", "[download][server]")

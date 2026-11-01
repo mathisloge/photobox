@@ -34,7 +34,8 @@ struct PagePhoto
  * The pages and their files, remembered in "downloads.txt" in the event folder.
  *
  * Each added file is appended as a line and synced to the disk, so a power cut
- * costs one photo at most. The file is never rewritten. Not thread-safe.
+ * costs one photo at most. The sync holds up the caller for as long as the
+ * disk takes. The file is never rewritten. Not thread-safe.
  */
 class Pages
 {

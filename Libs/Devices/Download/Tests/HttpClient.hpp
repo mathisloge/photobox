@@ -9,6 +9,7 @@
 #include <boost/asio/connect.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/read.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 
@@ -34,6 +35,15 @@ class HttpClient
     {
         std::string data(bytes, '\0');
         socket_.read_some(boost::asio::buffer(data));
+    }
+
+    /// Reads at most this many bytes, or less once the server closes, and says how much came.
+    std::size_t readUpTo(std::size_t bytes)
+    {
+        std::string data(bytes, '\0');
+        // The end of the stream only means the server is done, so it is no failure here.
+        boost::system::error_code end;
+        return boost::asio::read(socket_, boost::asio::buffer(data), end);
     }
 
     /// Reads until the server closes, and says how much came.

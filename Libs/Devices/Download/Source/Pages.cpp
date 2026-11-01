@@ -126,7 +126,7 @@ bool Pages::add(const std::string &id, std::string file)
 
 void Pages::append(const std::string &line)
 {
-    const auto text = std::exchange(needs_line_break_, false) ? "\n" + line : line;
+    const auto text = needs_line_break_ ? "\n" + line : line;
     // Synced, because the photo itself is synced and its link must survive a power cut as well.
     const int fd = ::open(file_.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
     const bool written =
@@ -135,6 +135,8 @@ void Pages::append(const std::string &line)
     {
         ::close(fd);
     }
+    // A failed write may have left a cut line behind, so the next one starts on its own again.
+    needs_line_break_ = not written;
     if (not written)
     {
         LOG_WARNING(logger_download(),

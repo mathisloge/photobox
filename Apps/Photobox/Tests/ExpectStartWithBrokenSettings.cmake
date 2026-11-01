@@ -51,7 +51,7 @@ elseif(MODE STREQUAL "buzzers")
         "{\"sessions\": [{\"id\": \"single\", \"name\": \"Einzelfoto\", \"triggers\": [\"button-1\"]}]}"
     )
 elseif(MODE STREQUAL "phone")
-    # Each build tree gets its own port, so test runs of several trees at once never collide.
+    # Each build tree gets its own port, so test runs of several trees at once rarely collide.
     string(MD5 data_hash "${DATA}")
     string(SUBSTRING "${data_hash}" 0 3 port_offset)
     math(EXPR phone_port "20000 + 0x${port_offset}")
