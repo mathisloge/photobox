@@ -3,16 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Named PhotoboxNext until the old app is removed.
-qt_add_executable(
-    PhotoboxNext
-    main.cpp
-    Peripherals.cpp
-    Peripherals.hpp
-    PhoneDownload.cpp
-    PhoneDownload.hpp
-    StorageTargets.cpp
-    StorageTargets.hpp
-)
+qt_add_executable(PhotoboxNext main.cpp)
 target_compile_options(PhotoboxNext PRIVATE -Wall -Wextra -Wpedantic)
 add_sanitizers(PhotoboxNext)
 target_link_libraries(
@@ -20,10 +11,8 @@ target_link_libraries(
     PRIVATE
         Qt6::Gui
         Qt6::Quick
+        Photobox::Box
         Photobox::Core2
-        Photobox::CupsPrinter
-        Photobox::EspHome
-        Photobox::Download
         Photobox::FakeCamera
         Photobox::GPhoto2Camera
         Photobox::GuestUi
@@ -32,8 +21,6 @@ target_link_libraries(
         Photobox::QtBridge
         Photobox::QtBridgePlugin
         Photobox::Settings2
-        Photobox::Storage
-        Photobox::WebDavTarget
 )
 
 if(BUILD_TESTING)

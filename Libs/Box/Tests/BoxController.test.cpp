@@ -1,0 +1,209 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include "FakeDevices.hpp"
+
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+using Pbox::GuestScreen;
+using Pbox::Testing::ControllerRig;
+
+namespace
+{
+std::string contentOf(const fs::path &file)
+{
+    std::ifstream stream{file, std::ios::binary};
+    return {std::istreambuf_iterator<char>{stream}, {}};
+}
+
+void writeText(const fs::path &file, std::string_view text)
+{
+    fs::create_directories(file.parent_path());
+    std::ofstream{file, std::ios::binary} << text;
+}
+
+// Watches what guests see.
+struct Screen
+{
+    explicit Screen(ControllerRig &rig)
+    {
+        rig.controller.photobox().addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        rig.settle();
+    }
+
+    const Pbox::GuestState &last() const
+    {
+        return states.back();
+    }
+
+    std::vector<Pbox::GuestState> states;
+};
+
+// Takes the photo of a running single session, so it reaches its presentation.
+void takePhoto(ControllerRig &rig)
+{
+    rig.advance(rig.controller.snapshot().event.countdown);
+    rig.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    rig.settle();
+}
+} // namespace
+
+TEST_CASE("the box starts with what the files say", "[box]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "fest"})");
+        writeText(root / "events" / "fest" / "event.json",
+                  R"({"name": "Fest", "sessions": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]})");
+    }};
+    const Screen screen{rig};
+    REQUIRE(screen.last().sessions.size() == 2);
+    REQUIRE(rig.fakes.built.size() == 1);
+    REQUIRE(rig.fakes.built.front().event_folder == rig.dir.path() / "events" / "fest");
+    REQUIRE(rig.controller.snapshot().event.name == "Fest");
+}
+
+TEST_CASE("an event change reaches the next session", "[box]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    auto event = rig.controller.snapshot().event;
+    event.countdown = 5s;
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    REQUIRE(contentOf(rig.dir.path() / "events" / "mein-event" / "event.json").contains("\"countdown\": 5"));
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    REQUIRE(screen.last().session.countdown_remaining == 5);
+}
+
+TEST_CASE("a bad event change changes nothing", "[box]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    const auto file = rig.dir.path() / "events" / "mein-event" / "event.json";
+    const auto before = contentOf(file);
+    auto event = rig.controller.snapshot().event;
+    event.countdown = 5s;
+    event.sessions.front().name = "";
+    const auto problems = rig.apply(rig.controller.applyEvent(event));
+    REQUIRE(problems.size() == 1);
+    REQUIRE(problems.front().field == "sessions[0].name");
+    REQUIRE(problems.front().message == "must not be empty");
+    REQUIRE(contentOf(file) == before);
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    REQUIRE(screen.last().session.countdown_remaining == 3);
+}
+
+TEST_CASE("switching the event builds devices for its folder", "[box]")
+{
+    ControllerRig rig;
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+    REQUIRE(rig.fakes.built.size() == 2);
+    REQUIRE(rig.fakes.built.back().event_id == "hochzeit");
+    REQUIRE(rig.controller.snapshot().event_id == "hochzeit");
+    REQUIRE(rig.apply(rig.controller.switchEvent("mein-event")).empty());
+    REQUIRE(rig.fakes.built.size() == 3);
+    REQUIRE(rig.fakes.built.back().event_folder == rig.dir.path() / "events" / "mein-event");
+    REQUIRE(rig.controller.snapshot().events.size() == 2);
+}
+
+TEST_CASE("a change waits for the guests", "[box]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    ControllerRig::Result result{rig};
+    rig.start(result, rig.controller.applyBox(rig.controller.snapshot().box));
+    REQUIRE_FALSE(result.problems.has_value());
+    REQUIRE(screen.last().paused);
+    takePhoto(rig);
+    // The download keeps the result up, then the box is idle and the change goes through.
+    rig.advance(60s);
+    REQUIRE(result.problems.has_value());
+    REQUIRE(result.problems->empty());
+    REQUIRE(rig.fakes.built.size() == 2);
+    REQUIRE_FALSE(screen.last().paused);
+}
+
+TEST_CASE("changes run one after another", "[box]")
+{
+    ControllerRig rig;
+    auto event = rig.controller.snapshot().event;
+    event.countdown = 4s;
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    event.countdown = 6s;
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    REQUIRE(rig.controller.snapshot().event.countdown == 6s);
+
+    // A change asked for while another waits for the guests is refused.
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    ControllerRig::Result waiting{rig};
+    rig.start(waiting, rig.controller.applyBox(rig.controller.snapshot().box));
+    const auto refused = rig.apply(rig.controller.applyEvent(event));
+    REQUIRE(refused.size() == 1);
+    REQUIRE(refused.front().message == "another change is still being applied, try again once it is done");
+    takePhoto(rig);
+    rig.advance(60s);
+    REQUIRE(waiting.problems.has_value());
+}
+
+TEST_CASE("a broken box.json is kept unless replaced", "[box]")
+{
+    ControllerRig rig{[](const fs::path &root) { writeText(root / "box.json", "{"); }};
+    REQUIRE(rig.controller.snapshot().box_broken);
+    const auto kept = rig.apply(rig.controller.applyBox(Pbox::BoxSettings{}));
+    REQUIRE(kept.size() == 1);
+    REQUIRE(kept.front().file == "box.json");
+    REQUIRE(rig.apply(rig.controller.applyBox(Pbox::BoxSettings{}, Pbox::BrokenFile::Replace)).empty());
+    REQUIRE_FALSE(rig.controller.snapshot().box_broken);
+}
+
+TEST_CASE("a device that cannot be built is left out", "[box]")
+{
+    ControllerRig rig;
+    rig.fakes.left_out = {{.name = "phone_download",
+                           .kind = Pbox::DeviceKind::PhoneDownload,
+                           .health = Pbox::DeviceHealth::Error,
+                           .detail = "Port 8080 belegt"}};
+    REQUIRE(rig.apply(rig.controller.applyBox(rig.controller.snapshot().box)).empty());
+}
+
+TEST_CASE("an event change keeps the Wi-Fi code", "[box]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    auto event = rig.controller.snapshot().event;
+    event.name = "Umbenannt";
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    takePhoto(rig);
+    REQUIRE(screen.last().screen == GuestScreen::Presentation);
+    REQUIRE(screen.last().phone.has_value());
+    REQUIRE(screen.last().phone->wifi_join == "WIFI:T:nopass;S:Photobox;;");
+}
+
+TEST_CASE("a shutdown while a change waits stops its new devices too", "[box]")
+{
+    ControllerRig rig;
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    ControllerRig::Result result{rig};
+    rig.start(result, rig.controller.applyBox(rig.controller.snapshot().box));
+    REQUIRE(rig.fakes.built.size() == 2);
+    // The rig shuts down with the change still waiting. Both sets of devices must stop without hanging.
+    rig.shutDown();
+    REQUIRE_FALSE(result.problems.has_value());
+}

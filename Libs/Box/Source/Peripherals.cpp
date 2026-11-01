@@ -16,7 +16,7 @@ namespace Pbox
 {
 namespace
 {
-void buzzer(Peripherals &peripherals, const EspHomeSettings &settings)
+void buzzer(BuiltDevices &peripherals, const EspHomeSettings &settings)
 {
     // A running device must never be dropped without its shutdown, so nothing that can throw comes between building and
     // storing it.
@@ -26,7 +26,7 @@ void buzzer(Peripherals &peripherals, const EspHomeSettings &settings)
     LOG_INFO(logger_peripherals(), "Buzzer {} at {}", settings.id, settings.url);
 }
 
-void cameraLight(Peripherals &peripherals, const EspHomeSettings &settings)
+void cameraLight(BuiltDevices &peripherals, const EspHomeSettings &settings)
 {
     if (peripherals.camera_light != nullptr)
     {
@@ -37,25 +37,24 @@ void cameraLight(Peripherals &peripherals, const EspHomeSettings &settings)
     LOG_INFO(logger_peripherals(), "Camera light {} at {}", settings.id, settings.url);
 }
 
-struct DeviceKind
+struct PeripheralKind
 {
     EspHomeKind kind;
-    void (*build)(Peripherals &peripherals, const EspHomeSettings &settings);
+    void (*build)(BuiltDevices &peripherals, const EspHomeSettings &settings);
 };
 
 // A new kind of device adds its settings and one function here.
-constexpr std::array kDeviceKinds{DeviceKind{EspHomeKind::Buzzer, &buzzer},
-                                  DeviceKind{EspHomeKind::CameraLight, &cameraLight}};
+constexpr std::array kDeviceKinds{PeripheralKind{EspHomeKind::Buzzer, &buzzer},
+                                  PeripheralKind{EspHomeKind::CameraLight, &cameraLight}};
 } // namespace
 
-Peripherals makePeripherals(const std::vector<EspHomeSettings> &settings)
+void addPeripherals(BuiltDevices &peripherals, const std::vector<EspHomeSettings> &settings)
 {
-    Peripherals peripherals;
     // With room for every device, adding a buzzer never throws.
     peripherals.buzzers.reserve(settings.size());
     for (const auto &entry : settings)
     {
-        const auto kind = std::ranges::find(kDeviceKinds, entry.kind, &DeviceKind::kind);
+        const auto kind = std::ranges::find(kDeviceKinds, entry.kind, &PeripheralKind::kind);
         if (kind == kDeviceKinds.end())
         {
             LOG_WARNING(logger_peripherals(), "Settings: the device {} has a kind the box cannot build", entry.id);
@@ -68,8 +67,12 @@ Peripherals makePeripherals(const std::vector<EspHomeSettings> &settings)
         catch (const std::exception &error)
         {
             LOG_WARNING(logger_peripherals(), "Settings: the device {} is left out: {}", entry.id, error.what());
+            peripherals.left_out.push_back(
+                {.name = entry.id,
+                 .kind = entry.kind == EspHomeKind::CameraLight ? DeviceKind::CameraLight : DeviceKind::Buzzer,
+                 .health = DeviceHealth::Error,
+                 .detail = error.what()});
         }
     }
-    return peripherals;
 }
 } // namespace Pbox

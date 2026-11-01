@@ -42,7 +42,8 @@ BuiltTarget webdav(const StorageTargetSettings &settings)
 constexpr std::array<TargetKind, 1> kTargetKinds{&webdav};
 } // namespace
 
-std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSettings> &settings)
+std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSettings> &settings,
+                                            std::vector<DeviceStatus> &left_out)
 {
     std::vector<NamedTarget> targets;
     for (const auto &entry : settings)
@@ -64,6 +65,10 @@ std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSetti
                             "Settings: the storage target {} is left out: {}",
                             entry.id,
                             error.what());
+                left_out.push_back({.name = entry.id,
+                                    .kind = DeviceKind::StorageTarget,
+                                    .health = DeviceHealth::Error,
+                                    .detail = error.what()});
             }
         }
     }

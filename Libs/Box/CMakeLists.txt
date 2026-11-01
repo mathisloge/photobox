@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+add_library(PhotoboxBox STATIC)
+add_library(Photobox::Box ALIAS PhotoboxBox)
+photobox_library(PhotoboxBox)
+
+target_sources(
+    PhotoboxBox
+    PUBLIC
+        FILE_SET headers
+            TYPE HEADERS
+            BASE_DIRS Include
+            FILES
+                Include/Pbox/Box/BoxController.hpp
+                Include/Pbox/Box/Devices.hpp
+                Include/Pbox/Box/DeviceStatus.hpp
+    PRIVATE
+        Source/BoxController.cpp
+        Source/Devices.cpp
+        Source/Peripherals.cpp
+        Source/Peripherals.hpp
+        Source/PhoneDownload.cpp
+        Source/PhoneDownload.hpp
+        Source/StorageTargets.cpp
+        Source/StorageTargets.hpp
+)
+target_link_libraries(
+    PhotoboxBox
+    PUBLIC Photobox::Core2 Photobox::Settings2
+    PRIVATE
+        Photobox::Storage
+        Photobox::CupsPrinter
+        Photobox::WebDavTarget
+        Photobox::EspHome
+        Photobox::Download
+        Photobox::Logging2
+)
+
+photobox_add_tests(
+    BoxTests
+    SOURCES Tests/BoxController.test.cpp Tests/FakeDevices.hpp
+    LIBS Photobox::Box Photobox::TestSupport
+)

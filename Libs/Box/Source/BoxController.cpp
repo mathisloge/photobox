@@ -1,0 +1,351 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Pbox/Box/BoxController.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <exception>
+#include <iterator>
+#include <utility>
+#include <Pbox/Logging/Logger.hpp>
+
+DEFINE_LOGGER(box);
+
+namespace Pbox
+{
+namespace
+{
+std::string describeError(const std::exception_ptr &error)
+{
+    try
+    {
+        std::rethrow_exception(error);
+    }
+    catch (const std::exception &exception)
+    {
+        return exception.what();
+    }
+    catch (...)
+    {
+        return "unknown error";
+    }
+}
+
+SettingsProblem busyProblem()
+{
+    return {.file = {},
+            .line = std::nullopt,
+            .field = {},
+            .message = "another change is still being applied, try again once it is done"};
+}
+
+} // namespace
+
+BoxController::BoxController(BoxControllerOptions options)
+    : options_{std::move(options)}
+    , store_{options_.data_folder}
+{
+    // Mistakes in the files never stop the box. The admin shows them, and the log keeps them.
+    for (const auto &problem : store_.problems())
+    {
+        LOG_WARNING(logger_box(), "Settings: {}", describe(problem));
+    }
+    LOG_INFO(logger_box(), "Running the event '{}'", store_.currentEventId());
+    devices_ = options_.build_devices(context());
+    try
+    {
+        auto prepared = prepare(devices_);
+        warnUnknownTriggers(prepared.config, devices_);
+        giveCameraItsValues();
+        buzzer_sessions_ = prepared.config.buzzers;
+        photobox_.emplace(options_.runtime,
+                          PhotoboxDevices{.camera = options_.camera,
+                                          .services = devices_.services(buzzer_sessions_),
+                                          .wall_clock = options_.wall_clock},
+                          std::move(prepared.config));
+        connectPresses(devices_);
+        publishSnapshot(std::move(prepared.problems));
+    }
+    catch (...)
+    {
+        // The devices run already, and a device must never be dropped without its shutdown.
+        if (photobox_.has_value())
+        {
+            stdexec::sync_wait(photobox_->shutdown());
+        }
+        stdexec::sync_wait(shutDownDevices(std::move(devices_)));
+        shut_down_ = true;
+        throw;
+    }
+}
+
+BoxController::~BoxController()
+{
+    if (not shut_down_)
+    {
+        std::fputs("BoxController destroyed before shutdown() completed.\n", stderr);
+        std::terminate();
+    }
+}
+
+Photobox &BoxController::photobox()
+{
+    return *photobox_;
+}
+
+SettingsSnapshot BoxController::snapshot() const
+{
+    const std::scoped_lock lock{snapshot_mutex_};
+    return snapshot_;
+}
+
+ApplySender BoxController::applyEvent(EventSettings event)
+{
+    return scope_.nest(stdexec::starts_on(options_.settings_thread, exclusive(applyEventNow(std::move(event)))));
+}
+
+ApplySender BoxController::applyBox(BoxSettings box, BrokenFile broken)
+{
+    return scope_.nest(stdexec::starts_on(options_.settings_thread, exclusive(applyBoxNow(std::move(box), broken))));
+}
+
+ApplySender BoxController::switchEvent(std::string id, BrokenFile broken)
+{
+    return scope_.nest(stdexec::starts_on(options_.settings_thread, exclusive(switchEventNow(std::move(id), broken))));
+}
+
+ApplySender BoxController::createEvent(std::string name,
+                                       std::optional<std::chrono::year_month_day> date,
+                                       BrokenFile broken)
+{
+    return scope_.nest(
+        stdexec::starts_on(options_.settings_thread, exclusive(createEventNow(std::move(name), date, broken))));
+}
+
+exec::task<std::vector<SettingsProblem>> BoxController::exclusive(exec::task<Outcome> change)
+{
+    if (busy_)
+    {
+        co_return std::vector{busyProblem()};
+    }
+    // Set and cleared by hand, not by a guard: a stopped coroutine's frame may go away later on another thread.
+    busy_ = true;
+    Outcome outcome;
+    try
+    {
+        outcome = co_await std::move(change);
+    }
+    catch (...)
+    {
+        busy_ = false;
+        throw;
+    }
+    busy_ = false;
+    if (not outcome.has_value())
+    {
+        co_await stdexec::just_stopped();
+    }
+    co_return std::move(*outcome);
+}
+
+exec::task<std::optional<ServiceDevices>> BoxController::swap(ServiceDevices next)
+{
+    co_return co_await (photobox_->swapDevices(std::move(next)) |
+                        stdexec::then([](ServiceDevices old) { return std::optional{std::move(old)}; }) |
+                        stdexec::upon_stopped([] { return std::optional<ServiceDevices>{}; }));
+}
+
+exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event)
+{
+    if (auto saved = store_.saveEvent(std::move(event)); not saved)
+    {
+        co_return std::move(saved.error());
+    }
+    auto prepared = prepare(devices_);
+    warnUnknownTriggers(prepared.config, devices_);
+    giveCameraItsValues();
+    auto buzzers = prepared.config.buzzers;
+    photobox_->configure(std::move(prepared.config));
+    // The lights follow each buzzer's session, so new triggers swap the same devices in with new links.
+    if (buzzers != buzzer_sessions_)
+    {
+        if (not co_await swap(devices_.services(buzzers)))
+        {
+            co_return std::nullopt;
+        }
+        buzzer_sessions_ = std::move(buzzers);
+    }
+    publishSnapshot(prepared.problems);
+    co_return std::move(prepared.problems);
+}
+
+exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, BrokenFile broken)
+{
+    if (auto saved = store_.saveBox(std::move(box), broken); not saved)
+    {
+        co_return std::move(saved.error());
+    }
+    co_return co_await replaceDevices();
+}
+
+exec::task<BoxController::Outcome> BoxController::switchEventNow(std::string id, BrokenFile broken)
+{
+    if (auto switched = store_.switchEvent(id, broken); not switched)
+    {
+        co_return std::move(switched.error());
+    }
+    co_return co_await replaceDevices();
+}
+
+exec::task<BoxController::Outcome> BoxController::createEventNow(std::string name,
+                                                                 std::optional<std::chrono::year_month_day> date,
+                                                                 BrokenFile broken)
+{
+    if (auto created = store_.createEvent(std::move(name), date, broken); not created)
+    {
+        co_return std::move(created.error());
+    }
+    co_return co_await replaceDevices();
+}
+
+exec::task<BoxController::Outcome> BoxController::replaceDevices()
+{
+    // Kept in a member while the swap waits, so a shutdown in the meantime stops these devices as well.
+    incoming_ = options_.build_devices(context());
+    auto prepared = prepare(*incoming_);
+    warnUnknownTriggers(prepared.config, *incoming_);
+    giveCameraItsValues();
+    connectPresses(*incoming_);
+    auto buzzers = prepared.config.buzzers;
+    // Applied first, so the first session on the new devices already runs the new event.
+    photobox_->configure(std::move(prepared.config));
+    if (not co_await swap(incoming_->services(buzzers)))
+    {
+        co_return std::nullopt;
+    }
+    auto old = std::exchange(devices_, std::move(*incoming_));
+    incoming_.reset();
+    buzzer_sessions_ = std::move(buzzers);
+    publishSnapshot(prepared.problems);
+    co_await shutDownDevices(std::move(old));
+    co_return std::move(prepared.problems);
+}
+
+ShutdownSender BoxController::shutdown()
+{
+    // A shutdown must always finish, so it ignores the caller's stop.
+    // A failure leaves devices running, so the destructor ends the program then, as it must.
+    // It runs on the settings thread, where the devices live, so no change is half way through swapping them.
+    return stdexec::write_env(stdexec::starts_on(options_.settings_thread, shutDownAll()) |
+                                  stdexec::upon_error([](std::exception_ptr error) noexcept {
+                                      LOG_CRITICAL(
+                                          logger_box(), "The box could not shut down: {}", describeError(error));
+                                  }) |
+                                  stdexec::upon_stopped([]() noexcept {}),
+                              stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+}
+
+exec::task<void> BoxController::shutDownAll()
+{
+    // A constructor that failed has shut everything down already.
+    if (shut_down_)
+    {
+        co_return;
+    }
+    stopping_ = true;
+    cutPresses(devices_);
+    if (incoming_.has_value())
+    {
+        cutPresses(*incoming_);
+    }
+    co_await photobox_->shutdown();
+    // A change that waited for the box ended with it, so the scope empties now.
+    scope_.request_stop();
+    co_await scope_.on_empty();
+    co_await shutDownDevices(std::move(devices_));
+    if (incoming_.has_value())
+    {
+        co_await shutDownDevices(std::move(*std::exchange(incoming_, std::nullopt)));
+    }
+    shut_down_ = true;
+}
+
+DeviceContext BoxController::context() const
+{
+    return {.box = store_.box(),
+            .event_folder = store_.eventFolder(),
+            .event_id = store_.currentEventId(),
+            .printer_thread = options_.printer_thread,
+            .storage_thread = options_.storage_thread};
+}
+
+PreparedEvent BoxController::prepare(const BuiltDevices &devices) const
+{
+    auto prepared = toPhotoboxConfig(store_.event(), store_.eventFolder(), options_.preview_size);
+    for (const auto &problem : prepared.problems)
+    {
+        LOG_WARNING(logger_box(), "Settings: {}", describe(problem));
+    }
+    // The Wi-Fi belongs to the box, not the event, so every config gets it again.
+    prepared.config.wifi_join = devices.wifi_join;
+    return prepared;
+}
+
+void BoxController::connectPresses(BuiltDevices &devices)
+{
+    for (auto &[id, buzzer] : devices.buzzers)
+    {
+        buzzer->setPressObserver([this, id] {
+            if (not stopping_)
+            {
+                photobox_->pressBuzzer(id);
+            }
+        });
+    }
+}
+
+void BoxController::cutPresses(BuiltDevices &devices)
+{
+    for (auto &[id, buzzer] : devices.buzzers)
+    {
+        buzzer->setPressObserver({});
+    }
+}
+
+void BoxController::warnUnknownTriggers(const PhotoboxConfig &config, const BuiltDevices &devices) const
+{
+    for (const auto &[buzzer_id, session_id] : config.buzzers)
+    {
+        if (std::ranges::none_of(devices.buzzers, [&](const auto &entry) { return entry.first == buzzer_id; }))
+        {
+            LOG_WARNING(logger_box(),
+                        "Settings: the session {} lists the buzzer {}, which is not a working buzzer",
+                        session_id,
+                        buzzer_id);
+        }
+    }
+}
+
+void BoxController::giveCameraItsValues()
+{
+    // A camera applies these on every connect and right away when it is connected already.
+    if (options_.camera_settings != nullptr)
+    {
+        options_.camera_settings->setDesiredSettings(store_.event().camera);
+    }
+}
+
+void BoxController::publishSnapshot(std::vector<SettingsProblem> problems)
+{
+    auto events = store_.events();
+    std::ranges::copy(store_.problems(), std::back_inserter(problems));
+    const std::scoped_lock lock{snapshot_mutex_};
+    snapshot_ = {.box = store_.box(),
+                 .event = store_.event(),
+                 .event_id = store_.currentEventId(),
+                 .events = std::move(events),
+                 .problems = std::move(problems),
+                 .box_broken = store_.boxBroken()};
+}
+} // namespace Pbox

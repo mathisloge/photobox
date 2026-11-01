@@ -18,25 +18,19 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <Pbox/Box/BoxController.hpp>
 #include <Pbox/Core/AsioExecutor.hpp>
-#include <Pbox/Core/Lights.hpp>
 #include <Pbox/Core/Photobox.hpp>
-#include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <Pbox/Devices/FakeCamera.hpp>
 #include <Pbox/Devices/GPhoto2/GPhoto2Camera.hpp>
 #include <Pbox/Logging/Logger.hpp>
-#include <Pbox/Settings/PhotoboxConfig.hpp>
 #include <Pbox/Settings/SettingsStore.hpp>
-#include <Pbox/Storage/EventStorage.hpp>
 #include <Pbox/Ui/Backend.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/QrImageProvider.hpp>
 #include <Pbox/Ui/QtLogging.hpp>
 #include <QtQml/qqmlextensionplugin.h>
-#include "Peripherals.hpp"
-#include "PhoneDownload.hpp"
-#include "StorageTargets.hpp"
 
 Q_IMPORT_QML_PLUGIN(Photobox_GuestPlugin)
 Q_IMPORT_QML_PLUGIN(Photobox_BridgePlugin)
@@ -173,14 +167,9 @@ int run(int argc, char *argv[])
         LOG_CRITICAL(logger_app(), "There is no settings folder. Pass one with --data");
         return EXIT_FAILURE;
     }
-    // Mistakes in the files never stop the box. They are only reported here
-    // until the admin menu can show them.
-    const Pbox::SettingsStore settings{data_folder};
-    for (const auto &problem : settings.problems())
-    {
-        LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
-    }
-    LOG_INFO(logger_app(), "Running the event '{}'", settings.currentEventId());
+    // Only the camera choice is needed before the box exists. The controller reads the files again and reports their
+    // mistakes.
+    const bool developer_mode = Pbox::SettingsStore{data_folder}.box().developer_mode;
 
     // Developer mode runs the fake camera, so the box can be tried without one.
     std::string camera_name{"gphoto2"};
@@ -188,7 +177,7 @@ int run(int argc, char *argv[])
     {
         camera_name = parser.value(camera_option).toStdString();
     }
-    else if (settings.box().developer_mode)
+    else if (developer_mode)
     {
         camera_name = "fake";
     }
@@ -203,6 +192,9 @@ int run(int argc, char *argv[])
     // The core gets one thread so its state never needs locks. Blocking work
     // like decoding runs on the workers. libgphoto2 gets its own thread,
     // because a camera call can block for seconds.
+    // The settings get a thread of their own, because reading them and building devices can block.
+    // Declared first, so it goes last: every other thread may hand work back to it until it stops.
+    Pbox::AsioExecutor settings_thread{"pbox-settings"};
     Pbox::AsioExecutor core{"pbox-core"};
     Pbox::AsioExecutor workers{"pbox-work", 2};
     Pbox::AsioExecutor camera_thread{"pbox-camera"};
@@ -215,11 +207,7 @@ int run(int argc, char *argv[])
     // Created only after the guard below exists, so a failure while building
     // one of them still shuts down the parts that were already built.
     std::unique_ptr<Pbox::Camera> camera;
-    std::unique_ptr<Pbox::Printer> printer;
-    std::unique_ptr<Pbox::EventStorage> storage;
-    std::unique_ptr<Pbox::PhotoShare> share;
-    Pbox::Peripherals peripherals;
-    std::optional<Pbox::Photobox> photobox;
+    std::optional<Pbox::BoxController> box;
 
     // Everything that calls into the view model or the bridge stops before
     // they go away. The executors keep running until then, because the
@@ -230,41 +218,10 @@ int run(int argc, char *argv[])
         {
             return;
         }
-        // A press must not reach a box that is shutting down, so the buzzers are cut off first.
-        for (auto &[id, buzzer] : peripherals.buzzers)
+        // The box and its devices first, because the box uses the camera.
+        if (box.has_value())
         {
-            buzzer->setPressObserver({});
-        }
-        if (photobox.has_value())
-        {
-            stdexec::sync_wait(photobox->shutdown());
-        }
-        // The box prints, keeps photos and lights the buzzers through these, so they go after it.
-        // Each one is asked to stop before any is waited for, so the slowest sets the wait and not their sum.
-        std::vector<Pbox::ShutdownSender> stopping;
-        if (printer != nullptr)
-        {
-            stopping.push_back(printer->shutdown());
-        }
-        if (storage != nullptr)
-        {
-            stopping.push_back(storage->shutdown());
-        }
-        if (share != nullptr)
-        {
-            stopping.push_back(share->shutdown());
-        }
-        for (auto &[id, buzzer] : peripherals.buzzers)
-        {
-            stopping.push_back(buzzer->shutdown());
-        }
-        if (peripherals.camera_light != nullptr)
-        {
-            stopping.push_back(peripherals.camera_light->shutdown());
-        }
-        for (auto &device : stopping)
-        {
-            stdexec::sync_wait(std::move(device));
+            stdexec::sync_wait(box->shutdown());
         }
         if (camera != nullptr)
         {
@@ -276,66 +233,20 @@ int run(int argc, char *argv[])
 
     auto parts = camera_backend->make(Pbox::ExecutorScheduler{camera_thread}, runtime);
     camera = std::move(parts.camera);
-    // A camera applies these on every connect and right away when it is connected already.
-    parts.settings.setDesiredSettings(settings.event().camera);
-    auto prepared = Pbox::toPhotoboxConfig(settings.event(), settings.eventFolder(), kPreviewSize);
-    for (const auto &problem : prepared.problems)
-    {
-        LOG_WARNING(logger_app(), "Settings: {}", Pbox::describe(problem));
-    }
-    if (const auto &printer_settings = settings.box().printer)
-    {
-        LOG_INFO(logger_app(), "Printing to {}", printer_settings->destination);
-        printer =
-            std::make_unique<Pbox::CupsPrinter>(Pbox::ExecutorScheduler{printer_thread},
-                                                Pbox::CupsPrinterOptions{.destination = printer_settings->destination,
-                                                                         .options = printer_settings->options});
-    }
-    storage = std::make_unique<Pbox::EventStorage>(
-        Pbox::ExecutorScheduler{storage_thread},
-        Pbox::EventStorageOptions{.event_folder = settings.eventFolder(), .event_id = settings.currentEventId()},
-        Pbox::makeStorageTargets(settings.box().storage));
-    auto phone = Pbox::makePhoneDownload(settings.box(), settings.eventFolder());
-    share = std::move(phone.share);
-    prepared.config.wifi_join = std::move(phone.wifi_join);
-    peripherals = Pbox::makePeripherals(settings.box().esphome);
-    std::vector<Pbox::BuzzerLink> buzzer_links;
-    for (auto &[id, buzzer] : peripherals.buzzers)
-    {
-        const auto session = prepared.config.buzzers.find(id);
-        buzzer_links.push_back(
-            {.buzzer = *buzzer,
-             .session_id = session == prepared.config.buzzers.end() ? std::string{} : session->second});
-    }
-    for (const auto &[buzzer_id, session_id] : prepared.config.buzzers)
-    {
-        if (std::ranges::none_of(peripherals.buzzers, [&](const auto &entry) { return entry.first == buzzer_id; }))
-        {
-            LOG_WARNING(logger_app(),
-                        "Settings: the session {} lists the buzzer {}, which is not a working buzzer",
-                        session_id,
-                        buzzer_id);
-        }
-    }
-    photobox.emplace(runtime,
-                     Pbox::PhotoboxDevices{.camera = *camera,
-                                           .services = {.printer = printer.get(),
-                                                        .storage = storage.get(),
-                                                        .share = share.get(),
-                                                        .buzzers = std::move(buzzer_links),
-                                                        .camera_light = peripherals.camera_light.get()}},
-                     std::move(prepared.config));
-    // Presses only reach the box once it exists.
-    for (auto &[id, buzzer] : peripherals.buzzers)
-    {
-        buzzer->setPressObserver([&box = *photobox, id] { box.pressBuzzer(id); });
-    }
+    box.emplace(Pbox::BoxControllerOptions{.data_folder = data_folder,
+                                           .runtime = runtime,
+                                           .settings_thread = Pbox::ExecutorScheduler{settings_thread},
+                                           .printer_thread = Pbox::ExecutorScheduler{printer_thread},
+                                           .storage_thread = Pbox::ExecutorScheduler{storage_thread},
+                                           .camera = *camera,
+                                           .camera_settings = &parts.settings,
+                                           .preview_size = kPreviewSize});
 
     int exit_code{EXIT_FAILURE};
     {
         // The engine takes ownership of the provider.
         auto *previews = new Pbox::Ui::PreviewImageProvider; // NOLINT(cppcoreguidelines-owning-memory)
-        Pbox::Ui::GuestViewModel guest{*photobox, *previews};
+        Pbox::Ui::GuestViewModel guest{box->photobox(), *previews};
         Pbox::Ui::Backend backend{guest};
         Pbox::Ui::Backend::setInstance(&backend);
         camera->setLiveViewSink(guest.liveView()->sink());
@@ -370,9 +281,15 @@ int run(int argc, char *argv[])
         }
     }
 
+    // Every thread that may still hand work to the settings thread stops before it.
+    // A post wakes its target only after the work was handed over, so a thread
+    // may still be inside it while the settings thread already finished.
     core.stop();
     workers.stop();
     camera_thread.stop();
+    printer_thread.stop();
+    storage_thread.stop();
+    settings_thread.stop();
     return exit_code;
 }
 } // namespace
