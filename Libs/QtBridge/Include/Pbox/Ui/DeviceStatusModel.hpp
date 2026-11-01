@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <QAbstractListModel>
+#include <vector>
+#include <Pbox/Box/DeviceStatus.hpp>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+namespace Pbox::Ui
+{
+/// The rows of the admin's status page, one per device.
+class DeviceStatusModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by AdminViewModel")
+
+  public:
+    enum Role
+    {
+        NameRole = Qt::UserRole + 1,
+        /// The DeviceKind's number, which the page names.
+        KindRole,
+        /// 0 connecting, 1 ok, 2 error.
+        HealthRole,
+        DetailRole,
+    };
+
+    using QAbstractListModel::QAbstractListModel;
+
+    /// Changes only what changed, so the page does not flicker on every report.
+    void setRows(std::vector<DeviceStatus> rows);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+  private:
+    std::vector<DeviceStatus> rows_;
+};
+} // namespace Pbox::Ui

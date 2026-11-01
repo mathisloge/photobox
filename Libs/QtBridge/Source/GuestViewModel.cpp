@@ -155,6 +155,11 @@ QString GuestViewModel::downloadUrl() const
     return download_url_;
 }
 
+bool GuestViewModel::paused() const
+{
+    return paused_;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -196,6 +201,11 @@ void GuestViewModel::apply(const GuestState &state)
     }
     applyPrintOffer(state.session.print.value_or(PrintOffer{.max_copies = 0}), state.session.print.has_value());
     applyPhoneOffer(state.phone);
+    if (state.paused != paused_)
+    {
+        paused_ = state.paused;
+        Q_EMIT pausedChanged();
+    }
 }
 
 void GuestViewModel::applyPhoneOffer(const std::optional<PhoneOffer> &offer)

@@ -5,6 +5,7 @@
 #pragma once
 #include <QObject>
 #include <QtQmlIntegration/qqmlintegration.h>
+#include "AdminViewModel.hpp"
 #include "GuestViewModel.hpp"
 
 class QQmlEngine;
@@ -24,16 +25,19 @@ class Backend : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(Pbox::Ui::GuestViewModel *guest READ guest CONSTANT FINAL)
+    Q_PROPERTY(Pbox::Ui::AdminViewModel *admin READ admin CONSTANT FINAL)
 
   public:
-    explicit Backend(GuestViewModel &guest, QObject *parent = nullptr);
+    Backend(GuestViewModel &guest, AdminViewModel &admin, QObject *parent = nullptr);
 
     GuestViewModel *guest();
+    AdminViewModel *admin();
 
     static void setInstance(Backend *backend);
     static Backend *create(QQmlEngine *qml_engine, QJSEngine *js_engine);
 
   private:
     GuestViewModel &guest_;
+    AdminViewModel &admin_;
 };
 } // namespace Pbox::Ui

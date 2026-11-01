@@ -55,6 +55,8 @@ class GuestViewModel : public QObject
     Q_PROPERTY(QString downloadQrSource READ downloadQrSource NOTIFY downloadQrSourceChanged FINAL)
     /// The page's link as text, for phones that cannot scan.
     Q_PROPERTY(QString downloadUrl READ downloadUrl NOTIFY downloadUrlChanged FINAL)
+    /// True while the box changes its devices. Sessions cannot start then.
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged FINAL)
 
   public:
     enum class Screen
@@ -93,6 +95,7 @@ class GuestViewModel : public QObject
     QString wifiQrSource() const;
     QString downloadQrSource() const;
     QString downloadUrl() const;
+    bool paused() const;
 
   Q_SIGNALS:
     void screenChanged();
@@ -110,6 +113,7 @@ class GuestViewModel : public QObject
     void wifiQrSourceChanged();
     void downloadQrSourceChanged();
     void downloadUrlChanged();
+    void pausedChanged();
 
   private:
     void apply(const GuestState &state);
@@ -135,5 +139,6 @@ class GuestViewModel : public QObject
     QString wifi_qr_source_;
     QString download_qr_source_;
     QString download_url_;
+    bool paused_{false};
 };
 } // namespace Pbox::Ui

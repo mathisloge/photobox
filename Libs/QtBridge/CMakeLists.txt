@@ -10,7 +10,10 @@ qt_add_qml_module(
     PhotoboxQtBridge
     URI Photobox.Bridge
     SOURCES
+        Include/Pbox/Ui/AdminSessionModel.hpp
+        Include/Pbox/Ui/AdminViewModel.hpp
         Include/Pbox/Ui/Backend.hpp
+        Include/Pbox/Ui/DeviceStatusModel.hpp
         Include/Pbox/Ui/GuestViewModel.hpp
         Include/Pbox/Ui/GuiDispatcher.hpp
         Include/Pbox/Ui/LiveViewBridge.hpp
@@ -18,7 +21,10 @@ qt_add_qml_module(
         Include/Pbox/Ui/QrImageProvider.hpp
         Include/Pbox/Ui/QtLogging.hpp
         Include/Pbox/Ui/SessionListModel.hpp
+        Source/AdminSessionModel.cpp
+        Source/AdminViewModel.cpp
         Source/Backend.cpp
+        Source/DeviceStatusModel.cpp
         Source/GuestViewModel.cpp
         Source/GuiDispatcher.cpp
         Source/LiveViewBridge.cpp
@@ -37,7 +43,7 @@ target_include_directories(
 )
 target_link_libraries(
     PhotoboxQtBridge
-    PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core2
+    PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core2 Photobox::Box
     PRIVATE Photobox::Logging2
 )
 
@@ -46,9 +52,17 @@ photobox_add_tests(
     QT
     CUSTOM_MAIN
     SOURCES
+        Tests/AdminViewModel.test.cpp
         Tests/GuestViewModel.test.cpp
         Tests/LiveViewBridge.test.cpp
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
     LIBS Photobox::QtBridge Photobox::TestSupport Qt6::Test
 )
+if(TARGET QtBridgeTests)
+    # The admin's tests run a real controller on the fake devices of the Box tests.
+    target_include_directories(
+        QtBridgeTests
+        PRIVATE ${PROJECT_SOURCE_DIR}/Libs/Box/Tests
+    )
+endif()

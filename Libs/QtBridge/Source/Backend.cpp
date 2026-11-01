@@ -13,14 +13,20 @@ namespace
 Backend *instance{nullptr}; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 }
 
-Backend::Backend(GuestViewModel &guest, QObject *parent)
+Backend::Backend(GuestViewModel &guest, AdminViewModel &admin, QObject *parent)
     : QObject{parent}
     , guest_{guest}
+    , admin_{admin}
 {}
 
 GuestViewModel *Backend::guest()
 {
     return &guest_;
+}
+
+AdminViewModel *Backend::admin()
+{
+    return &admin_;
 }
 
 void Backend::setInstance(Backend *backend)

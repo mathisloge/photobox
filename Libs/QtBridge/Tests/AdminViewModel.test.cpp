@@ -1,0 +1,196 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <QCoreApplication>
+#include <QSignalSpy>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <Pbox/Ui/AdminViewModel.hpp>
+#include <Pbox/Ui/GuestViewModel.hpp>
+#include <Pbox/Ui/PreviewImageProvider.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include "FakeDevices.hpp"
+
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+using Pbox::Testing::ControllerRig;
+using Pbox::Ui::AdminSessionModel;
+using Pbox::Ui::AdminViewModel;
+
+namespace
+{
+void writeText(const fs::path &file, std::string_view text)
+{
+    fs::create_directories(file.parent_path());
+    std::ofstream{file, std::ios::binary} << text;
+}
+
+// The admin on a real controller, with a clock the test moves by hand.
+struct AdminRig
+{
+    explicit AdminRig(std::function<void(const fs::path &)> prepare_folder = {})
+        : rig{std::move(prepare_folder)}
+    {
+        settle();
+    }
+    AdminRig(const AdminRig &) = delete;
+    AdminRig &operator=(const AdminRig &) = delete;
+    AdminRig(AdminRig &&) = delete;
+    AdminRig &operator=(AdminRig &&) = delete;
+    // The controller goes first, as in the app, so a change the admin still waits for completes.
+    ~AdminRig()
+    {
+        rig.shutDown();
+        QCoreApplication::processEvents();
+    }
+
+    void settle()
+    {
+        for (int turn = 0; turn < 10; ++turn)
+        {
+            rig.settle();
+            QCoreApplication::processEvents();
+        }
+    }
+
+    ControllerRig rig;
+    std::chrono::steady_clock::time_point now{};
+    AdminViewModel admin{rig.controller, [this] { return now; }};
+};
+
+void withPin(const fs::path &root)
+{
+    writeText(root / "box.json", R"({"admin_pin": "2468"})");
+}
+} // namespace
+
+TEST_CASE("the right PIN opens the admin", "[admin]")
+{
+    AdminRig f{withPin};
+    REQUIRE(f.admin.pinSet());
+    REQUIRE_FALSE(f.admin.unlock(QStringLiteral("1111")));
+    REQUIRE_FALSE(f.admin.unlocked());
+    QSignalSpy unlocked{&f.admin, &AdminViewModel::unlockedChanged};
+    REQUIRE(f.admin.unlock(QStringLiteral("2468")));
+    REQUIRE(f.admin.unlocked());
+    REQUIRE(unlocked.count() == 1);
+}
+
+TEST_CASE("five wrong PINs lock the pad", "[admin]")
+{
+    AdminRig f{withPin};
+    for (int attempt = 0; attempt < 5; ++attempt)
+    {
+        REQUIRE_FALSE(f.admin.unlock(QStringLiteral("0000")));
+    }
+    REQUIRE(f.admin.lockedSeconds() == 30);
+    // Even the right PIN does nothing while the pad is locked.
+    REQUIRE_FALSE(f.admin.unlock(QStringLiteral("2468")));
+    f.now += 29s;
+    REQUIRE(f.admin.lockedSeconds() == 1);
+    REQUIRE_FALSE(f.admin.unlock(QStringLiteral("2468")));
+    f.now += 1s;
+    REQUIRE(f.admin.lockedSeconds() == 0);
+    REQUIRE(f.admin.unlock(QStringLiteral("2468")));
+}
+
+TEST_CASE("no PIN opens at once", "[admin]")
+{
+    AdminRig f;
+    REQUIRE_FALSE(f.admin.pinSet());
+    REQUIRE(f.admin.unlock(QString{}));
+}
+
+TEST_CASE("an edited event is applied", "[admin]")
+{
+    AdminRig f;
+    f.admin.setCountdown(5);
+    f.admin.applyEvent();
+    REQUIRE(f.admin.busy());
+    f.settle();
+    REQUIRE_FALSE(f.admin.busy());
+    REQUIRE(f.admin.problems().isEmpty());
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
+    REQUIRE(f.admin.countdown() == 5);
+}
+
+TEST_CASE("problems come back to their fields", "[admin]")
+{
+    AdminRig f;
+    REQUIRE(f.admin.sessions()->setData(f.admin.sessions()->index(0), QString{}, AdminSessionModel::NameRole));
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE(f.admin.problemFor(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
+    REQUIRE(f.rig.controller.snapshot().event.sessions.front().name == "Einzelfoto");
+    // The edit stays, so the admin can fix it.
+    REQUIRE(f.admin.sessions()->data(f.admin.sessions()->index(0), AdminSessionModel::NameRole).toString().isEmpty());
+}
+
+TEST_CASE("discard brings back the saved values", "[admin]")
+{
+    AdminRig f;
+    f.admin.setCountdown(9);
+    f.admin.setEventName(QStringLiteral("Anders"));
+    f.admin.discard();
+    REQUIRE(f.admin.countdown() == 3);
+    REQUIRE(f.admin.eventName() == QStringLiteral("Mein Event"));
+}
+
+TEST_CASE("sessions can be added, moved and removed", "[admin]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    sessions.add();
+    sessions.add();
+    REQUIRE(sessions.rowCount() == 3);
+    REQUIRE(sessions.data(sessions.index(1), AdminSessionModel::SessionIdRole).toString() ==
+            QStringLiteral("session-1"));
+    REQUIRE(sessions.data(sessions.index(2), AdminSessionModel::SessionIdRole).toString() ==
+            QStringLiteral("session-2"));
+    sessions.move(2, 0);
+    sessions.remove(1);
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE(f.admin.problems().isEmpty());
+    const auto saved = f.rig.controller.snapshot().event.sessions;
+    REQUIRE(saved.size() == 2);
+    REQUIRE(saved[0].id == "session-2");
+    REQUIRE(saved[1].id == "session-1");
+}
+
+TEST_CASE("the status follows the devices", "[admin]")
+{
+    AdminRig f;
+    const auto &status = *f.admin.status();
+    REQUIRE(status.rowCount() == 2);
+    f.rig.fakes.built.front().printer->setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    REQUIRE(status.data(status.index(1), Pbox::Ui::DeviceStatusModel::HealthRole).toInt() == 2);
+}
+
+TEST_CASE("a new PIN takes effect at once", "[admin]")
+{
+    AdminRig f;
+    f.admin.setPin(QStringLiteral("1357"), false);
+    f.settle();
+    REQUIRE(f.admin.pinSet());
+    f.admin.lock();
+    REQUIRE_FALSE(f.admin.unlock(QString{}));
+    REQUIRE(f.admin.unlock(QStringLiteral("1357")));
+}
+
+TEST_CASE("the guest view model shows the pause", "[admin]")
+{
+    AdminRig f;
+    Pbox::Ui::PreviewImageProvider previews;
+    Pbox::Ui::GuestViewModel guest{f.rig.controller.photobox(), previews};
+    f.settle();
+    f.rig.controller.photobox().startSession("single");
+    f.settle();
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    REQUIRE(guest.paused());
+    REQUIRE(f.admin.waitingForGuests());
+}

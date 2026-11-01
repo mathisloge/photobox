@@ -25,6 +25,7 @@
 #include <Pbox/Devices/GPhoto2/GPhoto2Camera.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Settings/SettingsStore.hpp>
+#include <Pbox/Ui/AdminViewModel.hpp>
 #include <Pbox/Ui/Backend.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
@@ -247,7 +248,8 @@ int run(int argc, char *argv[])
         // The engine takes ownership of the provider.
         auto *previews = new Pbox::Ui::PreviewImageProvider; // NOLINT(cppcoreguidelines-owning-memory)
         Pbox::Ui::GuestViewModel guest{box->photobox(), *previews};
-        Pbox::Ui::Backend backend{guest};
+        Pbox::Ui::AdminViewModel admin{*box};
+        Pbox::Ui::Backend backend{guest, admin};
         Pbox::Ui::Backend::setInstance(&backend);
         camera->setLiveViewSink(guest.liveView()->sink());
 

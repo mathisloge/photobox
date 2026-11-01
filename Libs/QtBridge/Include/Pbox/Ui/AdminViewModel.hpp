@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <chrono>
+#include <functional>
+#include <vector>
+#include <Pbox/Box/BoxController.hpp>
+#include <QtQmlIntegration/qqmlintegration.h>
+#include <exec/async_scope.hpp>
+#include "AdminSessionModel.hpp"
+#include "DeviceStatusModel.hpp"
+#include "GuiDispatcher.hpp"
+
+namespace Pbox::Ui
+{
+/**
+ * The admin menu's side of the settings.
+ *
+ * It edits copies and hands them to the controller, which saves and applies
+ * them. Results come back on the GUI thread. Shut the controller down before
+ * destroying this view model, because changes still waiting complete then.
+ */
+class AdminViewModel : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by Backend")
+    Q_PROPERTY(bool unlocked READ unlocked NOTIFY unlockedChanged FINAL)
+    /// False while box.json has no PIN, so the admin asks for one.
+    Q_PROPERTY(bool pinSet READ pinSet NOTIFY settingsChanged FINAL)
+    /// How long the PIN pad stays locked after too many wrong PINs.
+    Q_PROPERTY(int lockedSeconds READ lockedSeconds NOTIFY lockedSecondsChanged FINAL)
+    /// True while a change is being applied.
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
+    /// True while a change waits for the guests to finish.
+    Q_PROPERTY(bool waitingForGuests READ waitingForGuests NOTIFY waitingForGuestsChanged FINAL)
+    /// True while box.json could not be read and is kept until the admin replaces it.
+    Q_PROPERTY(bool boxBroken READ boxBroken NOTIFY settingsChanged FINAL)
+    Q_PROPERTY(QString eventName READ eventName WRITE setEventName NOTIFY draftChanged FINAL)
+    /// Written "2026-11-14", or empty for no date.
+    Q_PROPERTY(QString eventDate READ eventDate WRITE setEventDate NOTIFY draftChanged FINAL)
+    Q_PROPERTY(int countdown READ countdown WRITE setCountdown NOTIFY draftChanged FINAL)
+    Q_PROPERTY(int previewDuration READ previewDuration WRITE setPreviewDuration NOTIFY draftChanged FINAL)
+    Q_PROPERTY(int printConfirmDelay READ printConfirmDelay WRITE setPrintConfirmDelay NOTIFY draftChanged FINAL)
+    Q_PROPERTY(Pbox::Ui::AdminSessionModel *sessions READ sessions CONSTANT FINAL)
+    /// Each a map of id, name and date.
+    Q_PROPERTY(QVariantList events READ events NOTIFY settingsChanged FINAL)
+    Q_PROPERTY(QString currentEvent READ currentEvent NOTIFY settingsChanged FINAL)
+    Q_PROPERTY(Pbox::Ui::DeviceStatusModel *status READ status CONSTANT FINAL)
+    Q_PROPERTY(QStringList logLines READ logLines NOTIFY logLinesChanged FINAL)
+    /// Each a map of field and message, from the last change.
+    Q_PROPERTY(QVariantList problems READ problems NOTIFY problemsChanged FINAL)
+
+  public:
+    using Clock = std::function<std::chrono::steady_clock::time_point()>;
+
+    explicit AdminViewModel(
+        BoxController &controller,
+        Clock clock = [] { return std::chrono::steady_clock::now(); },
+        QObject *parent = nullptr);
+    AdminViewModel(const AdminViewModel &) = delete;
+    AdminViewModel &operator=(const AdminViewModel &) = delete;
+    AdminViewModel(AdminViewModel &&) = delete;
+    AdminViewModel &operator=(AdminViewModel &&) = delete;
+    ~AdminViewModel() override;
+
+    bool unlocked() const;
+    bool pinSet() const;
+    int lockedSeconds() const;
+    bool busy() const;
+    bool waitingForGuests() const;
+    bool boxBroken() const;
+    QString eventName() const;
+    void setEventName(const QString &name);
+    QString eventDate() const;
+    void setEventDate(const QString &date);
+    int countdown() const;
+    void setCountdown(int seconds);
+    int previewDuration() const;
+    void setPreviewDuration(int seconds);
+    int printConfirmDelay() const;
+    void setPrintConfirmDelay(int seconds);
+    AdminSessionModel *sessions();
+    QVariantList events() const;
+    QString currentEvent() const;
+    DeviceStatusModel *status();
+    QStringList logLines() const;
+    QVariantList problems() const;
+
+    /// Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
+    Q_INVOKABLE bool unlock(const QString &pin);
+    Q_INVOKABLE void lock();
+    Q_INVOKABLE void applyEvent();
+    /// Brings back the saved values.
+    Q_INVOKABLE void discard();
+    Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);
+    Q_INVOKABLE void createEvent(const QString &name, const QString &date, bool replace_broken);
+    Q_INVOKABLE void setPin(const QString &pin, bool replace_broken);
+    Q_INVOKABLE void refreshLog();
+    /// The message for one field, such as "sessions[0].name", or empty.
+    Q_INVOKABLE QString problemFor(const QString &field) const;
+
+  Q_SIGNALS:
+    void unlockedChanged();
+    void lockedSecondsChanged();
+    void busyChanged();
+    void waitingForGuestsChanged();
+    void settingsChanged();
+    void draftChanged();
+    void logLinesChanged();
+    void problemsChanged();
+
+  private:
+    /// Every call counts as the admin being there, so the menu stays open.
+    void touch();
+    void reload();
+    void run(ApplySender change);
+    void finished(std::vector<SettingsProblem> problems);
+    void setProblems(std::vector<SettingsProblem> problems);
+    void setBusy(bool busy);
+    void setPaused(bool paused);
+
+    BoxController &controller_;
+    Clock clock_;
+    GuiDispatcher dispatcher_;
+    SettingsSnapshot saved_;
+    EventSettings draft_;
+    AdminSessionModel sessions_;
+    DeviceStatusModel status_;
+    QStringList log_lines_;
+    std::vector<SettingsProblem> problems_;
+    bool unlocked_{false};
+    bool busy_{false};
+    bool paused_{false};
+    int wrong_pins_{0};
+    std::chrono::steady_clock::time_point locked_until_{};
+    QTimer lock_tick_;
+    QTimer idle_;
+    exec::async_scope scope_;
+};
+} // namespace Pbox::Ui
