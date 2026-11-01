@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <array>
 #include <string>
+#include <string_view>
 #include <Pbox/Core/QrCode.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -16,6 +18,53 @@ TEST_CASE("a short text fits the smallest code", "[core][qr]")
     REQUIRE(code->dark(20, 0));
     REQUIRE(code->dark(0, 20));
     REQUIRE_FALSE(code->dark(7, 7));
+}
+
+TEST_CASE("the code reads row by row, as the library draws it", "[core][qr]")
+{
+    // Taken from qrcodegen_getModule() directly, so a transposed or shifted matrix fails here.
+    const std::array<std::string_view, 21> expected{
+        "#######..#..#.#######", "#.....#.###...#.....#", "#.###.#..#.##.#.###.#", "#.###.#..###..#.###.#",
+        "#.###.#..##.#.#.###.#", "#.....#.###...#.....#", "#######.#.#.#.#######", "........###.#........",
+        "....####.#..#.##...#.", "#.###..###...###.####", "##..####.##.#..##..#.", ".###.#..#.###.#.#....",
+        "####..######......##.", "........###......#.##", "#######.#...###..#.#.", "#.....#.####.###...#.",
+        "#.###.#.#..#...##.#.#", "#.###.#..#.#..#..#.##", "#.###.#..#.#.#.###...", "#.....#....#.##......",
+        "#######..#.##..##.#.#",
+    };
+    const auto code = Pbox::encodeQr("HELLO");
+    REQUIRE(code.has_value());
+    for (int y = 0; y < code->size; ++y)
+    {
+        std::string row;
+        for (int x = 0; x < code->size; ++x)
+        {
+            row += code->dark(x, y) ? '#' : '.';
+        }
+        CHECK(row == expected[static_cast<std::size_t>(y)]);
+    }
+}
+
+TEST_CASE("outside the square everything is light", "[core][qr]")
+{
+    const auto code = Pbox::encodeQr("HELLO");
+    REQUIRE(code.has_value());
+    REQUIRE_FALSE(code->dark(-1, 0));
+    REQUIRE_FALSE(code->dark(0, 21));
+}
+
+TEST_CASE("error correction never drops below Medium", "[core][qr]")
+{
+    // The largest code holds 2331 bytes at Medium. Low would take 2953.
+    const auto largest = Pbox::encodeQr(std::string(2331, 'x'));
+    REQUIRE(largest.has_value());
+    REQUIRE(largest->size == 177);
+    REQUIRE_FALSE(Pbox::encodeQr(std::string(2332, 'x')).has_value());
+}
+
+TEST_CASE("a NUL is part of the text", "[core][qr]")
+{
+    using namespace std::string_literals;
+    REQUIRE(Pbox::encodeQr("AB\0CD"s) != Pbox::encodeQr("AB"));
 }
 
 TEST_CASE("a download link gives a square code", "[core][qr]")
