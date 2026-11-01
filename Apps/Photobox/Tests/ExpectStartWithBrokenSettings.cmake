@@ -9,6 +9,8 @@
 # MODE=collage adds a collage with its template and one whose template is
 # missing, which must be reported while the box still starts.
 # MODE=printer names a printer nobody answers at, which must not stop the box.
+# MODE=storage names a WebDAV target nobody answers at and leaves a stale
+# upload queue entry, which must be dropped while the box still starts.
 file(REMOVE_RECURSE "${DATA}")
 file(MAKE_DIRECTORY "${DATA}")
 set(broken_box "{\"current_event\": \"x\",")
@@ -25,6 +27,15 @@ elseif(MODE STREQUAL "printer")
         WRITE "${DATA}/box.json"
         "{\"printer\": {\"destination\": \"${printer_uri}\", \"options\": {}}}"
     )
+elseif(MODE STREQUAL "storage")
+    set(event "${DATA}/events/mein-event")
+    file(MAKE_DIRECTORY "${event}")
+    file(
+        WRITE "${DATA}/box.json"
+        "{\"current_event\": \"mein-event\", \"storage\": [{\"id\": \"cloud\", \"webdav\": {\"url\": \"http://127.0.0.1:9/dav\", \"user\": \"box\", \"password\": \"x\"}}]}"
+    )
+    file(WRITE "${event}/event.json" "{\"name\": \"Mein Event\"}")
+    file(WRITE "${event}/uploads.txt" "cloud\tphotos/gone.jpg\n")
 elseif(MODE STREQUAL "collage")
     set(event "${DATA}/events/mein-event")
     file(MAKE_DIRECTORY "${event}/templates")
@@ -99,6 +110,16 @@ elseif(MODE STREQUAL "printer")
             FATAL_ERROR
             "The unreachable printer was not reported.\n${output}"
         )
+    endif()
+elseif(MODE STREQUAL "storage")
+    if(NOT output MATCHES "Uploading to cloud")
+        message(
+            FATAL_ERROR
+            "The storage target from box.json was not used.\n${output}"
+        )
+    endif()
+    if(NOT output MATCHES "photos/gone.jpg' to 'cloud' was dropped")
+        message(FATAL_ERROR "The stale queue entry was not dropped.\n${output}")
     endif()
 elseif(MODE STREQUAL "first")
     if(NOT EXISTS "${DATA}/events/mein-event/event.json")

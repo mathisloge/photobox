@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include <Pbox/Core/AsioExecutor.hpp>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Devices/Cups/CupsPrinter.hpp>
@@ -25,11 +26,13 @@
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Settings/PhotoboxConfig.hpp>
 #include <Pbox/Settings/SettingsStore.hpp>
+#include <Pbox/Storage/EventStorage.hpp>
 #include <Pbox/Ui/Backend.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/QtLogging.hpp>
 #include <QtQml/qqmlextensionplugin.h>
+#include "StorageTargets.hpp"
 
 Q_IMPORT_QML_PLUGIN(Photobox_GuestPlugin)
 Q_IMPORT_QML_PLUGIN(Photobox_BridgePlugin)
@@ -195,12 +198,15 @@ int run(int argc, char *argv[])
     Pbox::AsioExecutor camera_thread{"pbox-camera"};
     // CUPS calls block as well, and must not hold up the camera.
     Pbox::AsioExecutor printer_thread{"pbox-printer"};
+    // Photos are written here, so a slow USB stick never holds up the core.
+    Pbox::AsioExecutor storage_thread{"pbox-storage"};
     const Pbox::Runtime runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}};
 
     // Created only after the guard below exists, so a failure while building
     // one of them still shuts down the parts that were already built.
     std::unique_ptr<Pbox::Camera> camera;
     std::unique_ptr<Pbox::Printer> printer;
+    std::unique_ptr<Pbox::EventStorage> storage;
     std::optional<Pbox::Photobox> photobox;
 
     // Everything that calls into the view model or the bridge stops before
@@ -220,6 +226,11 @@ int run(int argc, char *argv[])
         if (printer != nullptr)
         {
             stdexec::sync_wait(printer->shutdown());
+        }
+        // The box keeps its photos through the storage, so it goes after the box as well.
+        if (storage != nullptr)
+        {
+            stdexec::sync_wait(storage->shutdown());
         }
         if (camera != nullptr)
         {
@@ -246,8 +257,13 @@ int run(int argc, char *argv[])
                                                 Pbox::CupsPrinterOptions{.destination = printer_settings->destination,
                                                                          .options = printer_settings->options});
     }
-    photobox.emplace(
-        runtime, Pbox::PhotoboxDevices{.camera = *camera, .printer = printer.get()}, std::move(prepared.config));
+    storage = std::make_unique<Pbox::EventStorage>(
+        Pbox::ExecutorScheduler{storage_thread},
+        Pbox::EventStorageOptions{.event_folder = settings.eventFolder(), .event_id = settings.currentEventId()},
+        Pbox::makeStorageTargets(settings.box().storage));
+    photobox.emplace(runtime,
+                     Pbox::PhotoboxDevices{.camera = *camera, .printer = printer.get(), .storage = storage.get()},
+                     std::move(prepared.config));
 
     int exit_code{EXIT_FAILURE};
     {

@@ -64,9 +64,15 @@ bool isTargetId(std::string_view id)
 void validateWebDav(std::vector<SettingsProblem> &problems, const std::string &path, const WebDavSettings &webdav)
 {
     const std::string_view url = webdav.url;
-    const auto scheme = url.starts_with("https://")  ? std::string_view{"https://"}
-                        : url.starts_with("http://") ? std::string_view{"http://"}
-                                                     : std::string_view{};
+    std::string_view scheme;
+    for (const std::string_view candidate : {"https://", "http://"})
+    {
+        if (url.starts_with(candidate))
+        {
+            scheme = candidate;
+            break;
+        }
+    }
     if (scheme.empty())
     {
         add(problems, path + ".url", "must start with https:// or http://");

@@ -10,6 +10,8 @@ another one, for example a USB stick.
   events/
     <event id>/
       event.json        settings of one occasion
+      photos/           every photo and collage of the event
+      uploads.txt       copies still waiting for a storage target
 ```
 
 The files can be edited by hand while the box is stopped. The box does not

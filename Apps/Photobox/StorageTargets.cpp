@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "StorageTargets.hpp"
+#include <array>
+#include <exception>
+#include <memory>
+#include <string>
+#include <Pbox/Devices/WebDav/WebDavTarget.hpp>
+#include <Pbox/Logging/Logger.hpp>
+
+DEFINE_LOGGER(storage_targets);
+
+namespace Pbox
+{
+namespace
+{
+/// A built target and where it uploads to, for the log.
+struct BuiltTarget
+{
+    std::unique_ptr<StorageTarget> target;
+    std::string where;
+};
+
+/// Builds a target from an entry of its own kind. Entries of other kinds give no target.
+using TargetKind = BuiltTarget (*)(const StorageTargetSettings &settings);
+
+BuiltTarget webdav(const StorageTargetSettings &settings)
+{
+    if (not settings.webdav.has_value())
+    {
+        return {};
+    }
+    const auto &webdav = *settings.webdav;
+    return {.target = std::make_unique<WebDavTarget>(
+                WebDavOptions{.url = webdav.url, .user = webdav.user, .password = webdav.password}),
+            .where = webdav.url};
+}
+
+// A new kind of target adds its settings and one function here.
+constexpr std::array<TargetKind, 1> kTargetKinds{&webdav};
+} // namespace
+
+std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSettings> &settings)
+{
+    std::vector<NamedTarget> targets;
+    for (const auto &entry : settings)
+    {
+        for (const auto kind : kTargetKinds)
+        {
+            try
+            {
+                auto built = kind(entry);
+                if (built.target != nullptr)
+                {
+                    LOG_INFO(logger_storage_targets(), "Uploading to {} ({})", entry.id, built.where);
+                    targets.emplace_back(entry.id, std::move(built.target));
+                }
+            }
+            catch (const std::exception &error)
+            {
+                LOG_WARNING(logger_storage_targets(),
+                            "Settings: the storage target {} is left out: {}",
+                            entry.id,
+                            error.what());
+            }
+        }
+    }
+    return targets;
+}
+} // namespace Pbox
