@@ -21,6 +21,9 @@ TestCase {
         property int lockedSeconds: 0
         property bool pinSet: true
         property bool boxBroken: false
+        property bool eventBroken: false
+        property bool repairNeeded: false
+        property var appliedWith: undefined
         property bool busy: false
         property bool waitingForGuests: false
         property var problems: []
@@ -41,8 +44,9 @@ TestCase {
         function touch() {
             touches += 1;
         }
-        function applyEvent() {
+        function applyEvent(replace) {
             applies += 1;
+            appliedWith = replace;
         }
         function lock() {
             unlocked = false;
@@ -83,6 +87,9 @@ TestCase {
 
     function init() {
         stubAdmin.busy = false;
+        stubAdmin.eventBroken = false;
+        stubAdmin.repairNeeded = false;
+        stubAdmin.appliedWith = undefined;
         stubAdmin.unlocked = true;
         stubAdmin.pinSet = true;
         stubAdmin.problems = [];
@@ -226,6 +233,33 @@ TestCase {
         compare(findChild(overlay.contentItem, "setPin").enabled, false);
         stubAdmin.busy = false;
         compare(eventPage.enabled, true);
+    }
+
+    // Without a readable box.json the PIN is unknown, so the menu must not open by itself.
+    function test_a_box_file_that_cannot_be_read_keeps_the_menu_shut() {
+        stubAdmin.unlocked = false;
+        stubAdmin.pinSet = false;
+        stubAdmin.repairNeeded = true;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        compare(stubAdmin.unlocked, false);
+        compare(findChild(overlay.contentItem, "repairNeeded").visible, true);
+        compare(findChild(overlay.contentItem, "pinPad").visible, false);
+    }
+
+    function test_a_broken_event_is_replaced_only_when_ticked() {
+        stubAdmin.eventBroken = true;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        compare(findChild(overlay.contentItem, "brokenBanner").visible, true);
+        const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
+        mouseClick(apply);
+        compare(stubAdmin.appliedWith, false);
+        mouseClick(findChild(overlay.contentItem, "replaceBroken"));
+        mouseClick(apply);
+        compare(stubAdmin.appliedWith, true);
     }
 
     function test_locking_closes_the_menu() {

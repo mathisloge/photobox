@@ -55,6 +55,10 @@ struct SettingsSnapshot
     /// What was wrong in the files at start, or what the last apply left.
     std::vector<SettingsProblem> problems;
     bool box_broken{false};
+    /// True while the current event's file could not be read and is kept until the admin replaces it.
+    bool event_broken{false};
+    /// The PIN that opens the admin. Empty opens it at once. Nothing keeps it shut until box.json is fixed by hand.
+    std::optional<std::string> menu_pin;
 };
 
 /**
@@ -112,9 +116,9 @@ class BoxController
      *
      * Problems that remain after saving, such as a missing template, come
      * back too. When the buzzers' sessions changed, the box pauses once so
-     * their lights follow.
+     * their lights follow. A broken event file is only replaced on purpose.
      */
-    ApplySender applyEvent(EventSettings event);
+    ApplySender applyEvent(EventSettings event, BrokenFile broken = BrokenFile::Keep);
     /**
      * Saves the box layer. A change to a device rebuilds all of them once the guests are done.
      *
@@ -137,7 +141,7 @@ class BoxController
 
     /// Runs one change at a time and refuses another meanwhile. Runs on the settings thread.
     exec::task<std::vector<SettingsProblem>> exclusive(exec::task<Outcome> change);
-    exec::task<Outcome> applyEventNow(EventSettings event);
+    exec::task<Outcome> applyEventNow(EventSettings event, BrokenFile broken);
     exec::task<Outcome> applyBoxNow(BoxSettings box, BrokenFile broken);
     exec::task<Outcome> switchEventNow(std::string id, BrokenFile broken);
     exec::task<Outcome> createEventNow(std::string name,

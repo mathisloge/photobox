@@ -144,7 +144,17 @@ bool AdminViewModel::unlocked() const
 
 bool AdminViewModel::pinSet() const
 {
-    return not saved_.box.admin_pin.empty();
+    return saved_.menu_pin.has_value() and not saved_.menu_pin->empty();
+}
+
+bool AdminViewModel::repairNeeded() const
+{
+    return not saved_.menu_pin.has_value();
+}
+
+bool AdminViewModel::eventBroken() const
+{
+    return saved_.event_broken;
 }
 
 int AdminViewModel::lockedSeconds() const
@@ -332,7 +342,12 @@ bool AdminViewModel::unlock(const QString &pin)
     {
         return false;
     }
-    const auto &expected = saved_.box.admin_pin;
+    // A box.json that cannot be read gives no PIN to check against, so nothing opens the menu then.
+    if (not saved_.menu_pin.has_value())
+    {
+        return false;
+    }
+    const auto &expected = *saved_.menu_pin;
     // A fresh box has no PIN yet, so the admin opens and asks for one.
     if (expected.empty() or samePin(pin.toStdString(), expected))
     {
@@ -367,7 +382,7 @@ void AdminViewModel::lock()
     }
 }
 
-void AdminViewModel::applyEvent()
+void AdminViewModel::applyEvent(bool replace_broken)
 {
     touch();
     // A date that does not parse would be saved as the old one, so nothing is applied while it stands.
@@ -377,7 +392,7 @@ void AdminViewModel::applyEvent()
     }
     auto event = draft_;
     event.sessions = sessions_.sessions();
-    run(Change::Event, controller_.applyEvent(std::move(event)));
+    run(Change::Event, controller_.applyEvent(std::move(event), brokenFile(replace_broken)));
 }
 
 void AdminViewModel::discard()

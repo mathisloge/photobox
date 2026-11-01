@@ -43,6 +43,7 @@ photobox_add_tests(
     SOURCES
         Tests/BoxController.test.cpp
         Tests/FakeDevices.hpp
+        Tests/Peripherals.test.cpp
         Tests/StorageTargets.test.cpp
     LIBS Photobox::Box Photobox::Storage Photobox::TestSupport
 )

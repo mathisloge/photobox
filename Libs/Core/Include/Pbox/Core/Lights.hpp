@@ -18,8 +18,8 @@ namespace Pbox
  *
  * It tells guests what a press of that buzzer does right now, so it follows
  * the same rules as Photobox::trigger(). An empty session id means no session
- * lists the buzzer, so a press never does anything. While the box is paused,
- * a buzzer that could only start a session stays dark.
+ * lists the buzzer, so a press never does anything. While the box is paused
+ * or held for the admin, a buzzer that could only start a session stays dark.
  */
 BuzzerLight buzzerLight(const GuestState &state, std::string_view session_id);
 

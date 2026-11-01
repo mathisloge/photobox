@@ -359,9 +359,49 @@ TEST_CASE("a locked menu changes nothing", "[admin]")
     REQUIRE_FALSE(f.admin.pinSet());
 }
 
+TEST_CASE("a box file with mistakes still asks for its PIN", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"admin_pin": "2468", "phone_download": {"address": "ftp://x"}})");
+    }};
+    REQUIRE(f.admin.boxBroken());
+    REQUIRE(f.admin.pinSet());
+    REQUIRE_FALSE(f.admin.unlock(QString{}));
+    REQUIRE(f.admin.unlock(QStringLiteral("2468")));
+}
+
+TEST_CASE("a box file that cannot be read opens for no PIN", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) { writeText(root / "box.json", R"({"admin_pin": "2468",)"); }};
+    REQUIRE(f.admin.repairNeeded());
+    REQUIRE_FALSE(f.admin.unlock(QString{}));
+    REQUIRE_FALSE(f.admin.unlock(QStringLiteral("2468")));
+    REQUIRE_FALSE(f.admin.unlocked());
+}
+
+TEST_CASE("a broken event file is replaced only on purpose", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "mein-event"})");
+        writeText(root / "events" / "mein-event" / "event.json", R"({"name": "Fest", "countdown": "x"})");
+    }};
+    REQUIRE(f.admin.eventBroken());
+    f.admin.setCountdown(5);
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
+    REQUIRE(f.admin.eventBroken());
+    f.admin.setCountdown(5);
+    f.admin.applyEvent(true);
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
+    REQUIRE_FALSE(f.admin.eventBroken());
+}
+
 TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")
 {
-    AdminRig f{[](const fs::path &root) { writeText(root / "box.json", "{"); }};
+    AdminRig f{
+        [](const fs::path &root) { writeText(root / "box.json", R"({"phone_download": {"address": "ftp://x"}})"); }};
     const auto names_the_file = [&f] {
         const auto problems = f.admin.problems();
         return std::ranges::any_of(problems, [](const QVariant &problem) {

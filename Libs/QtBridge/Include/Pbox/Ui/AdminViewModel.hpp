@@ -44,6 +44,11 @@ class AdminViewModel : public QObject
     Q_PROPERTY(bool waitingForGuests READ waitingForGuests NOTIFY waitingForGuestsChanged FINAL)
     /// True while box.json could not be read and is kept until the admin replaces it.
     Q_PROPERTY(bool boxBroken READ boxBroken NOTIFY settingsChanged FINAL)
+    /// True while the current event's file could not be read and is kept until the admin replaces it.
+    Q_PROPERTY(bool eventBroken READ eventBroken NOTIFY settingsChanged FINAL)
+    /// True while box.json cannot be read at all. Its PIN is unknown then, so the menu stays shut until it is fixed by
+    /// hand.
+    Q_PROPERTY(bool repairNeeded READ repairNeeded NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QString eventName READ eventName WRITE setEventName NOTIFY draftChanged FINAL)
     /// Written "2026-11-14", or empty for no date.
     Q_PROPERTY(QString eventDate READ eventDate WRITE setEventDate NOTIFY draftChanged FINAL)
@@ -93,6 +98,8 @@ class AdminViewModel : public QObject
     bool busy() const;
     bool waitingForGuests() const;
     bool boxBroken() const;
+    bool eventBroken() const;
+    bool repairNeeded() const;
     QString eventName() const;
     void setEventName(const QString &name);
     QString eventDate() const;
@@ -111,10 +118,15 @@ class AdminViewModel : public QObject
     QVariantList problems() const;
     QVariantMap fieldProblems() const;
 
-    /// Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
+    /**
+     * Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
+     *
+     * A broken box.json still asks for the PIN it holds. One that cannot be read opens for nothing.
+     */
     Q_INVOKABLE bool unlock(const QString &pin);
     Q_INVOKABLE void lock();
-    Q_INVOKABLE void applyEvent();
+    /// Saves and applies the event draft. A broken event file is only replaced when the admin said so.
+    Q_INVOKABLE void applyEvent(bool replace_broken = false);
     /// Brings back the saved values.
     Q_INVOKABLE void discard();
     Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);

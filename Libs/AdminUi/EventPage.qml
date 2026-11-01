@@ -150,7 +150,7 @@ ScrollView {
             }
         }
         Label {
-            text: qsTr("Nicht übernommene Änderungen gehen beim Wechseln verloren.")
+            text: qsTr("Nicht übernommene Änderungen gehen beim Wechseln und beim Anlegen verloren.")
             opacity: 0.7
         }
 

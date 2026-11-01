@@ -209,18 +209,25 @@ void SettingsStore::open()
     }
     else if (box_presence == Presence::Present)
     {
+        // A box.json from before it held passwords is made private now, broken or not, because that changes no
+        // content. A stick that cannot do that is no problem.
+        std::error_code ignored;
+        fs::permissions(boxFile(), kPrivateFile, ignored);
         const auto text = readText(boxFile());
         auto box = text ? parseBoxSettings(*text) : std::unexpected(problemIn({}, text.error()));
         auto box_problems = box ? validate(*box) : std::vector{std::move(box.error())};
         if (box_problems.empty())
         {
             box_ = std::move(*box);
-            // A box.json from before it held passwords is made private now. A stick that cannot do that is no problem.
-            std::error_code ignored;
-            fs::permissions(boxFile(), kPrivateFile, ignored);
         }
         else
         {
+            // The box runs on defaults, which have no PIN. The PIN of a file that only fails its checks still
+            // guards the menu. One that cannot be read leaves the menu shut until the file is fixed by hand.
+            if (box)
+            {
+                broken_box_pin_ = box->admin_pin;
+            }
             // A box file with mistakes runs on defaults, like an event file with mistakes.
             for (auto &problem : box_problems)
             {
@@ -244,6 +251,7 @@ void SettingsStore::open()
         else
         {
             std::ranges::move(event.error(), std::back_inserter(problems_));
+            event_broken_ = true;
         }
         return;
     }
@@ -311,6 +319,20 @@ bool SettingsStore::boxBroken() const noexcept
     return box_broken_;
 }
 
+bool SettingsStore::eventBroken() const noexcept
+{
+    return event_broken_;
+}
+
+std::optional<std::string> SettingsStore::menuPin() const
+{
+    if (not box_broken_)
+    {
+        return box_.admin_pin;
+    }
+    return broken_box_pin_;
+}
+
 std::optional<SettingsProblem> SettingsStore::keepsBrokenBox(BrokenFile broken) const
 {
     if (box_broken_ and broken == BrokenFile::Keep)
@@ -372,9 +394,15 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveBox(BoxSett
     return {};
 }
 
-std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(EventSettings event)
+std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(EventSettings event, BrokenFile broken)
 {
     const auto file = relativeEventFile(box_.current_event);
+    // The defaults shown for a broken event would otherwise replace the hand-made one for good.
+    if (event_broken_ and broken == BrokenFile::Keep)
+    {
+        return std::unexpected(std::vector{
+            problemIn(file, "has mistakes or could not be read, and is kept until it is replaced on purpose")});
+    }
     auto problems = validate(event);
     if (not problems.empty())
     {
@@ -397,6 +425,7 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(Event
         return std::unexpected(std::vector{problemIn(file, error.code().message())});
     }
     event_ = std::move(event);
+    event_broken_ = false;
     forgetProblemsOf(problems_, file);
     return {};
 }
@@ -497,6 +526,7 @@ std::expected<std::string, std::vector<SettingsProblem>> SettingsStore::createEv
         box_ = std::move(box);
         event_ = std::move(event);
         box_broken_ = false;
+        event_broken_ = false;
         problems_.clear();
         return id;
     }
@@ -530,6 +560,7 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::switchEvent(std
     box_ = std::move(box);
     event_ = std::move(*event);
     box_broken_ = false;
+    event_broken_ = false;
     problems_.clear();
     return {};
 }

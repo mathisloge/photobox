@@ -27,9 +27,10 @@ Popup {
     closePolicy: Popup.NoAutoClose
     padding: 24
 
-    // A fresh box has no PIN yet, so the menu opens at once and asks for one.
+    // A fresh box has no PIN yet, so the menu opens at once and asks for one. A box.json that cannot be read
+    // never opens it this way, because its PIN is unknown.
     onOpened: {
-        if (!overlay.admin.pinSet)
+        if (!overlay.admin.pinSet && !overlay.admin.repairNeeded)
             overlay.admin.unlock("");
     }
     // Closing locks it again, so the next person needs the PIN and sees nothing of the last one's.
@@ -63,6 +64,7 @@ Popup {
             anchors.centerIn: parent
             visible: !overlay.admin.unlocked
             lockedSeconds: overlay.admin.lockedSeconds
+            repairNeeded: overlay.admin.repairNeeded
             onEntered: pin => lockScreen.wrongPin = !overlay.admin.unlock(pin)
             onBack: overlay.close()
         }
@@ -78,16 +80,24 @@ Popup {
                 visible: overlay.admin.waitingForGuests
                 text: qsTr("Wartet, bis die Gäste fertig sind …")
             }
+            // A broken file is kept until the admin allows replacing it. "Übernehmen" writes the event's file,
+            // the PIN and switching or creating an event write box.json.
             RowLayout {
                 objectName: "brokenBanner"
-                visible: overlay.admin.boxBroken
+                visible: overlay.admin.boxBroken || overlay.admin.eventBroken
                 Label {
+                    visible: overlay.admin.boxBroken
                     text: qsTr("box.json konnte nicht gelesen werden")
                     color: "red"
                 }
-                // Only these changes write box.json. Applying the event's own values leaves it alone.
+                Label {
+                    visible: overlay.admin.eventBroken
+                    text: qsTr("Die Datei dieses Events konnte nicht gelesen werden")
+                    color: "red"
+                }
                 CheckBox {
-                    text: qsTr("Ersetzen beim Festlegen der PIN und beim Wechseln oder Anlegen eines Events")
+                    objectName: "replaceBroken"
+                    text: qsTr("Beim nächsten Speichern ersetzen")
                     checked: overlay.replaceBroken
                     onToggled: overlay.replaceBroken = checked
                 }
@@ -156,7 +166,7 @@ Popup {
                 Button {
                     text: qsTr("Übernehmen")
                     enabled: !overlay.admin.busy
-                    onClicked: overlay.admin.applyEvent()
+                    onClicked: overlay.admin.applyEvent(overlay.replaceBroken)
                 }
                 Button {
                     text: qsTr("Verwerfen")

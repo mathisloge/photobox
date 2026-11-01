@@ -46,6 +46,12 @@ TestCase {
         compare(findChild(lock, "wrongPin").text, "");
     }
 
+    function test_a_box_file_that_cannot_be_read_shows_no_pad() {
+        const lock = createTemporaryObject(lockComponent, testCase, { repairNeeded: true });
+        compare(findChild(lock, "repairNeeded").visible, true);
+        compare(findChild(lock, "pinPad").visible, false);
+    }
+
     function test_the_keys_stay_put_when_a_message_shows() {
         const lock = createTemporaryObject(lockComponent, testCase);
         const before = keyPosition(lock);

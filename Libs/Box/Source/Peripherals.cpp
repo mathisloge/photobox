@@ -31,6 +31,10 @@ void cameraLight(BuiltDevices &peripherals, const EspHomeSettings &settings)
     if (peripherals.camera_light != nullptr)
     {
         LOG_WARNING(logger_peripherals(), "Settings: only one camera light is used, so {} is left out", settings.id);
+        peripherals.left_out.push_back({.name = settings.id,
+                                        .kind = DeviceKind::CameraLight,
+                                        .health = DeviceHealth::Error,
+                                        .detail = "only one camera light is used"});
         return;
     }
     peripherals.camera_light = std::make_unique<EspHomeCameraLight>(EspHomeOptions{.url = settings.url});

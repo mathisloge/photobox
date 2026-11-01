@@ -65,12 +65,22 @@ class SettingsStore
     /**
      * What is wrong in the files, with paths relative to the root.
      *
-     * Filled while opening and by a failed switch. A successful save forgets
-     * the problems of the file it replaced.
+     * Filled while opening. A failed save or switch only returns its own
+     * problems. A successful save forgets the problems of the file it replaced.
      */
     std::span<const SettingsProblem> problems() const noexcept;
     /// True when box.json was there but could not be read. The box then runs on defaults.
     bool boxBroken() const noexcept;
+    /// True when the current event's file was there but could not be read. The event then runs on defaults.
+    bool eventBroken() const noexcept;
+    /**
+     * The PIN that opens the admin menu. Empty opens it at once, so a fresh box can be set up.
+     *
+     * A box.json with mistakes runs on defaults, which have no PIN, so the PIN
+     * it holds still counts. Nothing means box.json could not be read at all,
+     * and the menu stays shut until the file is fixed by hand.
+     */
+    std::optional<std::string> menuPin() const;
 
     /**
      * Saves the box layer. Checks it first.
@@ -84,9 +94,11 @@ class SettingsStore
     /**
      * Saves the current event. Checks it first.
      *
-     * @returns the problems when it is invalid or cannot be written. Nothing changes then.
+     * @returns the problems when it is invalid, when its file is broken and
+     * not to be replaced, or when it cannot be written. Nothing changes then.
      */
-    std::expected<void, std::vector<SettingsProblem>> saveEvent(EventSettings event);
+    std::expected<void, std::vector<SettingsProblem>> saveEvent(EventSettings event,
+                                                                BrokenFile broken = BrokenFile::Keep);
     /// Newest first, events without a date last.
     std::vector<EventSummary> events() const;
     /**
@@ -126,5 +138,8 @@ class SettingsStore
     EventSettings event_;
     std::vector<SettingsProblem> problems_;
     bool box_broken_{false};
+    bool event_broken_{false};
+    // The PIN a broken box.json still holds, when it could be read.
+    std::optional<std::string> broken_box_pin_;
 };
 } // namespace Pbox

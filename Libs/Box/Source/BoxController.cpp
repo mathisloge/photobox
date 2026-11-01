@@ -120,9 +120,10 @@ SettingsSnapshot BoxController::snapshot() const
     return snapshot_;
 }
 
-ApplySender BoxController::applyEvent(EventSettings event)
+ApplySender BoxController::applyEvent(EventSettings event, BrokenFile broken)
 {
-    return scope_.nest(stdexec::starts_on(options_.settings_thread, exclusive(applyEventNow(std::move(event)))));
+    return scope_.nest(
+        stdexec::starts_on(options_.settings_thread, exclusive(applyEventNow(std::move(event), broken))));
 }
 
 ApplySender BoxController::applyBox(BoxSettings box, BrokenFile broken)
@@ -180,9 +181,9 @@ exec::task<bool> BoxController::detach()
                         stdexec::upon_stopped([] { return false; }));
 }
 
-exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event)
+exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event, BrokenFile broken)
 {
-    if (auto saved = store_.saveEvent(std::move(event)); not saved)
+    if (auto saved = store_.saveEvent(std::move(event), broken); not saved)
     {
         co_return std::move(saved.error());
     }
@@ -291,9 +292,19 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     }
     catch (...)
     {
-        // The box must not stay paused for good, so it gets whatever devices there are.
+        // The box must not stay paused for good, so it gets whatever devices there are, with the event the store
+        // now names as far as it can be prepared, and buzzers that start sessions again.
         LOG_ERROR(logger_box(), "The devices could not be set up again: {}", describeError(std::current_exception()));
+        try
+        {
+            photobox_->configure(prepare(devices_).config);
+        }
+        catch (...)
+        {
+            LOG_ERROR(logger_box(), "The event could not be prepared either, so the box keeps the one it had");
+        }
         photobox_->attachDevices(devices_.services(buzzer_sessions_));
+        connectPresses(devices_);
         throw;
     }
 }
@@ -530,6 +541,8 @@ void BoxController::publishSnapshot(std::vector<SettingsProblem> problems)
                  .event_id = store_.currentEventId(),
                  .events = std::move(events),
                  .problems = std::move(problems),
-                 .box_broken = store_.boxBroken()};
+                 .box_broken = store_.boxBroken(),
+                 .event_broken = store_.eventBroken(),
+                 .menu_pin = store_.menuPin()};
 }
 } // namespace Pbox

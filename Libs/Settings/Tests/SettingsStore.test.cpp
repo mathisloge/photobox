@@ -411,8 +411,65 @@ TEST_CASE("saving forgets the problem it fixed", "[settings][store]")
     writeText(eventFile(dir, "mein-event"), R"({"countdown": "x"})");
     Pbox::SettingsStore store{dir.path()};
     REQUIRE(store.problems().size() == 1);
-    REQUIRE(store.saveEvent(Pbox::EventSettings{}).has_value());
+    REQUIRE(store.saveEvent(Pbox::EventSettings{}, Pbox::BrokenFile::Replace).has_value());
     REQUIRE(store.problems().empty());
+    REQUIRE_FALSE(store.eventBroken());
+}
+
+TEST_CASE("a broken event file is kept until it is replaced on purpose", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    const std::string hand_made = R"({"name": "Fest", "countdown": "x"})";
+    writeText(eventFile(dir, "mein-event"), hand_made);
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.eventBroken());
+    // The defaults shown for it must not replace the hand-made file.
+    const auto saved = store.saveEvent(Pbox::EventSettings{});
+    REQUIRE_FALSE(saved.has_value());
+    REQUIRE(saved.error().front().file == fs::path{"events/mein-event/event.json"});
+    REQUIRE(contentOf(eventFile(dir, "mein-event")) == hand_made);
+}
+
+TEST_CASE("a box file with mistakes still asks for its PIN", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    writeText(dir.path() / "box.json", R"({"admin_pin": "2468", "phone_download": {"address": "ftp://x"}})");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE(store.box().admin_pin.empty());
+    REQUIRE(store.menuPin() == std::optional<std::string>{"2468"});
+}
+
+TEST_CASE("a box file that cannot be read keeps the menu shut", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    writeText(dir.path() / "box.json", R"({"admin_pin": "2468",)");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE_FALSE(store.menuPin().has_value());
+}
+
+TEST_CASE("a box file that loads gives its own PIN", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    writeText(dir.path() / "box.json", R"({"admin_pin": "2468"})");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.menuPin() == std::optional<std::string>{"2468"});
+}
+
+TEST_CASE("a broken box file is made private too", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    const auto file = dir.path() / "box.json";
+    writeText(file, R"({"wifi": {"ssid": "", "password": "geheim12"}})");
+    fs::permissions(file,
+                    fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read);
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE((fs::status(file).permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
 }
 
 TEST_CASE("a failed box write removes only the half-created event", "[settings][store]")
