@@ -131,13 +131,15 @@ ScrollView {
             }
             // A port is a number, not an amount, so it shows without the locale's thousands separator.
             SpinBox {
+                id: portBox
                 objectName: "downloadPort"
                 from: 1
                 to: 65535
                 editable: true
                 value: page.box.downloadPort
                 textFromValue: value => value.toString()
-                valueFromText: text => parseInt(text, 10)
+                // An emptied field gives the lowest port, not a value that is no number.
+                valueFromText: text => parseInt(text, 10) || portBox.from
                 onValueModified: page.box.downloadPort = value
             }
             FieldProblem {

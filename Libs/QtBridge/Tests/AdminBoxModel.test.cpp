@@ -43,6 +43,7 @@ TEST_CASE("a box change that is refused leaves the event unsaved", "[admin][box]
     AdminRig f;
     auto &box = *f.admin.box();
     box.setDownloadEnabled(true);
+    box.setDownloadPort(80);
     box.setDownloadAddress(QStringLiteral("ftp://x"));
     f.admin.setCountdown(5);
     f.admin.apply();
@@ -52,6 +53,23 @@ TEST_CASE("a box change that is refused leaves the event unsaved", "[admin][box]
     // Both drafts stay, so the admin can fix the address and apply again.
     REQUIRE(f.admin.countdown() == 5);
     REQUIRE(box.downloadAddress() == QStringLiteral("ftp://x"));
+}
+
+TEST_CASE("a saved box keeps the event's edits when the event is refused", "[admin][box]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    box.setWifiEnabled(true);
+    box.setWifiSsid(QStringLiteral("Photobox"));
+    f.admin.setCountdown(99);
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
+    // The event's draft stays for fixing, next to its problem.
+    REQUIRE(f.admin.countdown() == 99);
+    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
+    REQUIRE_FALSE(box.changed(f.rig.controller.snapshot().box));
 }
 
 TEST_CASE("a box change and an event change apply together", "[admin][box]")

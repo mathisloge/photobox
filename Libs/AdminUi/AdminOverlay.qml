@@ -124,6 +124,7 @@ Popup {
 
             TabBar {
                 id: tabs
+                objectName: "tabs"
                 Layout.fillWidth: true
                 TabButton {
                     text: qsTr("Event")
@@ -181,6 +182,7 @@ Popup {
                     }
                 }
                 StatusPage {
+                    objectName: "statusPage"
                     admin: overlay.admin
                 }
             }

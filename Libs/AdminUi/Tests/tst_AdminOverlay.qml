@@ -273,6 +273,19 @@ TestCase {
         compare(stubAdmin.appliedWith, true);
     }
 
+    // The placeholders come from a Repeater, so each tab must still show its own page.
+    function test_each_tab_shows_its_page() {
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        const tabs = findChild(overlay.contentItem, "tabs");
+        tabs.currentIndex = 2;
+        tryCompare(findChild(overlay.contentItem, "wifiPage"), "visible", true);
+        tabs.currentIndex = 7;
+        tryCompare(findChild(overlay.contentItem, "statusPage"), "visible", true);
+        compare(findChild(overlay.contentItem, "wifiPage").visible, false);
+    }
+
     function test_locking_closes_the_menu() {
         const overlay = createTemporaryObject(overlayComponent, testCase);
         overlay.open();

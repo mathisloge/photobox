@@ -582,7 +582,11 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     // Taken before the reload, so the problems are built once for the whole change.
     const bool problems_changed = problems != problems_;
     problems_ = std::move(problems);
-    if (saved and change != Change::Box)
+    // A box that was saved with an event that was refused keeps the event's edits, so they can be fixed.
+    const bool event_saved = snapshot.event != saved_.event or snapshot.event_id != saved_.event_id or
+                             snapshot.event_broken != saved_.event_broken;
+    const bool keeps_event_draft = change == Change::Box or (change == Change::BoxThenEvent and not event_saved);
+    if (saved and not keeps_event_draft)
     {
         reload();
     }
@@ -596,7 +600,8 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         // A broken box.json that was replaced holds only defaults now, so the device pages start from them.
         const bool replaced = saved_.box_broken and not snapshot.box_broken;
         saved_ = snapshot;
-        if (replaced)
+        // The box draft was saved as a whole then, so it starts from the saved box again.
+        if (replaced or change == Change::BoxThenEvent)
         {
             box_.reset(saved_.box);
         }
