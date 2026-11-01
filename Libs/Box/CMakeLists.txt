@@ -38,6 +38,7 @@ target_link_libraries(
         Photobox::EspHome
         Photobox::Download
         Photobox::Logging2
+        Photobox::Net
 )
 
 photobox_add_tests(

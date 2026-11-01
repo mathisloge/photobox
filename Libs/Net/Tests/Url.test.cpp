@@ -35,3 +35,17 @@ TEST_CASE("segments are percent-encoded", "[net][url]")
     REQUIRE(Pbox::encodeSegment("Status Light") == "Status%20Light");
     REQUIRE(Pbox::encodeSegment("a-b_c.d~e") == "a-b_c.d~e");
 }
+
+TEST_CASE("an address is shown without its user and password", "[net][url]")
+{
+    REQUIRE(Pbox::withoutUserInfo("ipp://admin:geheim@10.0.0.5/ipp/print") == "ipp://10.0.0.5/ipp/print");
+    REQUIRE(Pbox::withoutUserInfo("selphy") == "selphy");
+    REQUIRE(Pbox::withoutUserInfo("ipp://drucker.local/ipp/print") == "ipp://drucker.local/ipp/print");
+}
+
+TEST_CASE("a broken address loses its user and password too", "[net][url]")
+{
+    const auto shown = Pbox::withoutUserInfo("ipp://admin:geh[eim@10.0.0.5/ipp/print");
+    REQUIRE_FALSE(shown.contains("geh"));
+    REQUIRE_FALSE(shown.contains("admin"));
+}

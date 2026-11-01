@@ -22,7 +22,7 @@ namespace Pbox
  *
  * Printers CUPS only found on the network are left out, because the box
  * prints to queues set up with CUPS's own tools. Without CUPS, or when it
- * does not answer, the list is empty. A stop ends the wait early.
+ * does not answer, the list is empty. A stop ends the wait early and gives an empty list.
  */
 std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std::stop_token stop = {});
 
@@ -31,7 +31,7 @@ std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std:
  *
  * @param destination A CUPS queue name, or an IPP address for a printer CUPS does not know.
  * @param timeout How long each step may wait on the printer.
- * @returns the sizes, or why the printer could not be asked. A stop ends the wait early.
+ * @returns the sizes, or why the printer could not be asked. A stop ends the wait early and is told as a failure.
  */
 std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::string &destination,
                                                                   std::chrono::milliseconds timeout,

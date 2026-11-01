@@ -5,6 +5,7 @@
 #pragma once
 #include <QObject>
 #include <QPointer>
+#include <concepts>
 #include <cstdint>
 #include <exception>
 #include <functional>
@@ -53,6 +54,8 @@ template <class Sender, class OnValue, class OnEnded>
 void spawnOnGui(
     exec::async_scope &scope, const GuiDispatcher &dispatcher, Sender &&sender, OnValue on_value, OnEnded on_ended)
 {
+    // A failure and a stop each post their own copy of on_ended.
+    static_assert(std::copy_constructible<OnEnded>, "on_ended is copied for the failure and for the stop");
     scope.spawn(std::forward<Sender>(sender) |
                 stdexec::then([dispatcher, on_value = std::move(on_value)](auto value) mutable noexcept {
                     dispatcher.post([on_value = std::move(on_value), value = std::move(value)]() mutable {

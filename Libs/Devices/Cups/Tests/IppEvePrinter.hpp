@@ -88,12 +88,6 @@ inline bool accepts(int port)
     return connected;
 }
 
-/**
- * CUPS's own IPP printer simulator, run for one test.
- *
- * It keeps every document it receives in a temporary folder, so a test can
- * look at what was printed without a CUPS daemon or a real printer.
- */
 // CUPS reads the server from the environment on every thread, while cupsSetServer() only sets the calling one.
 class CupsServerForTest
 {
@@ -112,6 +106,12 @@ class CupsServerForTest
     }
 };
 
+/**
+ * CUPS's own IPP printer simulator, run for one test.
+ *
+ * It keeps every document it receives in a temporary folder, so a test can
+ * look at what was printed without a CUPS daemon or a real printer.
+ */
 class IppEvePrinter
 {
   public:

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <format>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <Pbox/Devices/Cups/Queues.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -70,6 +71,15 @@ TEST_CASE("a printer lists its paper sizes with the options to print on them", "
         REQUIRE(paper.label.contains("randlos") == paper.borderless);
         REQUIRE(paper.options.contains("media-col"));
     }
+}
+
+TEST_CASE("a stopped listing gives no paper sizes", "[cups][queues]")
+{
+    const Pbox::Testing::IppEvePrinter ipp;
+    std::stop_source stop;
+    stop.request_stop();
+    const auto sizes = Pbox::listPaperSizes(ipp.uri(), 5s, stop.get_token());
+    REQUIRE_FALSE(sizes.has_value());
 }
 
 TEST_CASE("a queue CUPS does not know is not set up", "[cups][queues]")

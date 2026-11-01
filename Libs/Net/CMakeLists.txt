@@ -23,7 +23,11 @@ target_sources(
         Source/Resolve.cpp
         Source/Url.cpp
 )
-target_link_libraries(PhotoboxNet PUBLIC Boost::headers STDEXEC::stdexec)
+target_link_libraries(
+    PhotoboxNet
+    PUBLIC Boost::headers STDEXEC::stdexec
+    PRIVATE Boost::url
+)
 
 photobox_add_tests(
     NetTests

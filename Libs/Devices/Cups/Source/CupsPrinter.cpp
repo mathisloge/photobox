@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 #include <Pbox/Logging/Logger.hpp>
+#include <Pbox/Net/Url.hpp>
 #include "Connect.hpp"
 #include "Handles.hpp"
 
@@ -332,7 +333,7 @@ void CupsPrinter::send(const Detail::PrintRequest &request) const
         {
             cupsCancelDestJob(connection.http(), connection.dest(), job_id);
         }
-        throw std::runtime_error{std::format("The printer '{}' {}: {}", destination, step, reason)};
+        throw std::runtime_error{std::format("The printer '{}' {}: {}", withoutUserInfo(destination), step, reason)};
     };
     if (cupsStartDestDocument(
             connection.http(), connection.dest(), info.get(), job_id, "photo.jpg", CUPS_FORMAT_JPEG, 0, nullptr, 1) !=
@@ -427,11 +428,14 @@ void CupsPrinter::report(PrinterState state)
     health_ = std::move(state);
     if (health_.health == DeviceHealth::Ok)
     {
-        LOG_INFO(logger_cups_printer(), "The printer '{}' is ready", options_.destination);
+        LOG_INFO(logger_cups_printer(), "The printer '{}' is ready", withoutUserInfo(options_.destination));
     }
     else
     {
-        LOG_WARNING(logger_cups_printer(), "The printer '{}' has a problem: {}", options_.destination, health_.problem);
+        LOG_WARNING(logger_cups_printer(),
+                    "The printer '{}' has a problem: {}",
+                    withoutUserInfo(options_.destination),
+                    health_.problem);
     }
     if (changed and observer_)
     {

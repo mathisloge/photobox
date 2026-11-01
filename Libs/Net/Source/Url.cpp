@@ -6,9 +6,29 @@
 #include <algorithm>
 #include <format>
 #include <stdexcept>
+#include <boost/url/parse.hpp>
+#include <boost/url/url.hpp>
 
 namespace Pbox
 {
+std::string withoutUserInfo(std::string_view address)
+{
+    if (auto parsed = boost::urls::parse_uri(address))
+    {
+        boost::urls::url readable{*parsed};
+        readable.remove_userinfo();
+        return std::string{readable.buffer()};
+    }
+    // Too broken for the parser, but a password may still sit before the "@".
+    const auto scheme_end = address.find("://");
+    const auto at = address.find('@', scheme_end == std::string_view::npos ? 0 : scheme_end);
+    if (scheme_end == std::string_view::npos or at == std::string_view::npos)
+    {
+        return std::string{address};
+    }
+    return std::string{address.substr(0, scheme_end + 3)} + std::string{address.substr(at + 1)};
+}
+
 std::string encodeSegment(std::string_view segment)
 {
     std::string encoded;

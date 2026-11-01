@@ -162,9 +162,9 @@ void AdminBoxModel::setPrinterDestination(const QString &destination)
     // The options and sizes were the old printer's, and another printer may not know them.
     printer_.options.clear();
     paper_media_.clear();
+    // setPaper() says that the paper size changed.
     setPaper({}, {});
     Q_EMIT draftChanged();
-    Q_EMIT paperSizeChanged();
     refreshPaper();
 }
 

@@ -6,6 +6,7 @@
 #include <exception>
 #include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <Pbox/Logging/Logger.hpp>
+#include <Pbox/Net/Url.hpp>
 #include <Pbox/Storage/EventStorage.hpp>
 #include "Peripherals.hpp"
 #include "PhoneDownload.hpp"
@@ -38,7 +39,7 @@ BuiltDevices buildDevices(const DeviceContext &context)
     BuiltDevices devices;
     if (const auto &printer = context.box.printer)
     {
-        LOG_INFO(logger_devices(), "Printing to {}", printer->destination);
+        LOG_INFO(logger_devices(), "Printing to {}", withoutUserInfo(printer->destination));
         devices.printer = std::make_unique<CupsPrinter>(
             context.printer_thread,
             CupsPrinterOptions{.destination = printer->destination, .options = printer->options});

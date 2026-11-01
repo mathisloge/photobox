@@ -28,6 +28,14 @@ struct HttpAddress
  */
 HttpAddress parseHttpUrl(std::string_view url);
 
+/**
+ * The address as it may be logged or shown, without a user name and password.
+ *
+ * Anything that is no address, such as a CUPS queue name, stays as it is.
+ * An address too broken to read loses everything between "://" and "@".
+ */
+std::string withoutUserInfo(std::string_view address);
+
 /// Percent-encodes one path segment, so names with spaces or umlauts work in a request.
 std::string encodeSegment(std::string_view segment);
 } // namespace Pbox

@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <set>
 #include <stop_token>
 #include <Pbox/Logging/Logger.hpp>
 #include "Connect.hpp"
@@ -68,6 +69,11 @@ std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std:
     {
         LOG_INFO(logger_cups_queues(), "CUPS listed no printers: {}", Cups::lastCupsError());
     }
+    // Half a list would look like all the printers CUPS has.
+    if (stop.stop_requested())
+    {
+        return {};
+    }
     std::ranges::stable_partition(queues, &PrinterQueue::is_default);
     return queues;
 }
@@ -88,6 +94,7 @@ std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::str
         return std::unexpected(Cups::reasonFor(destination, "did not say what it can print"));
     }
     std::vector<PaperSize> sizes;
+    std::set<std::string> seen;
     // One pass gives every size, the borderless ones too. They are told apart by their margins.
     const int count = cupsGetDestMediaCount(connection.http(), connection.dest(), info.get(), CUPS_MEDIA_FLAGS_DEFAULT);
     for (int i = 0; i < count and not connection.stopped(); ++i)
@@ -95,6 +102,11 @@ std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::str
         cups_size_t size{};
         if (cupsGetDestMediaByIndex(
                 connection.http(), connection.dest(), info.get(), i, CUPS_MEDIA_FLAGS_DEFAULT, &size) == 0)
+        {
+            continue;
+        }
+        // A printer may list one media twice. The admin picks by media, so only the first counts.
+        if (not seen.insert(size.media).second)
         {
             continue;
         }
@@ -109,6 +121,11 @@ std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::str
             paper.options.emplace(options.get()[option].name, options.get()[option].value);
         }
         sizes.push_back(std::move(paper));
+    }
+    // Half a list would look like all the printer has.
+    if (connection.stopped())
+    {
+        return std::unexpected(std::string{"The listing was stopped"});
     }
     return sizes;
 }

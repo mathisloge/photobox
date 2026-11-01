@@ -9,8 +9,7 @@
 #include <format>
 #include <stdexcept>
 #include <utility>
-#include <boost/url/parse.hpp>
-#include <boost/url/url.hpp>
+#include <Pbox/Net/Url.hpp>
 
 namespace Pbox::Cups
 {
@@ -20,25 +19,9 @@ std::string lastCupsError()
     return reason != nullptr ? reason : "no reason given";
 }
 
-namespace
-{
-// An address may carry a user and a password, which must not reach the log or the admin.
-std::string withoutUserInfo(std::string_view destination)
-{
-    auto parsed = boost::urls::parse_uri(destination);
-    if (not parsed)
-    {
-        return std::string{destination};
-    }
-    boost::urls::url address{*parsed};
-    address.remove_userinfo();
-    return std::string{address.buffer()};
-}
-} // namespace
-
 std::string reasonFor(std::string_view destination, std::string_view step)
 {
-    return std::format("The printer '{}' {}: {}", withoutUserInfo(destination), step, lastCupsError());
+    return std::format("The printer '{}' {}: {}", Pbox::withoutUserInfo(destination), step, lastCupsError());
 }
 
 [[noreturn]] void fail(std::string_view destination, std::string_view step)
