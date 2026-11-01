@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -20,6 +22,11 @@ Item {
     function type(digit) {
         if (typed.length < maxDigits)
             typed += digit;
+    }
+
+    // Forgets the digits typed, so the next person starts with an empty pad.
+    function clear() {
+        typed = "";
     }
 
     implicitWidth: 360

@@ -19,6 +19,11 @@ ScrollView {
         return page.admin.problemFor(field);
     }
 
+    // Two events may share a name, so the date tells them apart.
+    function eventLabel(event) {
+        return event.date === "" ? event.name : event.name + " (" + event.date + ")";
+    }
+
     contentWidth: availableWidth
 
     ColumnLayout {
@@ -47,11 +52,9 @@ ScrollView {
             objectName: "eventDate"
             Layout.fillWidth: true
             placeholderText: "2026-11-14"
+            // Every key goes to the view model, which keeps a half typed date and blocks Apply until it parses.
             text: page.admin.eventDate
-            validator: RegularExpressionValidator {
-                regularExpression: /^$|^\d{4}-\d{2}-\d{2}$/
-            }
-            onEditingFinished: page.admin.eventDate = text
+            onTextEdited: page.admin.eventDate = text
         }
         Label {
             visible: text !== ""
@@ -69,6 +72,11 @@ ScrollView {
             value: page.admin.countdown
             onValueModified: page.admin.countdown = value
         }
+        Label {
+            visible: text !== ""
+            color: "red"
+            text: page.problem("countdown")
+        }
 
         Label {
             text: qsTr("Anzeige des Fotos in Sekunden")
@@ -81,6 +89,11 @@ ScrollView {
             value: page.admin.previewDuration
             onValueModified: page.admin.previewDuration = value
         }
+        Label {
+            visible: text !== ""
+            color: "red"
+            text: page.problem("preview_duration")
+        }
 
         Label {
             text: qsTr("Wartezeit vor dem Druck in Sekunden")
@@ -91,6 +104,11 @@ ScrollView {
             to: 60
             value: page.admin.printConfirmDelay
             onValueModified: page.admin.printConfirmDelay = value
+        }
+        Label {
+            visible: text !== ""
+            color: "red"
+            text: page.problem("print_confirm_delay")
         }
 
         MenuSeparator {
@@ -106,14 +124,30 @@ ScrollView {
                 objectName: "events"
                 Layout.fillWidth: true
                 model: page.admin.events
-                textRole: "name"
                 valueRole: "id"
+                // It starts on the running event, and follows it after a switch.
+                currentIndex: {
+                    events.count;
+                    return events.indexOfValue(page.admin.currentEvent);
+                }
+                displayText: events.currentIndex < 0 ? "" : page.eventLabel(page.admin.events[events.currentIndex])
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: events.width
+                    text: page.eventLabel(modelData)
+                    highlighted: events.highlightedIndex === index
+                }
             }
             Button {
                 text: qsTr("Wechseln")
                 enabled: events.currentValue !== undefined && events.currentValue !== page.admin.currentEvent
                 onClicked: page.admin.switchEvent(events.currentValue, page.replaceBroken)
             }
+        }
+        Label {
+            text: qsTr("Nicht übernommene Änderungen gehen beim Wechseln verloren.")
+            opacity: 0.7
         }
 
         Label {
@@ -125,17 +159,20 @@ ScrollView {
                 Layout.fillWidth: true
                 placeholderText: qsTr("Name")
             }
+            // The view model checks the date and says so under the date field.
             TextField {
                 id: newDate
                 placeholderText: "2026-11-14"
-                validator: RegularExpressionValidator {
-                    regularExpression: /^$|^\d{4}-\d{2}-\d{2}$/
-                }
             }
             Button {
                 text: qsTr("Anlegen")
                 enabled: newName.text !== ""
-                onClicked: page.admin.createEvent(newName.text, newDate.text, page.replaceBroken)
+                // The fields are cleared, so a second tap does not make the same event again.
+                onClicked: {
+                    page.admin.createEvent(newName.text, newDate.text, page.replaceBroken);
+                    newName.clear();
+                    newDate.clear();
+                }
             }
         }
     }

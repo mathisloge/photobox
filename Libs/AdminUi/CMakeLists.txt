@@ -31,6 +31,9 @@ if(BUILD_TESTING)
         AdminUiQmlTests
         PRIVATE Qt6::QuickTest Photobox::AdminUi Photobox::AdminUiPlugin
     )
+    # The tsan test preset leaves this out. ThreadSanitizer fails an internal
+    # check when Qt starts its QML loader thread again for the next test file.
+    # The C++ behind these pages is checked under tsan in QtBridgeTests.
     add_test(NAME AdminUiQmlTests COMMAND AdminUiQmlTests)
     set_tests_properties(
         AdminUiQmlTests

@@ -101,9 +101,9 @@ class BoxController
      * Called on any thread when a row changed, so the admin reads status() again.
      *
      * Set it before the admin shows the page, and clear it before the admin
-     * goes away. It may run while a device
-     * holds a lock of its own, so it must not block. A change in the waiting
-     * photos says nothing, so the page reads status() now and then as well.
+     * goes away. It may run while a device holds a lock of its own, so it must
+     * not block. A change in the waiting photos says nothing, so the page reads
+     * status() now and then as well.
      */
     void setStatusObserver(std::move_only_function<void()> changed);
 

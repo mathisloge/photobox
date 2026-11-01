@@ -15,4 +15,5 @@ TEST_CASE("a storage target that names no kind is left out and shown", "[box][st
     REQUIRE(left_out.front().name == "cloud");
     REQUIRE(left_out.front().kind == Pbox::DeviceKind::StorageTarget);
     REQUIRE(left_out.front().health == Pbox::DeviceHealth::Error);
+    REQUIRE(left_out.front().detail == "names no kind of storage");
 }

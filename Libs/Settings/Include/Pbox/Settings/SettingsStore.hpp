@@ -17,6 +17,9 @@
 
 namespace Pbox
 {
+/// The box's own settings, relative to the settings folder. Its problems name this file.
+inline const std::filesystem::path kBoxFile{"box.json"};
+
 /// Whether a call may write over a box.json that could not be read.
 enum class BrokenFile : std::uint8_t
 {

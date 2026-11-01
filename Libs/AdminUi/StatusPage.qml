@@ -26,6 +26,8 @@ ColumnLayout {
         model: page.admin.status
 
         delegate: RowLayout {
+            id: row
+
             required property string name
             required property int kind
             required property int health
@@ -37,13 +39,13 @@ ColumnLayout {
                 width: 16
                 height: 16
                 radius: 8
-                color: page.healthColors[parent.health]
+                color: page.healthColors[row.health]
             }
             Label {
-                text: page.kindNames[parent.kind] + ": " + parent.name
+                text: page.kindNames[row.kind] + ": " + row.name
             }
             Label {
-                text: parent.detail
+                text: row.detail
                 opacity: 0.7
             }
         }

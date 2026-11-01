@@ -116,14 +116,17 @@ ApplicationWindow {
     }
 
     // The admin menu hides behind a long press in a corner, so guests do not stumble into it.
-    MouseArea {
+    // The handler only watches, so a guest's tap there still counts as "next photo".
+    Item {
         objectName: "adminCorner"
         anchors.left: parent.left
         anchors.top: parent.top
         width: 120
         height: 120
-        pressAndHoldInterval: 3000
-        onPressAndHold: adminOverlay.open()
+        TapHandler {
+            longPressThreshold: 3
+            onLongPressed: adminOverlay.open()
+        }
     }
 
     // For a box without a touch screen.

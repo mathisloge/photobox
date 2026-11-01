@@ -7,6 +7,8 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <utility>
 #include <Pbox/Logging/LogBuffer.hpp>
 
@@ -171,6 +173,11 @@ void AdminViewModel::setEventName(const QString &name)
 
 QString AdminViewModel::eventDate() const
 {
+    // A half typed date stays in the field, so editing another field does not wipe it.
+    if (date_problem_.has_value())
+    {
+        return typed_date_;
+    }
     return dateText(draft_.date);
 }
 
@@ -187,6 +194,7 @@ void AdminViewModel::setEventDate(const QString &date)
         // A half typed date keeps the last good one, the field says what is wrong, and nothing applies meanwhile.
         if (not parsed.isValid())
         {
+            typed_date_ = date;
             date_problem_ = dateProblem();
             Q_EMIT problemsChanged();
             return;
@@ -274,6 +282,7 @@ QVariantList AdminViewModel::problems() const
     for (const auto &problem : shownProblems())
     {
         problems.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(problem.file.generic_string())},
+                                    {QStringLiteral("line"), problem.line.value_or(0)},
                                     {QStringLiteral("field"), QString::fromStdString(problem.field)},
                                     {QStringLiteral("message"), QString::fromStdString(problem.message)}});
     }
@@ -489,8 +498,14 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     }
     else if (saved)
     {
-        // Only the box layer changed, so the event's unsaved edits stay.
+        // Only the box layer changed, so the event's unsaved edits stay. So do the event's problems as they
+        // were, because a row problem dropped after a move would otherwise come back at the wrong row.
+        const auto box_file = [](const SettingsProblem &problem) { return problem.file == kBoxFile; };
+        auto event_problems = std::move(saved_.problems);
+        std::erase_if(event_problems, box_file);
         saved_ = snapshot;
+        std::erase_if(saved_.problems, std::not_fn(box_file));
+        std::ranges::move(event_problems, std::back_inserter(saved_.problems));
         Q_EMIT settingsChanged();
         Q_EMIT problemsChanged();
     }

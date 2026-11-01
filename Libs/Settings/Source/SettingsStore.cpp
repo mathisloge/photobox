@@ -20,7 +20,6 @@ namespace
 {
 namespace fs = std::filesystem;
 
-const fs::path kBoxFile{"box.json"};
 const fs::path kEventsFolder{"events"};
 const fs::path kEventFile{"event.json"};
 

@@ -56,7 +56,7 @@ class AdminViewModel : public QObject
     Q_PROPERTY(Pbox::Ui::DeviceStatusModel *status READ status CONSTANT FINAL)
     Q_PROPERTY(QStringList logLines READ logLines NOTIFY logLinesChanged FINAL)
     /**
-     * Each a map of file, field and message.
+     * Each a map of file, line (0 when unknown), field and message.
      *
      * They are the saved files' own mistakes, then the last change's, then a
      * date that does not parse.
@@ -70,6 +70,7 @@ class AdminViewModel : public QObject
      * @param controller The box this menu changes.
      * @param clock The time the PIN lock counts against. Tests pass their own.
      * @param idle_timeout How long the menu stays open without a touch before it locks again.
+     * @param parent The usual QObject parent.
      */
     explicit AdminViewModel(
         BoxController &controller,
@@ -163,6 +164,8 @@ class AdminViewModel : public QObject
     std::vector<SettingsProblem> problems_;
     // A date that does not parse. Kept apart, so nothing is applied while it stands.
     std::optional<SettingsProblem> date_problem_;
+    // What was typed into the date field while it does not parse.
+    QString typed_date_;
     bool unlocked_{false};
     bool busy_{false};
     bool paused_{false};

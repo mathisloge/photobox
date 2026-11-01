@@ -80,6 +80,12 @@ TestCase {
         verify(findChild(screen, "pausedHint").visible);
     }
 
+    // A guest in a session sees nothing of the change that waits for them.
+    function test_the_hint_waits_until_the_session_ended() {
+        const screen = createTemporaryObject(idleComponent, testCase, { paused: true, acceptsInput: false });
+        verify(!findChild(screen, "pausedHint").visible);
+    }
+
     function test_buttons_hidden_while_busy() {
         const screen = createTemporaryObject(idleComponent, testCase);
         screen.acceptsInput = false;

@@ -56,13 +56,15 @@ ColumnLayout {
                 }
                 Repeater {
                     model: page.swatches
+                    // Big enough for a finger, and the chosen one has a ring that shows on every colour.
                     delegate: Rectangle {
                         required property string modelData
-                        width: 32
-                        height: 32
-                        radius: 16
+                        width: 48
+                        height: 48
+                        radius: 24
                         color: modelData
-                        border.width: Qt.colorEqual(row.color, modelData) ? 4 : 0
+                        border.width: Qt.colorEqual(row.color, modelData) ? 6 : 0
+                        border.color: "white"
                         TapHandler {
                             onTapped: row.model.color = parent.color
                         }
@@ -88,6 +90,11 @@ ColumnLayout {
                     to: 10
                     value: row.maxCopies
                     onValueModified: row.model.maxCopies = value
+                }
+                Label {
+                    visible: text !== ""
+                    color: "red"
+                    text: page.problem("sessions[" + row.index + "].max_copies")
                 }
                 Label {
                     visible: row.isCollage

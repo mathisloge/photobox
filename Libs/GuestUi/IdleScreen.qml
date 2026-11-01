@@ -31,7 +31,8 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 120
-        visible: root.paused
+        // Guests in a session finish it undisturbed. The hint is for those who want to start one.
+        visible: root.paused && root.acceptsInput
         text: qsTr("Einen Moment …")
         color: "white"
         font.pixelSize: 40

@@ -36,6 +36,7 @@ TestCase {
         property var logLines: []
         property int touches: 0
         property int applies: 0
+        property string newPin: ""
         function touch() {
             touches += 1;
         }
@@ -46,15 +47,17 @@ TestCase {
             unlocked = false;
         }
         function unlock(pin) {
-            unlocked = true;
-            return true;
+            unlocked = !pinSet || pin === "2468";
+            return unlocked;
         }
         function problemFor(field) {
             return "";
         }
         function discard() {}
         function refreshLog() {}
-        function setPin(pin, replace) {}
+        function setPin(pin, replace) {
+            newPin = pin;
+        }
         function switchEvent(id, replace) {}
         function createEvent(name, date, replace) {}
     }
@@ -79,8 +82,29 @@ TestCase {
 
     function init() {
         stubAdmin.unlocked = true;
+        stubAdmin.pinSet = true;
+        stubAdmin.problems = [];
         stubAdmin.touches = 0;
         stubAdmin.applies = 0;
+        stubAdmin.newPin = "";
+    }
+
+    function problemTexts(overlay) {
+        const texts = [];
+        const visit = item => {
+            if (item.objectName === "problem")
+                texts.push(item.text);
+            for (let i = 0; i < item.children.length; ++i)
+                visit(item.children[i]);
+        };
+        visit(overlay.contentItem);
+        return texts;
+    }
+
+    function typePin(pad, pin) {
+        for (const digit of pin)
+            mouseClick(findChild(pad, "key" + digit));
+        mouseClick(findChild(pad, "keyOk"));
     }
 
     // The idle lock must not fire while the admin taps buttons, so a press on a control counts as a touch.
@@ -93,6 +117,63 @@ TestCase {
         mouseClick(apply);
         compare(stubAdmin.applies, 1);
         verify(stubAdmin.touches > 0);
+    }
+
+    function test_without_a_pin_the_menu_opens_at_once() {
+        stubAdmin.unlocked = false;
+        stubAdmin.pinSet = false;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        verify(stubAdmin.unlocked);
+    }
+
+    // A box without a keyboard sets its PIN on the same pad as it unlocks with.
+    function test_a_new_pin_is_typed_on_the_pad() {
+        stubAdmin.pinSet = false;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        mouseClick(findChild(overlay.contentItem, "setPin"));
+        const pad = findChild(overlay, "newPin");
+        tryCompare(findChild(overlay, "newPinPopup"), "opened", true);
+        typePin(pad, "135");
+        compare(stubAdmin.newPin, "");
+        typePin(pad, "1357");
+        compare(stubAdmin.newPin, "1357");
+    }
+
+    // A refused Apply says why, even for a field no page shows.
+    function test_every_problem_is_listed_with_its_place() {
+        stubAdmin.problems = [{ file: "", line: 0, field: "camera.iso", message: "is not a known value" },
+                              { file: "box.json", line: 3, field: "", message: "is not valid JSON" }];
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        const texts = problemTexts(overlay);
+        verify(texts.includes("camera.iso: is not a known value"), texts);
+        verify(texts.includes("box.json:3: is not valid JSON"), texts);
+    }
+
+    function test_the_next_person_finds_an_empty_pad() {
+        stubAdmin.unlocked = false;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        const pad = findChild(overlay.contentItem, "pinPad");
+        mouseClick(findChild(pad, "key1"));
+        compare(pad.typed, "1");
+        overlay.close();
+        tryCompare(overlay, "opened", false);
+        compare(pad.typed, "");
+    }
+
+    function test_a_locked_pad_gives_the_screen_back() {
+        stubAdmin.unlocked = false;
+        const overlay = createTemporaryObject(overlayComponent, testCase, { lockedTimeout: 50 });
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        tryCompare(overlay, "opened", false, 2000);
     }
 
     function test_locking_closes_the_menu() {

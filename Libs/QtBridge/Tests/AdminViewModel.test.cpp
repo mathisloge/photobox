@@ -207,7 +207,7 @@ TEST_CASE("a second change is refused while the first waits", "[admin]")
             QStringLiteral("another change is still being applied, try again once it is done"));
 }
 
-TEST_CASE("a switch to another event clears a date that does not parse", "[admin]")
+TEST_CASE("a new event clears a date that does not parse", "[admin]")
 {
     AdminRig f;
     f.admin.setEventDate(QStringLiteral("2026-13-01"));
@@ -219,6 +219,47 @@ TEST_CASE("a switch to another event clears a date that does not parse", "[admin
     f.admin.applyEvent();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
+}
+
+TEST_CASE("a half typed date stays while another field changes", "[admin]")
+{
+    AdminRig f;
+    f.admin.setEventDate(QStringLiteral("2026-1"));
+    f.admin.setCountdown(5);
+    REQUIRE(f.admin.eventDate() == QStringLiteral("2026-1"));
+    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+}
+
+TEST_CASE("a refused change keeps the problems already shown", "[admin]")
+{
+    AdminRig f;
+    f.admin.setCountdown(99);
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
+    f.rig.controller.photobox().startSession("single");
+    f.settle();
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    f.admin.applyEvent();
+    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
+    REQUIRE(f.admin.problems().size() == 2);
+}
+
+TEST_CASE("a new PIN brings back no row problem a move dropped", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "fest"})");
+        writeText(root / "events" / "fest" / "event.json",
+                  R"({"name": "Fest", "sessions": [{"id": "a", "name": "A"}, {"id": "a", "name": "B"}]})");
+    }};
+    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
+    f.admin.sessions()->add();
+    REQUIRE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
+    f.admin.setPin(QStringLiteral("1357"), false);
+    f.settle();
+    REQUIRE(f.admin.pinSet());
+    REQUIRE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
 }
 
 TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")

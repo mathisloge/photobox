@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,6 +16,18 @@ Popup {
     // Set once the admin confirmed that a broken box.json may be replaced.
     property bool replaceBroken: false
     property bool wrongPin: false
+    // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
+    property int lockedTimeout: 60000
+
+    // Says where a problem belongs, so one that no page shows next to its field is still understood.
+    function describe(problem) {
+        let where = problem.file;
+        if (problem.line > 0)
+            where = where + ":" + problem.line;
+        if (problem.field !== "")
+            where = where === "" ? problem.field : where + " " + problem.field;
+        return where === "" ? problem.message : where + ": " + problem.message;
+    }
 
     parent: Overlay.overlay
     x: 0
@@ -24,10 +38,18 @@ Popup {
     closePolicy: Popup.NoAutoClose
     padding: 24
 
-    // Closing locks it again, so the next guest needs the PIN.
+    // A fresh box has no PIN yet, so the menu opens at once and asks for one.
+    onOpened: {
+        if (!overlay.admin.pinSet)
+            overlay.admin.unlock("");
+    }
+    // Closing locks it again, so the next person needs the PIN and sees nothing of the last one's.
     onClosed: {
         overlay.admin.lock();
         overlay.wrongPin = false;
+        overlay.replaceBroken = false;
+        pinPad.clear();
+        newPin.clear();
     }
     // The view model locks on its own after a while without a touch, and the menu closes with it.
     Connections {
@@ -37,6 +59,13 @@ Popup {
                 overlay.close();
         }
     }
+    Timer {
+        id: lockedIdle
+        objectName: "lockedIdle"
+        interval: overlay.lockedTimeout
+        running: overlay.opened && !overlay.admin.unlocked
+        onTriggered: overlay.close()
+    }
 
     contentItem: Item {
         ColumnLayout {
@@ -45,6 +74,7 @@ Popup {
             spacing: 16
 
             PinPad {
+                id: pinPad
                 objectName: "pinPad"
                 Layout.alignment: Qt.AlignHCenter
                 lockedSeconds: overlay.admin.lockedSeconds
@@ -81,8 +111,9 @@ Popup {
                     text: qsTr("box.json konnte nicht gelesen werden")
                     color: "red"
                 }
+                // Only these changes write box.json. Applying the event's own values leaves it alone.
                 CheckBox {
-                    text: qsTr("Beim nächsten Speichern ersetzen")
+                    text: qsTr("Ersetzen beim Festlegen der PIN und beim Wechseln oder Anlegen eines Events")
                     checked: overlay.replaceBroken
                     onToggled: overlay.replaceBroken = checked
                 }
@@ -93,32 +124,22 @@ Popup {
                 Label {
                     text: qsTr("Bitte eine PIN festlegen")
                 }
-                TextField {
-                    id: newPin
-                    placeholderText: qsTr("4 bis 8 Ziffern")
-                    inputMethodHints: Qt.ImhDigitsOnly
-                    echoMode: TextInput.Password
-                    validator: RegularExpressionValidator {
-                        regularExpression: /^\d{0,8}$/
-                    }
-                }
+                // The same pad as for unlocking, so a box without a keyboard can set one.
                 Button {
+                    objectName: "setPin"
                     text: qsTr("PIN festlegen")
-                    enabled: newPin.text.length >= 4
-                    onClicked: {
-                        overlay.admin.setPin(newPin.text, overlay.replaceBroken);
-                        newPin.text = "";
-                    }
+                    onClicked: newPinPopup.open()
                 }
             }
-            // Problems that belong to no single field, such as a change that is still running.
+            // Every problem, also those of fields no page shows, so a refused Apply always says why.
             Repeater {
                 model: overlay.admin.problems
                 delegate: Label {
                     required property var modelData
-                    visible: modelData.field === ""
-                    // A broken file says which one.
-                    text: modelData.file === "" ? modelData.message : modelData.file + ": " + modelData.message
+                    objectName: "problem"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: overlay.describe(modelData)
                     color: "red"
                 }
             }
@@ -177,14 +198,62 @@ Popup {
 
         // Any touch keeps the menu open. It lies above the controls, because they take their presses
         // before a handler below them sees one. A PointHandler only watches, so the presses still reach them.
+        // Presses in a ComboBox's list land outside this item and do not count, but the one that opened it does.
         Item {
             anchors.fill: parent
             z: 1
             PointHandler {
                 onActiveChanged: {
-                    if (active)
-                        overlay.admin.touch();
+                    if (!active)
+                        return;
+                    overlay.admin.touch();
+                    if (lockedIdle.running)
+                        lockedIdle.restart();
                 }
+            }
+        }
+    }
+
+    Popup {
+        id: newPinPopup
+
+        property bool tooShort: false
+
+        objectName: "newPinPopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        padding: 24
+        onClosed: tooShort = false
+
+        ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Neue PIN, 4 bis 8 Ziffern")
+            }
+            PinPad {
+                id: newPin
+                objectName: "newPin"
+                Layout.alignment: Qt.AlignHCenter
+                onEntered: pin => {
+                    newPinPopup.tooShort = pin.length < 4;
+                    if (newPinPopup.tooShort)
+                        return;
+                    overlay.admin.setPin(pin, overlay.replaceBroken);
+                    newPinPopup.close();
+                }
+            }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                visible: newPinPopup.tooShort
+                text: qsTr("Mindestens 4 Ziffern")
+                color: "red"
+            }
+            Button {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Abbrechen")
+                onClicked: newPinPopup.close()
             }
         }
     }
