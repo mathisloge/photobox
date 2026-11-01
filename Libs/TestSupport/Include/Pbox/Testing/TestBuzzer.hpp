@@ -9,7 +9,11 @@
 
 namespace Pbox::Testing
 {
-/// A buzzer the test presses by hand. It records every light it was asked to show.
+/**
+ * A buzzer the test presses by hand. It records every light it was asked to show.
+ *
+ * Presses and observers are only handled on the test's thread, so it needs no lock.
+ */
 class TestBuzzer final : public Buzzer
 {
   public:

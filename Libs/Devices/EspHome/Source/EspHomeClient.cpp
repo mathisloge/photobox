@@ -222,8 +222,11 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
         events_.connected();
     }
 
+    // Everything one socket read brought is parsed at once, even when it spans many chunks.
+    // Reading the header turned this off, so it is set only now.
+    parser.eager(true);
     EventStreamParser events;
-    // Smaller than one socket read, so a full piece is an everyday case and not one only a burst reaches.
+    // Smaller than one socket read, so a busy stream fills it often and a full piece is an everyday case.
     std::array<char, 256> chunk{};
     std::size_t malformed_seen{0};
     while (not parser.is_done())

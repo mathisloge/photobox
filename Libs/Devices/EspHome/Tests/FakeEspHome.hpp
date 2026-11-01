@@ -164,13 +164,14 @@ class FakeEspHome
             if (stream.chunked)
             {
                 // Small chunks cut lines apart, so a client that does not decode them reads broken events.
+                // They go out in one write, so one read of the client spans many of them.
+                std::string framed;
                 for (std::size_t start = 0; start < text.size(); start += kChunkSize)
                 {
                     const auto piece = std::string_view{text}.substr(start, kChunkSize);
-                    boost::asio::write(*stream.socket,
-                                       boost::asio::buffer(std::format("{:x}\r\n{}\r\n", piece.size(), piece)),
-                                       ignored);
+                    framed += std::format("{:x}\r\n{}\r\n", piece.size(), piece);
                 }
+                boost::asio::write(*stream.socket, boost::asio::buffer(framed), ignored);
             }
             else
             {

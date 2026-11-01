@@ -45,7 +45,8 @@ class Buzzer
      * The observer is called on any thread, once per press.
      *
      * Thread-safe. An empty observer stops the presses. Once that call
-     * returns, no press is running and none follows.
+     * returns, no press is running and none follows. The observer must not
+     * set a new observer on its own buzzer.
      */
     virtual void setPressObserver(PressObserver observer) = 0;
     /// Follows the rules of Camera::setHealthObserver().

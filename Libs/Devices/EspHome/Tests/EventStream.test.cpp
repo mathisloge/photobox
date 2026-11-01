@@ -81,6 +81,7 @@ TEST_CASE("an endless line is dropped, and the stream goes on", "[esphome][strea
     REQUIRE(parser.take().size() == 1);
 }
 
+// The tail of the line is never buffered. The result is the same as parsing it, so this guards the count.
 TEST_CASE("the rest of an endless line is skipped, even when it ends a read", "[esphome][stream]")
 {
     Pbox::EventStreamParser parser;
