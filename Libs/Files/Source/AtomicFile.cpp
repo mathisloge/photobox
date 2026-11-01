@@ -91,6 +91,10 @@ void writeFileAtomically(const std::filesystem::path &file,
         // A temp file left over from a crash would keep its old permissions, so it never gets reused.
         std::error_code stale;
         std::filesystem::remove(temp, stale);
+        if (stale)
+        {
+            throw std::filesystem::filesystem_error{"Could not remove an old temp file", temp, stale};
+        }
         Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, static_cast<mode_t>(permissions))};
         if (out.get() < 0)
         {

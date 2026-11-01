@@ -337,20 +337,35 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveBox(BoxSett
         }
         return std::unexpected(std::move(problems));
     }
+    // The problem names the file that failed, so the admin can point at it.
+    auto failed = kBoxFile;
     try
     {
         // A broken box.json ran on an event that may only exist in memory. It gets its file before box.json names it.
         if (not eventExists(box.current_event))
         {
-            createNewFolder(eventFile(box.current_event).parent_path());
-            writeFileAtomically(eventFile(box.current_event), toJson(event_));
+            failed = relativeEventFile(box.current_event);
+            const auto folder = eventFile(box.current_event).parent_path();
+            createNewFolder(folder);
+            try
+            {
+                writeFileAtomically(eventFile(box.current_event), toJson(event_));
+            }
+            catch (...)
+            {
+                // Only the folder this call created goes, so a retry can create it again.
+                std::error_code ignored;
+                fs::remove_all(folder, ignored);
+                throw;
+            }
             syncFolder(root_ / kEventsFolder);
+            failed = kBoxFile;
         }
         writeBox(box);
     }
     catch (const fs::filesystem_error &error)
     {
-        return std::unexpected(std::vector{problemIn(kBoxFile, error.code().message())});
+        return std::unexpected(std::vector{problemIn(failed, error.code().message())});
     }
     box_ = std::move(box);
     box_broken_ = false;
