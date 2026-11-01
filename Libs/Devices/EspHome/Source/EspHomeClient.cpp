@@ -91,6 +91,7 @@ void EspHomeClient::post(std::string path)
 
 void EspHomeClient::queue(std::string path)
 {
+    LOG_TRACE_L1(logger_esphome(), "{}: queued {}, a send is {}running", options_.url, path, sending_ ? "" : "not ");
     waiting_ = std::move(path);
     if (not std::exchange(sending_, true))
     {
@@ -179,6 +180,9 @@ exec::task<void> EspHomeClient::follow()
             reason = describeFailure(error);
         }
         reached_.reset();
+        // A device that comes back may show anything, so it gets the wanted command again.
+        sent_.reset();
+        LOG_TRACE_L1(logger_esphome(), "{}: the stream ended: {}", options_.url, reason);
         report(DeviceHealth::Error, reason);
         // A stream that was open shows the device is fine, so the next try comes soon.
         if (opened)
@@ -217,6 +221,7 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
         throw std::runtime_error{std::format("the device answered {} for its event stream", parser.get().result_int())};
     }
     opened = true;
+    LOG_TRACE_L1(logger_esphome(), "{}: the stream is open", options_.url);
     // Commands go there too, so they never need a name lookup of their own.
     reached_ = reached;
     report(DeviceHealth::Ok, {});
@@ -271,6 +276,11 @@ exec::task<void> EspHomeClient::sendCommands()
 {
     while (auto path = std::exchange(waiting_, std::nullopt))
     {
+        if (path == sent_)
+        {
+            LOG_TRACE_L1(logger_esphome(), "{}: skipped {}, the device already has it", options_.url, *path);
+            continue;
+        }
         try
         {
             co_await command(std::move(*path));
@@ -289,8 +299,10 @@ exec::task<void> EspHomeClient::command(std::string path)
     // Only a device with an open stream takes commands. It gets the wanted effect again once it connects.
     if (not reached_.has_value())
     {
+        LOG_TRACE_L1(logger_esphome(), "{}: dropped {} while no stream is open", options_.url, path);
         co_return;
     }
+    LOG_TRACE_L1(logger_esphome(), "{}: sending {}", options_.url, path);
     beast::tcp_stream stream{pool_.get_executor()};
     stream.expires_after(options_.request_timeout);
     co_await stream.async_connect(*reached_, use_sender);
@@ -307,5 +319,7 @@ exec::task<void> EspHomeClient::command(std::string path)
     {
         throw std::runtime_error{std::format("the device answered {} for {}", response.result_int(), path)};
     }
+    // Only a command the device took counts, so one that failed is sent again when it is asked for.
+    sent_ = std::move(path);
 }
 } // namespace Pbox

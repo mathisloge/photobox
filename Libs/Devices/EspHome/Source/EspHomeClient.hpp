@@ -84,6 +84,8 @@ class EspHomeClient
     std::optional<std::string> waiting_;
     // Where the open stream reached the device. Empty while no stream is open.
     std::optional<boost::asio::ip::tcp::endpoint> reached_;
+    // The last command the device took on the open stream. Sending it again would change nothing.
+    std::optional<std::string> sent_;
     bool sending_{false};
     std::atomic_bool shut_down_{false};
     exec::asio::asio_thread_pool pool_{1};

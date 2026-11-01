@@ -24,7 +24,9 @@ void setupLogging();
  * Returns the logger for a component, creating it on first use.
  *
  * Every component shares the same console output, so the name is what tells
- * log lines apart.
+ * log lines apart. Loggers start at debug. PHOTOBOX_LOG_LEVEL sets another
+ * level, such as "trace_l1" to see the trace lines that follow a problem
+ * step by step. An unknown name keeps debug.
  */
 quill::Logger *createLogger(std::string_view name);
 } // namespace Pbox

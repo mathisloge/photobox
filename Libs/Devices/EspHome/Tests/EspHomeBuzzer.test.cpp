@@ -206,6 +206,22 @@ TEST_CASE("effects are posted, newest first", "[esphome][buzzer]")
                                                        "/light/StatusLight/turn_on?effect=PrintWindow"});
 }
 
+// A show() that comes while the stream opens would otherwise reach the device twice, once on its own and once
+// as the wanted effect after the connect.
+TEST_CASE("an effect the device already shows is not sent again", "[esphome][buzzer]")
+{
+    Pbox::Testing::FakeEspHome device;
+    BuzzerRig rig{device.url()};
+    REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    rig.buzzer.show(BuzzerLight::Idle);
+    REQUIRE(within(1s, [&] { return device.posts().size() == 1; }));
+    rig.buzzer.show(BuzzerLight::Idle);
+    std::this_thread::sleep_for(300ms);
+    REQUIRE(device.posts().size() == 1);
+    rig.buzzer.show(BuzzerLight::Countdown);
+    REQUIRE(within(1s, [&] { return device.posts().size() == 2; }));
+}
+
 TEST_CASE("the wanted effect is sent again after a reconnect", "[esphome][buzzer]")
 {
     Pbox::Testing::FakeEspHome device;

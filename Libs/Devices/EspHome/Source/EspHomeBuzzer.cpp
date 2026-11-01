@@ -7,8 +7,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <Pbox/Logging/Logger.hpp>
 #include "EspHomeClient.hpp"
 #include "LightCommand.hpp"
+
+DEFINE_LOGGER(esphome_buzzer);
 
 namespace Pbox
 {
@@ -48,6 +51,9 @@ struct EspHomeBuzzer::Impl
         // The device sends its current state first, and a release seen only after a reconnect is no press.
         pressed.reset();
         const std::scoped_lock lock{mutex};
+        LOG_TRACE_L1(logger_esphome_buzzer(),
+                     "Connected, {}",
+                     wanted.has_value() ? "sending the wanted light again" : "no light wanted yet");
         if (wanted.has_value())
         {
             client.post(*wanted);
@@ -111,6 +117,7 @@ void EspHomeBuzzer::show(BuzzerLight light)
         const std::scoped_lock lock{impl_->mutex};
         impl_->wanted = command;
     }
+    LOG_TRACE_L1(logger_esphome_buzzer(), "Asked for {}", command);
     impl_->client.post(std::move(command));
 }
 
