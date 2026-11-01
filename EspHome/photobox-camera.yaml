@@ -1,3 +1,5 @@
+# The light ring around the camera lens, on an ESP32-C3 board. The box
+# reaches it as http://photobox-camera.local.
 esphome:
   name: photobox-camera
 
@@ -5,33 +7,15 @@ esp32:
   board: esp32-c3-devkitm-1
   framework:
     type: esp-idf
-    version: "5.3.1"
-    platform_version: 6.9.0
 
-# Enable logging
 logger:
 
-# Enable Home Assistant API
 ota:
   - platform: esphome
-    password: ""
 
 wifi:
-  ssid: "photobox"
-  password: "photobox-matnel"
-  #on_connect:
-  #  - light.addressable_set:
-  #      id: cameraLensLed
-  #      red: 0%
-  #      green: 20%
-  #      blue: 0%
-#
-  #on_disconnect:
-  #  - light.addressable_set:
-  #      id: cameraLensLed
-  #      red: 20%
-  #      green: 0%
-  #      blue: 0%
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
 
 web_server:
   port: 80
@@ -41,18 +25,26 @@ light:
     rgb_order: GRB
     pin: GPIO10
     num_leds: 24
-    rmt_channel: 0
     chipset: ws2812
     name: "CameraLensLight"
     id: cameraLensLed
     effects:
+      # One bright dot runs around the ring with a short tail, so guests look at the lens.
+      - addressable_lambda:
+          name: Countdown
+          update_interval: 40ms
+          lambda: |-
+            static uint16_t head = 0;
+            it.all() = Color::BLACK;
+            for (int tail = 0; tail < 4; ++tail) {
+              const uint8_t level = 255 >> tail;
+              it[(head + it.size() - tail) % it.size()] = Color(level, level, level);
+            }
+            head = (head + 1) % it.size();
+      # A fast pulse holds their eyes on the ring until the photo is taken.
       - pulse:
-          name: Pulsate
-          transition_length: 0.2s
-          update_interval: 0.2s
-          min_brightness: 0%
-          max_brightness: 100%
-      - addressable_scan:
           name: Capture
-          scan_width: 3
-          move_interval: 50ms
+          transition_length: 0.08s
+          update_interval: 0.08s
+          min_brightness: 10%
+          max_brightness: 100%

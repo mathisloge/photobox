@@ -11,6 +11,7 @@
 # MODE=printer names a printer nobody answers at, which must not stop the box.
 # MODE=storage names a WebDAV target nobody answers at and leaves a stale
 # upload queue entry, which must be dropped while the box still starts.
+# MODE=buzzers names a buzzer nobody answers at, which must not stop the box.
 file(REMOVE_RECURSE "${DATA}")
 file(MAKE_DIRECTORY "${DATA}")
 set(broken_box "{\"current_event\": \"x\",")
@@ -36,6 +37,17 @@ elseif(MODE STREQUAL "storage")
     )
     file(WRITE "${event}/event.json" "{\"name\": \"Mein Event\"}")
     file(WRITE "${event}/uploads.txt" "cloud\tphotos/gone.jpg\n")
+elseif(MODE STREQUAL "buzzers")
+    set(event "${DATA}/events/mein-event")
+    file(MAKE_DIRECTORY "${event}")
+    file(
+        WRITE "${DATA}/box.json"
+        "{\"current_event\": \"mein-event\", \"esphome\": [{\"id\": \"button-1\", \"kind\": \"buzzer\", \"url\": \"http://127.0.0.1:9\"}]}"
+    )
+    file(
+        WRITE "${event}/event.json"
+        "{\"sessions\": [{\"id\": \"single\", \"name\": \"Einzelfoto\", \"triggers\": [\"button-1\"]}]}"
+    )
 elseif(MODE STREQUAL "collage")
     set(event "${DATA}/events/mein-event")
     file(MAKE_DIRECTORY "${event}/templates")
@@ -120,6 +132,16 @@ elseif(MODE STREQUAL "storage")
     endif()
     if(NOT output MATCHES "photos/gone.jpg' to 'cloud' was dropped")
         message(FATAL_ERROR "The stale queue entry was not dropped.\n${output}")
+    endif()
+elseif(MODE STREQUAL "buzzers")
+    if(NOT output MATCHES "Buzzer button-1 at http://127.0.0.1:9")
+        message(FATAL_ERROR "The buzzer from box.json was not used.\n${output}")
+    endif()
+    if(NOT output MATCHES "http://127.0.0.1:9 cannot be reached")
+        message(
+            FATAL_ERROR
+            "The unreachable buzzer was not reported.\n${output}"
+        )
     endif()
 elseif(MODE STREQUAL "first")
     if(NOT EXISTS "${DATA}/events/mein-event/event.json")

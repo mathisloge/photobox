@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "Peripherals.hpp"
+#include <algorithm>
+#include <array>
+#include <exception>
+#include <Pbox/Devices/EspHome/EspHomeBuzzer.hpp>
+#include <Pbox/Devices/EspHome/EspHomeCameraLight.hpp>
+#include <Pbox/Logging/Logger.hpp>
+
+DEFINE_LOGGER(peripherals);
+
+namespace Pbox
+{
+namespace
+{
+void buzzer(Peripherals &peripherals, const EspHomeSettings &settings)
+{
+    peripherals.buzzers.emplace_back(settings.id, std::make_unique<EspHomeBuzzer>(EspHomeOptions{.url = settings.url}));
+    LOG_INFO(logger_peripherals(), "Buzzer {} at {}", settings.id, settings.url);
+}
+
+void cameraLight(Peripherals &peripherals, const EspHomeSettings &settings)
+{
+    if (peripherals.camera_light != nullptr)
+    {
+        LOG_WARNING(logger_peripherals(), "Settings: only one camera light is used, so {} is left out", settings.id);
+        return;
+    }
+    peripherals.camera_light = std::make_unique<EspHomeCameraLight>(EspHomeOptions{.url = settings.url});
+    LOG_INFO(logger_peripherals(), "Camera light {} at {}", settings.id, settings.url);
+}
+
+struct DeviceKind
+{
+    EspHomeKind kind;
+    void (*build)(Peripherals &peripherals, const EspHomeSettings &settings);
+};
+
+// A new kind of device adds its settings and one function here.
+constexpr std::array kDeviceKinds{DeviceKind{EspHomeKind::Buzzer, &buzzer},
+                                  DeviceKind{EspHomeKind::CameraLight, &cameraLight}};
+} // namespace
+
+Peripherals makePeripherals(const std::vector<EspHomeSettings> &settings)
+{
+    Peripherals peripherals;
+    for (const auto &entry : settings)
+    {
+        const auto kind = std::ranges::find(kDeviceKinds, entry.kind, &DeviceKind::kind);
+        if (kind == kDeviceKinds.end())
+        {
+            continue;
+        }
+        try
+        {
+            kind->build(peripherals, entry);
+        }
+        catch (const std::exception &error)
+        {
+            LOG_WARNING(logger_peripherals(), "Settings: the device {} is left out: {}", entry.id, error.what());
+        }
+    }
+    return peripherals;
+}
+} // namespace Pbox

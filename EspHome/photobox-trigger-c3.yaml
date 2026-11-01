@@ -1,28 +1,31 @@
+# A buzzer on an ESP32-C3 board. Each buzzer gets its own number, so its name
+# on the network is unique:
+#   esphome -s number 2 run photobox-trigger-c3.yaml
+# The box reaches it as http://photobox-trigger-<number>.local.
+substitutions:
+  number: "1"
+
 esphome:
-  name: photobox-trigger
+  name: photobox-trigger-${number}
 
 esp32:
   board: esp32-c3-devkitm-1
   framework:
-    type: arduino
+    type: esp-idf
 
-# Enable logging
 logger:
 
-# Enable Home Assistant API
 ota:
   - platform: esphome
-    password: ""
 
 wifi:
-  ssid: "photobox"
-  password: "photobox-matnel"
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
   fast_connect: true
 
-
+# The box talks to the buzzer through this: presses come as events, effects go in as commands.
 web_server:
   port: 80
-  local: true
 
 binary_sensor:
   - platform: gpio
@@ -42,15 +45,23 @@ light:
     rgb_order: GRB
     pin: GPIO10
     num_leds: 24
-    rmt_channel: 0
     chipset: ws2812
     name: "StatusLight"
     effects:
+      # A press starts this buzzer's session.
       - addressable_random_twinkle:
           name: IdleMode
           twinkle_probability: 5%
           progress_interval: 32ms
+      # This buzzer's session is taking photos.
       - addressable_rainbow:
           name: CountdownMode
           speed: 40
           width: 40
+      # A press adds a copy to the print.
+      - pulse:
+          name: PrintWindow
+          transition_length: 0.4s
+          update_interval: 0.4s
+          min_brightness: 20%
+          max_brightness: 100%

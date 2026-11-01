@@ -3,7 +3,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Named PhotoboxNext until the old app is removed.
-qt_add_executable(PhotoboxNext main.cpp StorageTargets.cpp StorageTargets.hpp)
+qt_add_executable(
+    PhotoboxNext
+    main.cpp
+    Peripherals.cpp
+    Peripherals.hpp
+    StorageTargets.cpp
+    StorageTargets.hpp
+)
 target_compile_options(PhotoboxNext PRIVATE -Wall -Wextra -Wpedantic)
 add_sanitizers(PhotoboxNext)
 target_link_libraries(
@@ -13,6 +20,7 @@ target_link_libraries(
         Qt6::Quick
         Photobox::Core2
         Photobox::CupsPrinter
+        Photobox::EspHome
         Photobox::FakeCamera
         Photobox::GPhoto2Camera
         Photobox::GuestUi
@@ -54,7 +62,7 @@ if(BUILD_TESTING)
     foreach(
         mode
         IN
-        ITEMS broken first developer collage printer storage
+        ITEMS broken first developer collage printer storage buzzers
     )
         add_test(
             NAME PhotoboxNext.${mode}Settings
@@ -75,6 +83,7 @@ if(BUILD_TESTING)
         PhotoboxNext.collageSettings
         PhotoboxNext.printerSettings
         PhotoboxNext.storageSettings
+        PhotoboxNext.buzzersSettings
         PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             FIXTURES_REQUIRED photobox_test_data

@@ -124,6 +124,18 @@ A session lists the buzzers that start it in `triggers`, for example
 `"triggers": ["button-1"]` in event.json. A buzzer starts at most one session.
 A buzzer that is offline never stops the box. It reconnects on its own.
 
+What guests see on a buzzer's light:
+
+- **Twinkling:** pressing it starts its session.
+- **Rainbow:** its session is taking photos.
+- **Slow pulse:** pressing it adds a copy to the print.
+- **Off:** pressing it does nothing right now, for example while another
+  session takes photos or after the copies were sent.
+
+The ring around the lens is off between photos. A dot runs around it during
+the countdown, and it pulses fast while the camera takes the photo, so guests
+look at the lens until the photo is done.
+
 ## event.json
 
 | Field                     | Meaning                                                        |

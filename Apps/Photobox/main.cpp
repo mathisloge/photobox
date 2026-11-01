@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 #include <Pbox/Core/AsioExecutor.hpp>
+#include <Pbox/Core/Lights.hpp>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <Pbox/Devices/FakeCamera.hpp>
@@ -32,6 +33,7 @@
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/QtLogging.hpp>
 #include <QtQml/qqmlextensionplugin.h>
+#include "Peripherals.hpp"
 #include "StorageTargets.hpp"
 
 Q_IMPORT_QML_PLUGIN(Photobox_GuestPlugin)
@@ -207,6 +209,8 @@ int run(int argc, char *argv[])
     std::unique_ptr<Pbox::Camera> camera;
     std::unique_ptr<Pbox::Printer> printer;
     std::unique_ptr<Pbox::EventStorage> storage;
+    Pbox::Peripherals peripherals;
+    std::optional<Pbox::LightDriver> lights;
     std::optional<Pbox::Photobox> photobox;
 
     // Everything that calls into the view model or the bridge stops before
@@ -231,6 +235,15 @@ int run(int argc, char *argv[])
         if (storage != nullptr)
         {
             stdexec::sync_wait(storage->shutdown());
+        }
+        // The box presses through the buzzers and lights them, so they go after the box too.
+        for (auto &[id, buzzer] : peripherals.buzzers)
+        {
+            stdexec::sync_wait(buzzer->shutdown());
+        }
+        if (peripherals.camera_light != nullptr)
+        {
+            stdexec::sync_wait(peripherals.camera_light->shutdown());
         }
         if (camera != nullptr)
         {
@@ -261,9 +274,35 @@ int run(int argc, char *argv[])
         Pbox::ExecutorScheduler{storage_thread},
         Pbox::EventStorageOptions{.event_folder = settings.eventFolder(), .event_id = settings.currentEventId()},
         Pbox::makeStorageTargets(settings.box().storage));
+    peripherals = Pbox::makePeripherals(settings.box().esphome);
+    std::vector<Pbox::BuzzerLink> buzzer_links;
+    for (auto &[id, buzzer] : peripherals.buzzers)
+    {
+        const auto session = prepared.config.buzzers.find(id);
+        buzzer_links.push_back(
+            {.buzzer = *buzzer,
+             .session_id = session == prepared.config.buzzers.end() ? std::string{} : session->second});
+    }
+    for (const auto &[buzzer_id, session_id] : prepared.config.buzzers)
+    {
+        if (std::ranges::none_of(peripherals.buzzers, [&](const auto &entry) { return entry.first == buzzer_id; }))
+        {
+            LOG_WARNING(logger_app(),
+                        "Settings: the session {} lists the buzzer {}, which box.json does not know",
+                        session_id,
+                        buzzer_id);
+        }
+    }
+    lights.emplace(std::move(buzzer_links), peripherals.camera_light.get());
     photobox.emplace(runtime,
                      Pbox::PhotoboxDevices{.camera = *camera, .printer = printer.get(), .storage = storage.get()},
                      std::move(prepared.config));
+    // Presses only reach the box once it exists.
+    for (auto &[id, buzzer] : peripherals.buzzers)
+    {
+        buzzer->setPressObserver([&box = *photobox, id] { box.pressBuzzer(id); });
+    }
+    photobox->addObserver([&lights](const Pbox::GuestState &state) { lights->apply(state); });
 
     int exit_code{EXIT_FAILURE};
     {
