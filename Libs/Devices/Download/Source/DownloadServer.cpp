@@ -153,6 +153,7 @@ exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
     const Counted counted{connections};
     beast::tcp_stream stream{std::move(socket)};
     beast::flat_buffer buffer;
+    bool first_request{true};
     try
     {
         while (true)
@@ -161,7 +162,9 @@ exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
             parser.header_limit(8 * 1024);
             // The body is never read, so its size alone must not end the request before it gets its 413.
             parser.body_limit(boost::none);
-            stream.expires_after(options.idle_timeout);
+            // A phone's first request gets the whole timeout. A kept connection only waits a little for its next.
+            stream.expires_after(std::exchange(first_request, false) ? options.idle_timeout
+                                                                     : options.keep_alive_timeout);
             co_await http::async_read_header(stream, buffer, parser, use_sender);
             const auto &request = parser.get();
             // A guest's phone only ever asks for pages and photos, so a body has no business here.

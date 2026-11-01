@@ -12,6 +12,7 @@ another one, for example a USB stick.
       event.json        settings of one occasion
       photos/           every photo and collage of the event
       uploads.txt       copies still waiting for a storage target
+      downloads.txt     every phone download page and its photos
 ```
 
 The files can be edited by hand while the box is stopped. The box does not
@@ -159,7 +160,7 @@ each session's photos on a page of its own, under a link nobody can guess:
 | `wifi.ssid`              | The network's name, at most 32 bytes.                        |
 | `wifi.password`          | Empty for an open network, or 8 to 63 printable ASCII characters for WPA. |
 | `phone_download.address` | What phones open: `http://`, then the box's IPv4 address or name, and `:<port>` unless it is 80. No path and no trailing `/`. |
-| `phone_download.port`    | Where the box listens, 1 to 65535. It differs from the address's port only when a router forwards it. |
+| `phone_download.port`    | Where the box listens, 1 to 65535. It differs from the address's port only when a router forwards it. The box runs as a normal user, so a port below 1024, such as 80, needs a router that forwards it. |
 
 `address` must be the box's address on the network the guests are on. The box
 cannot tell which of its networks that is, so it never guesses. Many phones
@@ -176,6 +177,12 @@ What guests see next to the finished photo:
   the session's page.
 - Without `wifi`, the page's code alone, for a box on the venue's own Wi-Fi.
 - Without `phone_download`, no codes at all.
+
+`downloads.txt` in the event folder holds the key of every page. Deleting it
+breaks every link guests took home, so keep it with the photos.
+
+The result stays on screen for at least `download_duration` seconds while
+its codes show, because guests need time to scan both.
 
 Codes only show for a session that kept a photo. Without storage, or when the
 photo could not be written, there is nothing to download.
@@ -194,6 +201,7 @@ WPA2 as well.
 | `date`                    | The day, written `"2026-11-14"`, or `null`.                    |
 | `countdown`               | Seconds before a photo, 0 to 60. 0 takes it at once.           |
 | `preview_duration`        | Seconds the finished photo or collage stays on screen, 1 to 3600. Each added copy starts it over. |
+| `download_duration`       | Seconds the result stays at least while its download codes show, 1 to 3600. Guests need time to scan two codes. |
 | `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600.            |
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |

@@ -35,6 +35,8 @@ struct DownloadServerOptions
     /// A request's header must arrive within this, and an answer must make progress within it,
     /// so a phone that walked out of range is dropped.
     std::chrono::milliseconds idle_timeout{15'000};
+    /// How long a connection may wait for its next request. Short, because each phone keeps several open.
+    std::chrono::milliseconds keep_alive_timeout{4'000};
     /// The words on the page.
     DownloadTexts texts{};
 };

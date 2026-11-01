@@ -65,6 +65,7 @@ TEST_CASE("event settings become the core config", "[settings][config]")
     Pbox::EventSettings event;
     event.countdown = 5s;
     event.preview_duration = 8s;
+    event.download_duration = 50s;
     event.capture_timeout = 12s;
     event.camera_recovery_timeout = 40s;
     event.sessions = {{.id = "single", .name = "Einzelfoto", .color = {0xC2185B}},
@@ -80,6 +81,7 @@ TEST_CASE("event settings become the core config", "[settings][config]")
     REQUIRE(config.session_types.size() == 2);
     REQUIRE(config.countdown == 5s);
     REQUIRE(config.preview_duration == 8s);
+    REQUIRE(config.download_duration == 50s);
     REQUIRE(config.capture_timeout == 12s);
     REQUIRE(config.camera_recovery_timeout == 40s);
     REQUIRE(config.preview_size == Pbox::Size{1280, 720});

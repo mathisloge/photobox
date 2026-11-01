@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Sessions/Presenter.hpp"
+#include <algorithm>
 #include <utility>
 #include <Pbox/Logging/Logger.hpp>
 
@@ -124,8 +125,13 @@ void Presenter::restartConfirmTimer()
 
 void Presenter::restartEndTimer()
 {
-    // Guests who are still adding copies keep the result on screen.
-    context_.after(context_.timings().preview_duration, [this, phase = ++end_phase_] {
+    // Guests who are still adding copies keep the result on screen. So do guests who still scan the codes.
+    auto duration = context_.timings().preview_duration;
+    if (context_.sharing())
+    {
+        duration = std::max(duration, context_.timings().download_duration);
+    }
+    context_.after(duration, [this, phase = ++end_phase_] {
         if (phase == end_phase_)
         {
             end();

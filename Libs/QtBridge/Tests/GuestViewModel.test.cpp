@@ -382,7 +382,8 @@ TEST_CASE("the phone offer reaches QML", "[viewmodel][phone]")
     REQUIRE(download.count() == 1);
     REQUIRE(url.count() == 1);
 
-    f.manual.executor.advanceBy(6s);
+    // A download keeps the result up for the download duration.
+    f.manual.executor.advanceBy(45s);
     QCoreApplication::processEvents();
     REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Idle);
     REQUIRE_FALSE(f.view_model.phoneOffered());

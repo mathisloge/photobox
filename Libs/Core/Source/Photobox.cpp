@@ -118,6 +118,11 @@ class Photobox::SessionHost final : public SessionContext
         return page_;
     }
 
+    bool sharing() const override
+    {
+        return page_.has_value();
+    }
+
     bool canPrint() const override
     {
         return box_.printer_ != nullptr;
@@ -365,6 +370,7 @@ SessionTimings Photobox::timings() const
 {
     return {.countdown = config_.countdown,
             .preview_duration = config_.preview_duration,
+            .download_duration = config_.download_duration,
             .capture_timeout = config_.capture_timeout,
             .camera_recovery_timeout = config_.camera_recovery_timeout,
             .preview_size = config_.preview_size};

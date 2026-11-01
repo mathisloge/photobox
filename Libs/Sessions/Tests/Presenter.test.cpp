@@ -18,6 +18,7 @@
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
+#include <Pbox/Testing/TestShare.hpp>
 #include <Pbox/Testing/TestStorage.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -255,4 +256,29 @@ TEST_CASE("a single photo is kept before it is shown", "[presenter][storage]")
     box.advance(4s);
     const auto printed = box.printer.oldestJob().image.bytes();
     REQUIRE(std::vector<std::byte>(printed.begin(), printed.end()) == box.photo_bytes);
+}
+
+TEST_CASE("a download keeps the result up long enough to scan", "[presenter][phone]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestStorage storage;
+    Pbox::Testing::TestShare share;
+    Pbox::Photobox photobox{manual.runtime(),
+                            {.camera = camera, .storage = &storage, .share = &share},
+                            twoSessions({.mode = PrintMode::Off})};
+    std::vector<Pbox::GuestState> states;
+    photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    photobox.startSession("single");
+    manual.executor.runReady();
+    manual.executor.advanceBy(3s);
+    camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    manual.executor.runReady();
+    REQUIRE(states.back().phone.has_value());
+    // Past the plain preview time the codes still show.
+    manual.executor.advanceBy(10s);
+    REQUIRE(states.back().screen == GuestScreen::Presentation);
+    manual.executor.advanceBy(35s);
+    REQUIRE(states.back().screen == GuestScreen::Idle);
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }

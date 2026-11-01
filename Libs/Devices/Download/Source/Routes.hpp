@@ -23,7 +23,7 @@ struct Answer
     };
     Kind kind{Kind::NotFound};
     std::string page_id{};
-    /// Counted from 1 in the page's order.
+    /// Counted from 1 in the order the photos were added, as PagePhoto::number.
     std::size_t photo{0};
     /// The photo goes out as an attachment, so the phone saves it.
     bool save{false};

@@ -93,6 +93,12 @@ Pages::Pages(const std::filesystem::path &event_folder)
     : file_{event_folder / kPagesFile}
 {
     std::ifstream in{file_};
+    std::error_code missing;
+    // Without the file every earlier link is gone, so a file that is there but unreadable must be noticed.
+    if (not in and std::filesystem::exists(file_, missing))
+    {
+        LOG_ERROR(logger_download(), "{} could not be read, so earlier download links do not work", file_.string());
+    }
     std::string line;
     std::size_t skipped{0};
     while (std::getline(in, line))
@@ -106,6 +112,11 @@ Pages::Pages(const std::filesystem::path &event_folder)
             continue;
         }
         pages_[line.substr(0, tab)].push_back(line.substr(tab + 1));
+    }
+    if (in.bad())
+    {
+        LOG_ERROR(
+            logger_download(), "{} could only be read in part, so some download links do not work", file_.string());
     }
     if (skipped > 0)
     {

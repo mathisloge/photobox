@@ -30,6 +30,8 @@ struct PhotoboxConfig
     std::vector<SessionDescription> sessions;
     std::chrono::seconds countdown{3};
     std::chrono::seconds preview_duration{6};
+    /// How long the result stays at least while guests can download it.
+    std::chrono::seconds download_duration{45};
     std::chrono::seconds capture_timeout{10};
     /// How long a session waits for a camera that went away before it ends.
     std::chrono::seconds camera_recovery_timeout{30};

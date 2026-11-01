@@ -24,6 +24,8 @@ struct SessionTimings
 {
     std::chrono::seconds countdown{3};
     std::chrono::seconds preview_duration{6};
+    /// How long the result stays at least while guests can take it to their phone, which takes two scans.
+    std::chrono::seconds download_duration{45};
     std::chrono::seconds capture_timeout{10};
     /// How long a session waits for a camera that went away before it ends.
     std::chrono::seconds camera_recovery_timeout{30};
@@ -73,6 +75,8 @@ class SessionContext
 
     /// True when the box has a printer, so a session can offer prints.
     virtual bool canPrint() const = 0;
+    /// True once a photo of this session can be downloaded to a phone.
+    virtual bool sharing() const = 0;
     /// The job belongs to the box from now on, so it still prints after the session ended.
     virtual void print(PrintJob job) = 0;
 

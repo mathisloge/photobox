@@ -249,6 +249,7 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
         add(problems, "countdown", "must be at most 60 seconds");
     }
     requireTimeout(problems, "preview_duration", event.preview_duration);
+    requireTimeout(problems, "download_duration", event.download_duration);
     requireTimeout(problems, "capture_timeout", event.capture_timeout);
     requireTimeout(problems, "camera_recovery_timeout", event.camera_recovery_timeout);
     requireTimeout(problems, "shot_preview_duration", event.shot_preview_duration);

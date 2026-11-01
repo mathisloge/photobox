@@ -71,10 +71,12 @@ TEST_CASE("timeouts must be at least one second", "[settings][validation]")
 {
     Pbox::EventSettings event;
     event.preview_duration = 0s;
+    event.download_duration = 0s;
     event.capture_timeout = 0s;
     event.camera_recovery_timeout = -5s;
     REQUIRE(problemsOf(event) ==
             std::vector<std::pair<std::string, std::string>>{{"preview_duration", "must be at least 1 second"},
+                                                             {"download_duration", "must be at least 1 second"},
                                                              {"capture_timeout", "must be at least 1 second"},
                                                              {"camera_recovery_timeout", "must be at least 1 second"}});
 }

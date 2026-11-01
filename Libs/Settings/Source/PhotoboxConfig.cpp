@@ -76,6 +76,7 @@ PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem
     }
     config.countdown = event.countdown;
     config.preview_duration = event.preview_duration;
+    config.download_duration = event.download_duration;
     config.capture_timeout = event.capture_timeout;
     config.camera_recovery_timeout = event.camera_recovery_timeout;
     config.preview_size = preview_size;

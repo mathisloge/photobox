@@ -196,6 +196,18 @@ TEST_CASE("a stalled phone is dropped and others are served", "[download][server
     REQUIRE(std::chrono::steady_clock::now() - started < 2s);
 }
 
+TEST_CASE("a kept connection is closed soon after its last answer", "[download][server]")
+{
+    ServerRig rig{{.keep_alive_timeout = 200ms}};
+    const auto page = rig.sharePhoto("photo.jpg");
+    HttpClient phone{rig.server.port()};
+    REQUIRE(phone.get(ServerRig::pagePath(page)).result() == http::status::ok);
+    const auto answered = std::chrono::steady_clock::now();
+    REQUIRE(phone.closedByServer());
+    // Well before the 15 s that a stalled transfer gets.
+    REQUIRE(std::chrono::steady_clock::now() - answered < 2s);
+}
+
 TEST_CASE("too many phones at once", "[download][server]")
 {
     ServerRig rig{{.max_connections = 2}};
