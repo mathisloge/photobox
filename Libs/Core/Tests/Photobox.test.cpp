@@ -1533,6 +1533,23 @@ TEST_CASE("no session starts while paused", "[photobox][swap]")
     REQUIRE(box.states.back().active_session == "b");
 }
 
+TEST_CASE("a held box starts nothing new, but a running session goes on", "[photobox]")
+{
+    ProbeBox box;
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.holdStarts(true); });
+    REQUIRE(box.states.back().held);
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    box.run([](auto &photobox) { photobox.trigger("b"); });
+    REQUIRE_FALSE(box.states.back().active_session.has_value());
+    box.run([](auto &photobox) { photobox.holdStarts(false); });
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.states.back().active_session == "b");
+}
+
 TEST_CASE("new buzzers light up right away", "[photobox][swap]")
 {
     Pbox::Testing::TestBuzzer buzzer;

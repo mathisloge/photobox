@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,16 +14,23 @@ ScrollView {
 
     required property var admin
     property bool replaceBroken: false
+    // The new event's fields clear once it runs, so a refused create keeps what was typed.
+    readonly property string runningEvent: admin.currentEvent
 
-    // Re-read whenever the problems change, so each field shows its own.
+    onRunningEventChanged: {
+        newName.clear();
+        newDate.clear();
+    }
+
+    // Reads the list itself, so each field's problem follows every change of it.
     function problem(field) {
-        page.admin.problems;
-        return page.admin.problemFor(field);
+        const found = page.admin.problems.find(problem => problem.field === field);
+        return found ? found.message : "";
     }
 
     // Two events may share a name, so the date tells them apart.
     function eventLabel(event) {
-        return event.date === "" ? event.name : event.name + " (" + event.date + ")";
+        return event.date === "" ? event.name : qsTr("%1 (%2)", "event name and date").arg(event.name).arg(event.date);
     }
 
     contentWidth: availableWidth
@@ -126,10 +135,7 @@ ScrollView {
                 model: page.admin.events
                 valueRole: "id"
                 // It starts on the running event, and follows it after a switch.
-                currentIndex: {
-                    events.count;
-                    return events.indexOfValue(page.admin.currentEvent);
-                }
+                currentIndex: events.count > 0 ? events.indexOfValue(page.admin.currentEvent) : -1
                 displayText: events.currentIndex < 0 ? "" : page.eventLabel(page.admin.events[events.currentIndex])
                 delegate: ItemDelegate {
                     required property var modelData
@@ -167,12 +173,7 @@ ScrollView {
             Button {
                 text: qsTr("Anlegen")
                 enabled: newName.text !== ""
-                // The fields are cleared, so a second tap does not make the same event again.
-                onClicked: {
-                    page.admin.createEvent(newName.text, newDate.text, page.replaceBroken);
-                    newName.clear();
-                    newDate.clear();
-                }
+                onClicked: page.admin.createEvent(newName.text, newDate.text, page.replaceBroken)
             }
         }
     }

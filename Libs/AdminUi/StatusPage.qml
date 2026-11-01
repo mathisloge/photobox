@@ -35,14 +35,16 @@ ColumnLayout {
 
             spacing: 12
 
+            // The label next to it names the device, and the colour alone tells a screen reader nothing.
             Rectangle {
-                width: 16
-                height: 16
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
                 radius: 8
                 color: page.healthColors[row.health]
+                Accessible.ignored: true
             }
             Label {
-                text: page.kindNames[row.kind] + ": " + row.name
+                text: qsTr("%1: %2").arg(page.kindNames[row.kind]).arg(row.name)
             }
             Label {
                 text: row.detail

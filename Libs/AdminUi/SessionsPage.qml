@@ -16,9 +16,10 @@ ColumnLayout {
     // The storyboard's session colours.
     readonly property var swatches: ["#c2185b", "#7b5e57", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a"]
 
+    // Reads the list itself, so each field's problem follows every change of it.
     function problem(field) {
-        page.admin.problems;
-        return page.admin.problemFor(field);
+        const found = page.admin.problems.find(problem => problem.field === field);
+        return found ? found.message : "";
     }
 
     spacing: 12
@@ -58,15 +59,22 @@ ColumnLayout {
                     model: page.swatches
                     // Big enough for a finger, and the chosen one has a ring that shows on every colour.
                     delegate: Rectangle {
+                        id: swatch
+
                         required property string modelData
-                        width: 48
-                        height: 48
+                        readonly property bool chosen: Qt.colorEqual(row.color, modelData)
+
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 48
                         radius: 24
                         color: modelData
-                        border.width: Qt.colorEqual(row.color, modelData) ? 6 : 0
+                        border.width: chosen ? 6 : 0
                         border.color: "white"
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: qsTr("Farbe %1").arg(modelData)
+                        Accessible.checked: chosen
                         TapHandler {
-                            onTapped: row.model.color = parent.color
+                            onTapped: row.model.color = swatch.modelData
                         }
                     }
                 }
@@ -104,12 +112,12 @@ ColumnLayout {
                     Layout.fillWidth: true
                 }
                 Button {
-                    text: "↑"
+                    text: qsTr("↑", "move the session up")
                     enabled: row.index > 0
                     onClicked: page.admin.sessions.move(row.index, row.index - 1)
                 }
                 Button {
-                    text: "↓"
+                    text: qsTr("↓", "move the session down")
                     enabled: row.index < list.count - 1
                     onClicked: page.admin.sessions.move(row.index, row.index + 1)
                 }

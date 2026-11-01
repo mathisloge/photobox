@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <ranges>
 #include <utility>
 #include <Pbox/Logging/LogBuffer.hpp>
 
@@ -303,6 +304,8 @@ bool AdminViewModel::unlock(const QString &pin)
         wrong_pins_ = 0;
         if (not std::exchange(unlocked_, true))
         {
+            // The menu covers the guest screen, so no buzzer may start a session behind it.
+            controller_.photobox().holdStarts(true);
             Q_EMIT unlockedChanged();
         }
         // Now the admin is in, so the idle lock starts counting.
@@ -324,6 +327,7 @@ void AdminViewModel::lock()
     idle_.stop();
     if (std::exchange(unlocked_, false))
     {
+        controller_.photobox().holdStarts(false);
         Q_EMIT unlockedChanged();
     }
 }
@@ -398,10 +402,6 @@ void AdminViewModel::refreshLog()
 QString AdminViewModel::problemFor(const QString &field) const
 {
     const auto wanted = field.toStdString();
-    if (date_problem_.has_value() and date_problem_->field == wanted)
-    {
-        return QString::fromStdString(date_problem_->message);
-    }
     for (const auto &problem : shownProblems())
     {
         if (problem.field == wanted)
@@ -437,24 +437,30 @@ void AdminViewModel::reload()
 
 std::vector<SettingsProblem> AdminViewModel::shownProblems() const
 {
+    // A date that does not parse comes first, because it is what the date field shows.
     // A mistake in the saved files stays until it is fixed, and the last change adds its own.
-    auto shown = saved_.problems;
-    for (const auto &problem : problems_)
+    std::vector<SettingsProblem> shown;
+    if (date_problem_.has_value())
+    {
+        shown.push_back(*date_problem_);
+    }
+    for (const auto &problem : std::views::concat(saved_.problems, problems_))
     {
         if (not std::ranges::contains(shown, problem))
         {
             shown.push_back(problem);
         }
     }
-    if (date_problem_.has_value())
-    {
-        shown.push_back(*date_problem_);
-    }
     return shown;
 }
 
 void AdminViewModel::run(Change change, ApplySender sender)
 {
+    // A page left open after the lock, such as the new PIN, must not change anything.
+    if (not unlocked_)
+    {
+        return;
+    }
     // One change at a time, so a second one never clears the first one's busy state.
     if (busy_)
     {

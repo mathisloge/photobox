@@ -384,8 +384,8 @@ bool Photobox::canStart(const std::string &session_id) const
 {
     const bool known =
         std::ranges::any_of(config_.sessions, [&](const SessionDescription &s) { return s.id == session_id; });
-    // While the devices change, nothing new may start on the old ones.
-    return state_.camera_health == DeviceHealth::Ok and not state_.paused and known and
+    // While the devices change, nothing new may start on the old ones. Nor while the admin works.
+    return state_.camera_health == DeviceHealth::Ok and not state_.paused and not state_.held and known and
            config_.session_types.contains(session_id);
 }
 
@@ -431,6 +431,16 @@ void Photobox::attachDevices(ServiceDevices next)
         lights_.emplace(std::move(lights));
         state_.paused = false;
         publish();
+    });
+}
+
+void Photobox::holdStarts(bool hold)
+{
+    onCore([this, hold] {
+        if (std::exchange(state_.held, hold) != hold)
+        {
+            publish();
+        }
     });
 }
 
@@ -520,6 +530,11 @@ void Photobox::handleStart(const std::string &session_id)
     if (state_.paused)
     {
         LOG_INFO(logger_photobox(), "Ignoring a start while the box changes its devices");
+        return;
+    }
+    if (state_.held)
+    {
+        LOG_INFO(logger_photobox(), "Ignoring a start while the admin works");
         return;
     }
     const bool known =

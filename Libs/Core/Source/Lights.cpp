@@ -62,8 +62,8 @@ BuzzerLight buzzerLight(const GuestState &state, std::string_view session_id)
         return BuzzerLight::Off;
     }
     const auto light = lightFor(state, session_id);
-    // While the box changes its devices nothing starts, so a light that invites a start goes out.
-    if (state.paused and light == BuzzerLight::Idle)
+    // While the box changes its devices or the admin works nothing starts, so a light that invites a start goes out.
+    if ((state.paused or state.held) and light == BuzzerLight::Idle)
     {
         return BuzzerLight::Off;
     }

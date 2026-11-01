@@ -58,8 +58,9 @@ class AdminViewModel : public QObject
     /**
      * Each a map of file, line (0 when unknown), field and message.
      *
-     * They are the saved files' own mistakes, then the last change's, then a
-     * date that does not parse.
+     * A date that does not parse comes first, then the saved files' own
+     * mistakes, then the last change's. Each field's first one is what
+     * problemFor() returns.
      */
     Q_PROPERTY(QVariantList problems READ problems NOTIFY problemsChanged FINAL)
 

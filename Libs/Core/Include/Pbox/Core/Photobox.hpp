@@ -161,6 +161,13 @@ class Photobox
      */
     void attachDevices(ServiceDevices next);
 
+    /**
+     * Holds back new sessions while the admin works, so a buzzer does not start one behind the menu.
+     *
+     * A running session goes on and takes its presses. Safe from any thread.
+     */
+    void holdStarts(bool hold);
+
     /// Every observer gets the current state right away and every change after it.
     void addObserver(StateObserver observer);
 

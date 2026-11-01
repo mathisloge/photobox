@@ -138,9 +138,43 @@ TestCase {
         const pad = findChild(overlay, "newPin");
         tryCompare(findChild(overlay, "newPinPopup"), "opened", true);
         typePin(pad, "135");
+        typePin(pad, "1357");
         compare(stubAdmin.newPin, "");
+        compare(findChild(overlay, "newPinTitle").text, "PIN wiederholen");
         typePin(pad, "1357");
         compare(stubAdmin.newPin, "1357");
+    }
+
+    function test_a_mistyped_repeat_sets_no_pin() {
+        stubAdmin.pinSet = false;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        mouseClick(findChild(overlay.contentItem, "setPin"));
+        const pad = findChild(overlay, "newPin");
+        tryCompare(findChild(overlay, "newPinPopup"), "opened", true);
+        typePin(pad, "1357");
+        typePin(pad, "1358");
+        compare(stubAdmin.newPin, "");
+        verify(findChild(overlay, "newPinMismatch").visible);
+        compare(findChild(overlay, "newPinTitle").text, "Neue PIN, 4 bis 8 Ziffern");
+    }
+
+    // Once the menu locks, the PIN pad must not stay over the guests, where anyone could set a PIN.
+    function test_locking_closes_the_new_pin_pad_too() {
+        stubAdmin.pinSet = false;
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        mouseClick(findChild(overlay.contentItem, "setPin"));
+        const popup = findChild(overlay, "newPinPopup");
+        tryCompare(popup, "opened", true);
+        const touches = stubAdmin.touches;
+        mouseClick(findChild(popup.contentItem, "key1"));
+        verify(stubAdmin.touches > touches);
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        tryCompare(popup, "visible", false);
     }
 
     // A refused Apply says why, even for a field no page shows.

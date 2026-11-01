@@ -9,6 +9,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <regex>
 #include <Pbox/Logging/LogBuffer.hpp>
 #include <Pbox/Logging/Logger.hpp>
@@ -41,6 +42,11 @@ struct AdminRig
         , admin{rig.controller, [this] { return now; }, idle_timeout}
     {
         settle();
+        // Most tests work in the menu. Those with a PIN unlock it themselves.
+        if (not admin.pinSet())
+        {
+            admin.unlock(QString{});
+        }
     }
     AdminRig(const AdminRig &) = delete;
     AdminRig &operator=(const AdminRig &) = delete;
@@ -51,6 +57,15 @@ struct AdminRig
     {
         rig.shutDown();
         QCoreApplication::processEvents();
+    }
+
+    /// Guests start sessions while the menu is locked, so the menu locks for the start and opens again.
+    void startGuestSession()
+    {
+        admin.lock();
+        rig.controller.photobox().startSession("single");
+        settle();
+        admin.unlock(QString{});
     }
 
     void settle()
@@ -193,8 +208,7 @@ TEST_CASE("a new PIN keeps the event's unsaved edits", "[admin]")
 TEST_CASE("a second change is refused while the first waits", "[admin]")
 {
     AdminRig f;
-    f.rig.controller.photobox().startSession("single");
-    f.settle();
+    f.startGuestSession();
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
     REQUIRE(f.admin.busy());
@@ -237,8 +251,7 @@ TEST_CASE("a refused change keeps the problems already shown", "[admin]")
     f.admin.applyEvent();
     f.settle();
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
-    f.rig.controller.photobox().startSession("single");
-    f.settle();
+    f.startGuestSession();
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
     f.admin.applyEvent();
@@ -260,6 +273,34 @@ TEST_CASE("a new PIN brings back no row problem a move dropped", "[admin]")
     f.settle();
     REQUIRE(f.admin.pinSet());
     REQUIRE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
+}
+
+TEST_CASE("an open menu holds new sessions back", "[admin]")
+{
+    // Declared first, so it outlives the box that reports into it.
+    std::optional<Pbox::GuestState> last;
+    AdminRig f;
+    f.rig.controller.photobox().addObserver([&last](const Pbox::GuestState &state) { last = state; });
+    REQUIRE(f.admin.unlocked());
+    f.rig.controller.photobox().startSession("single");
+    f.settle();
+    REQUIRE(last.has_value());
+    REQUIRE(last->held);
+    REQUIRE_FALSE(last->active_session.has_value());
+    f.admin.lock();
+    f.rig.controller.photobox().startSession("single");
+    f.settle();
+    REQUIRE(last->active_session == "single");
+}
+
+TEST_CASE("a locked menu changes nothing", "[admin]")
+{
+    AdminRig f;
+    f.admin.lock();
+    f.admin.setPin(QStringLiteral("1357"), false);
+    f.settle();
+    REQUIRE_FALSE(f.admin.busy());
+    REQUIRE_FALSE(f.admin.pinSet());
 }
 
 TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")
@@ -373,8 +414,7 @@ TEST_CASE("the guest view model shows the pause", "[admin]")
     Pbox::Ui::PreviewImageProvider previews;
     Pbox::Ui::GuestViewModel guest{f.rig.controller.photobox(), previews};
     f.settle();
-    f.rig.controller.photobox().startSession("single");
-    f.settle();
+    f.startGuestSession();
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
     REQUIRE(guest.paused());

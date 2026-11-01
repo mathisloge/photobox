@@ -102,6 +102,8 @@ struct GuestState
     std::optional<PhoneOffer> phone{};
     /// Set while the box waits to change its devices. Sessions do not start then.
     bool paused{false};
+    /// Set while the admin works in the menu. No new session starts then, but a running one goes on.
+    bool held{false};
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
     std::uint64_t revision{0};
