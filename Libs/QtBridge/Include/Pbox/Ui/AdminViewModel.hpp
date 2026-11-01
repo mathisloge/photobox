@@ -15,6 +15,7 @@
 #include <Pbox/Box/BoxController.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <exec/async_scope.hpp>
+#include "AdminBoxModel.hpp"
 #include "AdminSessionModel.hpp"
 #include "DeviceStatusModel.hpp"
 #include "GuiDispatcher.hpp"
@@ -56,6 +57,8 @@ class AdminViewModel : public QObject
     Q_PROPERTY(int previewDuration READ previewDuration WRITE setPreviewDuration NOTIFY draftChanged FINAL)
     Q_PROPERTY(int printConfirmDelay READ printConfirmDelay WRITE setPrintConfirmDelay NOTIFY draftChanged FINAL)
     Q_PROPERTY(Pbox::Ui::AdminSessionModel *sessions READ sessions CONSTANT FINAL)
+    /// The box layer's draft, which the device pages edit.
+    Q_PROPERTY(Pbox::Ui::AdminBoxModel *box READ box CONSTANT FINAL)
     /// Each a map of id, name and date.
     Q_PROPERTY(QVariantList events READ events NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QString currentEvent READ currentEvent NOTIFY settingsChanged FINAL)
@@ -111,6 +114,7 @@ class AdminViewModel : public QObject
     int printConfirmDelay() const;
     void setPrintConfirmDelay(int seconds);
     AdminSessionModel *sessions();
+    AdminBoxModel *box();
     QVariantList events() const;
     QString currentEvent() const;
     DeviceStatusModel *status();
@@ -125,8 +129,14 @@ class AdminViewModel : public QObject
      */
     Q_INVOKABLE bool unlock(const QString &pin);
     Q_INVOKABLE void lock();
-    /// Saves and applies the event draft. A broken event file is only replaced when the admin said so.
-    Q_INVOKABLE void applyEvent(bool replace_broken = false);
+    /**
+     * Saves and applies what was edited: the box layer first, then the event.
+     *
+     * A box change that comes back with problems stops there, so the event is
+     * not applied on top of a box that was refused. A broken file is only
+     * replaced when the admin said so.
+     */
+    Q_INVOKABLE void apply(bool replace_broken = false);
     /// Brings back the saved values.
     Q_INVOKABLE void discard();
     Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);
@@ -159,6 +169,8 @@ class AdminViewModel : public QObject
         Box,
         /// Another event, so the edits of the old one go.
         OtherEvent,
+        /// The box layer and then the event, both from their drafts.
+        BoxThenEvent,
     };
 
     void reload();
@@ -177,6 +189,7 @@ class AdminViewModel : public QObject
     SettingsSnapshot saved_;
     EventSettings draft_;
     AdminSessionModel sessions_;
+    AdminBoxModel box_;
     DeviceStatusModel status_;
     QStringList log_lines_;
     // The last change's problems. The saved files' own are in saved_.

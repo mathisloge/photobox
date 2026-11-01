@@ -10,6 +10,7 @@ qt_add_qml_module(
     PhotoboxQtBridge
     URI Photobox.Bridge
     SOURCES
+        Include/Pbox/Ui/AdminBoxModel.hpp
         Include/Pbox/Ui/AdminSessionModel.hpp
         Include/Pbox/Ui/AdminViewModel.hpp
         Include/Pbox/Ui/Backend.hpp
@@ -21,6 +22,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/QrImageProvider.hpp
         Include/Pbox/Ui/QtLogging.hpp
         Include/Pbox/Ui/SessionListModel.hpp
+        Source/AdminBoxModel.cpp
         Source/AdminSessionModel.cpp
         Source/AdminViewModel.cpp
         Source/Backend.cpp
@@ -44,7 +46,7 @@ target_include_directories(
 target_link_libraries(
     PhotoboxQtBridge
     PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core2 Photobox::Box
-    PRIVATE Photobox::Logging2
+    PRIVATE Photobox::Logging2 Photobox::Net
 )
 
 photobox_add_tests(
@@ -52,6 +54,8 @@ photobox_add_tests(
     QT
     CUSTOM_MAIN
     SOURCES
+        Tests/AdminBoxModel.test.cpp
+        Tests/AdminRig.hpp
         Tests/AdminViewModel.test.cpp
         Tests/GuestViewModel.test.cpp
         Tests/LiveViewBridge.test.cpp

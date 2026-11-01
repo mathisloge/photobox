@@ -95,8 +95,11 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , clock_{std::move(clock)}
     , dispatcher_{this}
     , sessions_{this}
+    , box_{this}
     , status_{this}
 {
+    // Editing a device page counts as a touch, like editing the event.
+    connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
     lock_tick_.setInterval(1000);
     connect(&lock_tick_, &QTimer::timeout, this, [this] {
         if (lockedSeconds() == 0)
@@ -270,6 +273,11 @@ void AdminViewModel::setPrintConfirmDelay(int seconds)
     Q_EMIT draftChanged();
 }
 
+AdminBoxModel *AdminViewModel::box()
+{
+    return &box_;
+}
+
 AdminSessionModel *AdminViewModel::sessions()
 {
     return &sessions_;
@@ -382,7 +390,7 @@ void AdminViewModel::lock()
     }
 }
 
-void AdminViewModel::applyEvent(bool replace_broken)
+void AdminViewModel::apply(bool replace_broken)
 {
     touch();
     // A date that does not parse would be saved as the old one, so nothing is applied while it stands.
@@ -392,7 +400,27 @@ void AdminViewModel::applyEvent(bool replace_broken)
     }
     auto event = draft_;
     event.sessions = sessions_.sessions();
-    run(Change::Event, controller_.applyEvent(std::move(event), brokenFile(replace_broken)));
+    const auto broken = brokenFile(replace_broken);
+    if (not box_.changed(saved_.box))
+    {
+        run(Change::Event, controller_.applyEvent(std::move(event), broken));
+        return;
+    }
+    auto box = box_.draft();
+    // The PIN has its own way in, so the box keeps the one it has.
+    box.admin_pin = saved_.box.admin_pin;
+    const bool event_changed = event != saved_.event;
+    run(Change::BoxThenEvent,
+        controller_.applyBox(std::move(box), broken) |
+            stdexec::let_value([&controller = controller_, event = std::move(event), broken, event_changed](
+                                   std::vector<SettingsProblem> problems) mutable -> ApplySender {
+                // A refused box stops here, so the event is not applied on top of it.
+                if (not problems.empty() or not event_changed)
+                {
+                    return stdexec::just(std::move(problems));
+                }
+                return controller.applyEvent(std::move(event), broken);
+            }));
 }
 
 void AdminViewModel::discard()
@@ -478,6 +506,7 @@ void AdminViewModel::reload()
     sessions_.setSessions(saved_.event.sessions);
     // The sessions model holds the edited list, so the draft keeps none that could be read by mistake.
     draft_.sessions.clear();
+    box_.reset(saved_.box);
     // The date field shows the saved date again, so its old mistake is gone.
     date_problem_.reset();
     Q_EMIT settingsChanged();
@@ -562,7 +591,17 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         const auto box_file = [](const SettingsProblem &problem) { return problem.file == kBoxFile; };
         auto event_problems = std::move(saved_.problems);
         std::erase_if(event_problems, box_file);
+        // A broken box.json that was replaced holds only defaults now, so the device pages start from them.
+        const bool replaced = saved_.box_broken and not snapshot.box_broken;
         saved_ = snapshot;
+        if (replaced)
+        {
+            box_.reset(saved_.box);
+        }
+        else
+        {
+            box_.setPin(saved_.box.admin_pin);
+        }
         std::erase_if(saved_.problems, std::not_fn(box_file));
         std::ranges::move(event_problems, std::back_inserter(saved_.problems));
         Q_EMIT settingsChanged();

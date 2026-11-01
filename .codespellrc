@@ -4,5 +4,5 @@
 
 [codespell]
 # "ue" is how event folder names spell out the German "ü".
-# "fo" is a Base64 test vector. "foto", "oder", "deine", "vor" and "ist" are German texts on the screens.
-ignore-words-list = ue,fo,foto,oder,deine,vor,ist
+# "fo" is a Base64 test vector. "foto", "oder", "deine", "vor", "ist" and "adresse" are German texts on the screens.
+ignore-words-list = ue,fo,foto,oder,deine,vor,ist,adresse

@@ -358,7 +358,11 @@ The later-plan notes that concern devices are folded in here, each in the task t
     - `add()`, `remove(row)` and `resend(row)`.
   - A CA file is picked through `FilePickerModel` with place `Certificates` and extensions `pem` and `crt`.
 - Folded notes:
-  - `parseHttpUrl` refuses whitespace and `\` in a host. `requireHttpUrl` in validation uses `parseHttpUrl`, so the two share one rule set.
+  - **URL handling moves to Boost.URL** (user ruling: no hand-written code for what Boost has). Link `Boost::url`.
+    - `parseHttpUrl` keeps its signature and `HttpAddress` result, but is built on `boost::urls::parse_uri`. It accepts the schemes http and https, takes host, port and path from the parsed URL, and refuses user info, a query and a fragment.
+    - `encodeSegment` uses `boost::urls::encode` with the path-segment character set.
+    - A host with whitespace or `\` is refused by Boost.URL's grammar. `requireHttpUrl` and `requirePlainHttpUrl` in validation call `parseHttpUrl`, so the two share one rule set.
+    - The existing `Url.test.cpp` cases stay as the safety net, and every one must still pass.
   - The upload queue catches a read error halfway through `uploads.txt` (`in.bad()`), keeps the lines read so far, and logs it.
   - A skipped save is logged.
   - The no-overwrite guard gets a test.

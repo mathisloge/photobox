@@ -21,6 +21,7 @@ qt_add_qml_module(
         SessionsPage.qml
         StatusPage.qml
         TouchWatcher.qml
+        WifiPage.qml
 )
 add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
 

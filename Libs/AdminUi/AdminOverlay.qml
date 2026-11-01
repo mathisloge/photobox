@@ -132,6 +132,21 @@ Popup {
                     text: qsTr("Sessions")
                 }
                 TabButton {
+                    text: qsTr("WLAN")
+                }
+                TabButton {
+                    text: qsTr("Drucker")
+                }
+                TabButton {
+                    text: qsTr("ESPHome")
+                }
+                TabButton {
+                    text: qsTr("Speicher")
+                }
+                TabButton {
+                    text: qsTr("Kamera")
+                }
+                TabButton {
                     text: qsTr("Status")
                 }
             }
@@ -153,6 +168,18 @@ Popup {
                     enabled: !overlay.admin.busy
                     admin: overlay.admin
                 }
+                WifiPage {
+                    objectName: "wifiPage"
+                    enabled: !overlay.admin.busy
+                    admin: overlay.admin
+                }
+                // The printer, ESPHome, storage and camera pages, until they are there.
+                Repeater {
+                    model: 4
+                    delegate: Label {
+                        text: qsTr("Kommt bald")
+                    }
+                }
                 StatusPage {
                     admin: overlay.admin
                 }
@@ -166,7 +193,7 @@ Popup {
                 Button {
                     text: qsTr("Übernehmen")
                     enabled: !overlay.admin.busy
-                    onClicked: overlay.admin.applyEvent(overlay.replaceBroken)
+                    onClicked: overlay.admin.apply(overlay.replaceBroken)
                 }
                 Button {
                     text: qsTr("Verwerfen")

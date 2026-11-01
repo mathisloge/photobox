@@ -14,14 +14,19 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Net/Failure.hpp
+                Include/Pbox/Net/Interfaces.hpp
                 Include/Pbox/Net/Resolve.hpp
                 Include/Pbox/Net/Url.hpp
-    PRIVATE Source/Failure.cpp Source/Resolve.cpp Source/Url.cpp
+    PRIVATE
+        Source/Failure.cpp
+        Source/Interfaces.cpp
+        Source/Resolve.cpp
+        Source/Url.cpp
 )
 target_link_libraries(PhotoboxNet PUBLIC Boost::headers STDEXEC::stdexec)
 
 photobox_add_tests(
     NetTests
-    SOURCES Tests/Failure.test.cpp Tests/Url.test.cpp
+    SOURCES Tests/Failure.test.cpp Tests/Interfaces.test.cpp Tests/Url.test.cpp
     LIBS Photobox::Net
 )

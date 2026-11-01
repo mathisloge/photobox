@@ -28,6 +28,17 @@ TestCase {
         property bool waitingForGuests: false
         property var problems: []
         property var fieldProblems: ({})
+        property QtObject box: QtObject {
+            property bool wifiEnabled: false
+            property string wifiSsid: ""
+            property string wifiPassword: ""
+            property bool downloadEnabled: false
+            property string downloadAddress: ""
+            property int downloadPort: 8080
+            property var addresses: []
+            function refreshAddresses() {}
+            function useAddress(ipv4) {}
+        }
         property string eventName: "Hochzeit"
         property string eventDate: "2026-11-14"
         property int countdown: 3
@@ -44,7 +55,7 @@ TestCase {
         function touch() {
             touches += 1;
         }
-        function applyEvent(replace) {
+        function apply(replace) {
             applies += 1;
             appliedWith = replace;
         }

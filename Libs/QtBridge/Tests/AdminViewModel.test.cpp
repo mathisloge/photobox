@@ -17,6 +17,7 @@
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include "AdminRig.hpp"
 #include "FakeDevices.hpp"
 
 using namespace std::chrono_literals;
@@ -25,68 +26,9 @@ using Pbox::Testing::ControllerRig;
 using Pbox::Ui::AdminSessionModel;
 using Pbox::Ui::AdminViewModel;
 
-namespace
-{
-void writeText(const fs::path &file, std::string_view text)
-{
-    fs::create_directories(file.parent_path());
-    std::ofstream{file, std::ios::binary} << text;
-}
-
-// The admin on a real controller, with a clock the test moves by hand.
-struct AdminRig
-{
-    explicit AdminRig(std::function<void(const fs::path &)> prepare_folder = {},
-                      std::chrono::milliseconds idle_timeout = std::chrono::minutes{5})
-        : rig{std::move(prepare_folder)}
-        , admin{rig.controller, [this] { return now; }, idle_timeout}
-    {
-        settle();
-        // Most tests work in the menu. Those with a PIN unlock it themselves.
-        if (not admin.pinSet())
-        {
-            admin.unlock(QString{});
-        }
-    }
-    AdminRig(const AdminRig &) = delete;
-    AdminRig &operator=(const AdminRig &) = delete;
-    AdminRig(AdminRig &&) = delete;
-    AdminRig &operator=(AdminRig &&) = delete;
-    // The controller goes first, as in the app, so a change the admin still waits for completes.
-    ~AdminRig()
-    {
-        rig.shutDown();
-        QCoreApplication::processEvents();
-    }
-
-    /// Guests start sessions while the menu is locked, so the menu locks for the start and opens again.
-    void startGuestSession()
-    {
-        admin.lock();
-        rig.controller.photobox().startSession("single");
-        settle();
-        admin.unlock(QString{});
-    }
-
-    void settle()
-    {
-        for (int turn = 0; turn < 10; ++turn)
-        {
-            rig.settle();
-            QCoreApplication::processEvents();
-        }
-    }
-
-    ControllerRig rig;
-    std::chrono::steady_clock::time_point now{};
-    AdminViewModel admin;
-};
-
-void withPin(const fs::path &root)
-{
-    writeText(root / "box.json", R"({"admin_pin": "2468"})");
-}
-} // namespace
+using Pbox::Testing::AdminRig;
+using Pbox::Testing::withPin;
+using Pbox::Testing::writeText;
 
 TEST_CASE("the right PIN opens the admin", "[admin]")
 {
@@ -129,7 +71,7 @@ TEST_CASE("an edited event is applied", "[admin]")
 {
     AdminRig f;
     f.admin.setCountdown(5);
-    f.admin.applyEvent();
+    f.admin.apply();
     REQUIRE(f.admin.busy());
     f.settle();
     REQUIRE_FALSE(f.admin.busy());
@@ -142,7 +84,7 @@ TEST_CASE("problems come back to their fields", "[admin]")
 {
     AdminRig f;
     REQUIRE(f.admin.sessions()->setData(f.admin.sessions()->index(0), QString{}, AdminSessionModel::NameRole));
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE(f.admin.problemFor(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
     REQUIRE(f.rig.controller.snapshot().event.sessions.front().name == "Einzelfoto");
@@ -172,7 +114,7 @@ TEST_CASE("every problem comes back to its field", "[admin]")
     auto &sessions = *f.admin.sessions();
     REQUIRE(sessions.setData(sessions.index(0), QString{}, AdminSessionModel::NameRole));
     const auto saved = f.rig.controller.snapshot().event.sessions;
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     // Each field shows its own problem, and nothing was saved.
     REQUIRE(f.admin.problemFor(QStringLiteral("countdown")) == QStringLiteral("must be at most 60 seconds"));
@@ -187,7 +129,7 @@ TEST_CASE("a date that does not parse is never applied", "[admin]")
     f.admin.setEventDate(QStringLiteral("2026-11-14"));
     f.admin.setEventDate(QStringLiteral("2026-13-01"));
     REQUIRE(f.admin.problemFor(QStringLiteral("date")) == QStringLiteral("must be a date like 2026-11-14"));
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE_FALSE(f.rig.controller.snapshot().event.date.has_value());
     // A good date clears the problem again.
@@ -212,7 +154,7 @@ TEST_CASE("a second change is refused while the first waits", "[admin]")
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
     REQUIRE(f.admin.busy());
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     // The first change is still running, and the admin says so.
     REQUIRE(f.admin.busy());
@@ -230,7 +172,7 @@ TEST_CASE("a new event clears a date that does not parse", "[admin]")
     REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
     // The new event's own values can be applied right away.
     f.admin.setCountdown(5);
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
 }
@@ -281,7 +223,7 @@ TEST_CASE("each field's problem can be looked up by its name", "[admin]")
 {
     AdminRig f;
     f.admin.setCountdown(99);
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     const auto by_field = f.admin.fieldProblems();
     REQUIRE(by_field.value(QStringLiteral("countdown")).toString() == QStringLiteral("must be at most 60 seconds"));
@@ -292,7 +234,7 @@ TEST_CASE("a row's problem is found by its row and the date comes first", "[admi
 {
     AdminRig f;
     REQUIRE(f.admin.sessions()->setData(f.admin.sessions()->index(0), QString{}, AdminSessionModel::NameRole));
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE(f.admin.fieldProblems().value(QStringLiteral("sessions[0].name")).toString() ==
             QStringLiteral("must not be empty"));
@@ -304,13 +246,13 @@ TEST_CASE("a refused change keeps the problems already shown", "[admin]")
 {
     AdminRig f;
     f.admin.setCountdown(99);
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
     f.startGuestSession();
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
-    f.admin.applyEvent();
+    f.admin.apply();
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
     REQUIRE(f.admin.problems().size() == 2);
 }
@@ -387,12 +329,12 @@ TEST_CASE("a broken event file is replaced only on purpose", "[admin]")
     }};
     REQUIRE(f.admin.eventBroken());
     f.admin.setCountdown(5);
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
     REQUIRE(f.admin.eventBroken());
     f.admin.setCountdown(5);
-    f.admin.applyEvent(true);
+    f.admin.apply(true);
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
     REQUIRE_FALSE(f.admin.eventBroken());
@@ -410,7 +352,7 @@ TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")
     };
     REQUIRE(names_the_file());
     f.admin.setCountdown(5);
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
     REQUIRE(names_the_file());
@@ -462,7 +404,7 @@ TEST_CASE("sessions can be added, moved and removed", "[admin]")
             QStringLiteral("session-2"));
     sessions.move(2, 0);
     sessions.remove(1);
-    f.admin.applyEvent();
+    f.admin.apply();
     f.settle();
     REQUIRE(f.admin.problems().isEmpty());
     const auto saved = f.rig.controller.snapshot().event.sessions;
