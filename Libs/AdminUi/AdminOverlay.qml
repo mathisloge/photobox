@@ -174,9 +174,14 @@ Popup {
                     enabled: !overlay.admin.busy
                     admin: overlay.admin
                 }
-                // The printer, ESPHome, storage and camera pages, until they are there.
+                PrinterPage {
+                    objectName: "printerPage"
+                    enabled: !overlay.admin.busy
+                    admin: overlay.admin
+                }
+                // The ESPHome, storage and camera pages, until they are there.
                 Repeater {
-                    model: 4
+                    model: 3
                     delegate: Label {
                         text: qsTr("Kommt bald")
                     }

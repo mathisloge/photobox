@@ -15,7 +15,15 @@ target_sources(
             FILES
                 Include/Pbox/Devices/Cups/CupsPrinter.hpp
                 Include/Pbox/Devices/Cups/PrinterState.hpp
-    PRIVATE Source/CupsPrinter.cpp Source/Handles.hpp Source/PrinterState.cpp
+                Include/Pbox/Devices/Cups/Queues.hpp
+    PRIVATE
+        Source/Connect.cpp
+        Source/Connect.hpp
+        Source/CupsPrinter.cpp
+        Source/Handles.hpp
+        Source/PaperSize.hpp
+        Source/PrinterState.cpp
+        Source/Queues.cpp
 )
 target_link_libraries(
     PhotoboxCupsPrinter
@@ -33,6 +41,11 @@ photobox_add_tests(
         Tests/CupsPrinter.test.cpp
         Tests/IppEvePrinter.hpp
         Tests/PrinterState.test.cpp
+        Tests/Queues.test.cpp
     LIBS Photobox::CupsPrinter PkgConfig::cups Photobox::TestSupport
     ENVIRONMENT "IPPEVEPRINTER=${PHOTOBOX_IPPEVEPRINTER}"
 )
+if(TARGET CupsTests)
+    # The paper size labels are checked directly.
+    target_include_directories(CupsTests PRIVATE Source)
+endif()

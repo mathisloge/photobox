@@ -43,6 +43,10 @@ struct BoxControllerOptions
     Size preview_size{1920, 1080};
     /// Tests build fake devices here.
     std::function<BuiltDevices(const DeviceContext &)> build_devices = buildDevices;
+    /// Lists the printers for the admin. Empty asks CUPS. Tests list their own.
+    std::function<std::vector<PrinterQueue>()> list_printers{};
+    /// Lists one printer's paper sizes for the admin. Empty asks the printer through CUPS. Tests list their own.
+    std::function<std::expected<std::vector<PaperSize>, std::string>(const std::string &destination)> list_paper{};
     std::function<std::chrono::system_clock::time_point()> wall_clock{[] { return std::chrono::system_clock::now(); }};
 };
 
@@ -81,6 +85,20 @@ enum class ImportPlace : std::uint8_t
     /// Certificates for storage targets, into the data folder's "certificates" folder, because they belong to the box.
     Certificates,
 };
+
+/// Completes with the printers the admin can choose from.
+using QueuesSender =
+    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::vector<PrinterQueue>),
+                                                                       stdexec::set_error_t(std::exception_ptr),
+                                                                       stdexec::set_stopped_t()>,
+                                        StopQuery>>;
+
+/// Completes with a printer's paper sizes, or with why it could not be asked.
+using PaperSender = exec::any_sender<exec::any_receiver<
+    stdexec::completion_signatures<stdexec::set_value_t(std::expected<std::vector<PaperSize>, std::string>),
+                                   stdexec::set_error_t(std::exception_ptr),
+                                   stdexec::set_stopped_t()>,
+    StopQuery>>;
 
 /// Completes with the copy's path relative to the event folder or the data folder, or with why it failed.
 using ImportSender = exec::any_sender<exec::any_receiver<
@@ -149,6 +167,10 @@ class BoxController
                             std::optional<std::chrono::year_month_day> date,
                             BrokenFile broken = BrokenFile::Keep);
 
+    /// The printers set up in CUPS, asked on the settings thread, because CUPS may answer slowly.
+    QueuesSender printerQueues();
+    /// One printer's paper sizes, asked on the settings thread.
+    PaperSender paperSizes(std::string destination);
     /// Copies a picked file to its place, on the settings thread, where the settings files are written too.
     ImportSender importFile(std::filesystem::path source, ImportPlace place);
 

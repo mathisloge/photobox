@@ -6,8 +6,11 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <Pbox/Box/BoxController.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
+#include <exec/async_scope.hpp>
+#include "GuiDispatcher.hpp"
 
 namespace Pbox::Ui
 {
@@ -17,7 +20,9 @@ namespace Pbox::Ui
  * Nothing here is saved. AdminViewModel::apply() hands draft() to the
  * controller, and reset() brings back what was saved. A switched off Wi-Fi
  * or download keeps its fields, so switching it on again brings them back.
- * Lives on the GUI thread.
+ * The printer lists come from the controller and arrive later. Lives on the
+ * GUI thread. The controller must be shut down before this model is
+ * destroyed, because the lists it still waits for complete then.
  */
 class AdminBoxModel : public QObject
 {
@@ -34,9 +39,25 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(int downloadPort READ downloadPort WRITE setDownloadPort NOTIFY draftChanged FINAL)
     /// The box's IPv4 addresses, each a map of interface and ipv4, read by refreshAddresses().
     Q_PROPERTY(QVariantList addresses READ addresses NOTIFY addressesChanged FINAL)
+    Q_PROPERTY(bool printerEnabled READ printerEnabled WRITE setPrinterEnabled NOTIFY draftChanged FINAL)
+    /// A CUPS queue name, or an IPP address typed in for a printer CUPS does not know.
+    Q_PROPERTY(QString printerDestination READ printerDestination WRITE setPrinterDestination NOTIFY draftChanged FINAL)
+    /// The CUPS queues, each a map of name, description and isDefault, read by refreshPrinters().
+    Q_PROPERTY(QVariantList printerQueues READ printerQueues NOTIFY printersChanged FINAL)
+    /// The chosen printer's paper sizes, each a map of media, label and borderless.
+    Q_PROPERTY(QVariantList paperSizes READ paperSizes NOTIFY printersChanged FINAL)
+    /// The media of the chosen paper size, or empty when the printer picks.
+    Q_PROPERTY(QString paperSize READ paperSize NOTIFY draftChanged FINAL)
+    /// Why the paper sizes could not be read, or empty.
+    Q_PROPERTY(QString printerProblem READ printerProblem NOTIFY printersChanged FINAL)
 
   public:
-    explicit AdminBoxModel(QObject *parent = nullptr);
+    explicit AdminBoxModel(BoxController &controller, QObject *parent = nullptr);
+    AdminBoxModel(const AdminBoxModel &) = delete;
+    AdminBoxModel &operator=(const AdminBoxModel &) = delete;
+    AdminBoxModel(AdminBoxModel &&) = delete;
+    AdminBoxModel &operator=(AdminBoxModel &&) = delete;
+    ~AdminBoxModel() override;
 
     bool wifiEnabled() const;
     void setWifiEnabled(bool enabled);
@@ -51,11 +72,24 @@ class AdminBoxModel : public QObject
     int downloadPort() const;
     void setDownloadPort(int port);
     QVariantList addresses() const;
+    bool printerEnabled() const;
+    void setPrinterEnabled(bool enabled);
+    QString printerDestination() const;
+    /// Also asks the new printer for its paper sizes.
+    void setPrinterDestination(const QString &destination);
+    QVariantList printerQueues() const;
+    QVariantList paperSizes() const;
+    QString paperSize() const;
+    QString printerProblem() const;
 
     /// Reads the box's addresses again, such as after a cable was plugged in.
     Q_INVOKABLE void refreshAddresses();
     /// Points the download QR code at one of the addresses, with the port the box listens on.
     Q_INVOKABLE void useAddress(const QString &ipv4);
+    /// Asks the box for the CUPS queues and the chosen printer for its paper sizes.
+    Q_INVOKABLE void refreshPrinters();
+    /// Prints on one of the paper sizes from now on. Its options replace the printer's.
+    Q_INVOKABLE void choosePaper(const QString &media);
 
     /// The box layer as edited, with the PIN the box has now.
     BoxSettings draft() const;
@@ -69,8 +103,13 @@ class AdminBoxModel : public QObject
   Q_SIGNALS:
     void draftChanged();
     void addressesChanged();
+    void printersChanged();
 
   private:
+    void refreshPaper();
+
+    BoxController &controller_;
+    GuiDispatcher dispatcher_;
     BoxSettings draft_;
     // Kept apart from the draft, so a switched off block keeps its fields.
     bool wifi_enabled_{false};
@@ -78,5 +117,13 @@ class AdminBoxModel : public QObject
     bool download_enabled_{false};
     PhoneDownloadSettings download_;
     QVariantList addresses_;
+    bool printer_enabled_{false};
+    PrinterSettings printer_;
+    std::string paper_media_;
+    std::vector<PrinterQueue> queues_;
+    std::vector<PaperSize> paper_;
+    QString printer_problem_;
+    // Last, so its work is joined before anything it touches goes.
+    exec::async_scope scope_;
 };
 } // namespace Pbox::Ui

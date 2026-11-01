@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <string>
 #include <Pbox/Core/Printer.hpp>
 #include <Pbox/Core/Scheduler.hpp>
@@ -81,10 +82,8 @@ class CupsPrinter final : public Printer
     PrinterState health_;
     HealthObserver observer_;
     std::atomic_bool shut_down_{false};
-    // Read on the printer thread between and during CUPS calls, so a shutdown does not wait for a slow printer.
-    std::atomic_bool stopping_{false};
-    // The cancel flag libcups checks while it connects. It only ever changes from 0 to 1.
-    mutable int cancel_{0};
+    // Asked on the printer thread between and during CUPS calls, so a shutdown does not wait for a slow printer.
+    std::stop_source stop_;
     exec::async_scope scope_;
 };
 } // namespace Pbox

@@ -18,6 +18,7 @@ qt_add_qml_module(
         LockScreen.qml
         NewPinPopup.qml
         PinPad.qml
+        PrinterPage.qml
         ProblemList.qml
         SessionsPage.qml
         StatusPage.qml

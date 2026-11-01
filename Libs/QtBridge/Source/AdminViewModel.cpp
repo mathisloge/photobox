@@ -96,7 +96,7 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , clock_{std::move(clock)}
     , dispatcher_{this}
     , sessions_{this}
-    , box_{this}
+    , box_{controller, this}
     , status_{this}
 {
     // Editing a device page counts as a touch, like editing the event.

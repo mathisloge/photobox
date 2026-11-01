@@ -36,7 +36,15 @@ TestCase {
             property string downloadAddress: ""
             property int downloadPort: 8080
             property var addresses: []
+            property bool printerEnabled: false
+            property string printerDestination: ""
+            property var printerQueues: []
+            property var paperSizes: []
+            property string paperSize: ""
+            property string printerProblem: ""
             function refreshAddresses() {}
+            function refreshPrinters() {}
+            function choosePaper(media) {}
             function useAddress(ipv4) {}
         }
         property string eventName: "Hochzeit"

@@ -8,6 +8,7 @@
 #include <deque>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <memory>
 #include <optional>
@@ -118,6 +119,9 @@ struct FakeDevices
     bool overlapped{false};
     /// What the next sets report.
     std::string wifi_join{"WIFI:T:nopass;S:Photobox;;"};
+    /// The printers the admin is offered, and the paper sizes of each by its name.
+    std::vector<PrinterQueue> queues;
+    std::map<std::string, std::vector<PaperSize>> paper;
     std::vector<DeviceStatus> left_out;
 };
 
@@ -183,14 +187,23 @@ struct ControllerRig
         {
             prepare_folder(dir.path());
         }
-        return {.data_folder = dir.path(),
-                .runtime = manual.runtime(),
-                .settings_thread = ExecutorScheduler{settings},
-                .printer_thread = ExecutorScheduler{devices_thread},
-                .storage_thread = ExecutorScheduler{devices_thread},
-                .camera = camera,
-                .build_devices = [this](const DeviceContext &context) { return fakes.build(context); },
-                .wall_clock = [] { return std::chrono::sys_days{std::chrono::year{2026} / 11 / 14}; }};
+        return {
+            .data_folder = dir.path(),
+            .runtime = manual.runtime(),
+            .settings_thread = ExecutorScheduler{settings},
+            .printer_thread = ExecutorScheduler{devices_thread},
+            .storage_thread = ExecutorScheduler{devices_thread},
+            .camera = camera,
+            .build_devices = [this](const DeviceContext &context) { return fakes.build(context); },
+            .list_printers = [this] { return fakes.queues; },
+            .list_paper = [this](const std::string &destination) -> std::expected<std::vector<PaperSize>, std::string> {
+                if (not fakes.paper.contains(destination))
+                {
+                    return std::unexpected(std::format("The printer '{}' cannot be reached", destination));
+                }
+                return fakes.paper.at(destination);
+            },
+            .wall_clock = [] { return std::chrono::sys_days{std::chrono::year{2026} / 11 / 14}; }};
     }
 
     /// Runs everything that is ready on every executor, and says how much ran.

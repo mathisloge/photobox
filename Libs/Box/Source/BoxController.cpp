@@ -9,6 +9,7 @@
 #include <format>
 #include <iterator>
 #include <utility>
+#include <Pbox/Devices/Cups/Queues.hpp>
 #include <Pbox/Logging/Logger.hpp>
 
 DEFINE_LOGGER(box);
@@ -312,6 +313,35 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
         connectPresses(devices_);
         throw;
     }
+}
+
+namespace
+{
+// Long enough for a printer on the network, short enough that the admin never waits long for an empty list.
+constexpr std::chrono::seconds kPrinterAnswer{5};
+} // namespace
+
+QueuesSender BoxController::printerQueues()
+{
+    return scope_.nest(stdexec::schedule(options_.settings_thread) | stdexec::then([this] {
+                           if (options_.list_printers)
+                           {
+                               return options_.list_printers();
+                           }
+                           return listCupsQueues(kPrinterAnswer);
+                       }));
+}
+
+PaperSender BoxController::paperSizes(std::string destination)
+{
+    return scope_.nest(stdexec::schedule(options_.settings_thread) |
+                       stdexec::then([this, destination = std::move(destination)] {
+                           if (options_.list_paper)
+                           {
+                               return options_.list_paper(destination);
+                           }
+                           return listPaperSizes(destination, kPrinterAnswer);
+                       }));
 }
 
 ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace place)

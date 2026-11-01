@@ -139,3 +139,82 @@ TEST_CASE("an address from the list becomes the download address", "[admin][box]
     box.useAddress(QStringLiteral("192.168.4.1"));
     REQUIRE(box.downloadAddress() == QStringLiteral("http://192.168.4.1:8080"));
 }
+
+namespace
+{
+const Pbox::PaperSize kPostcard{.media = "jpn_hagaki_100x148mm",
+                                .label = "100 × 148 mm, randlos",
+                                .borderless = true,
+                                .options = {{"media-col", "{media-size={x-dimension=10000 y-dimension=14800}}"}}};
+} // namespace
+
+TEST_CASE("the printers come from the box", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.queues = {{.name = "selphy", .description = "Canon SELPHY CP1500", .is_default = true}};
+    auto &box = *f.admin.box();
+    box.refreshPrinters();
+    f.settle();
+    REQUIRE(box.printerQueues().size() == 1);
+    const auto queue = box.printerQueues().front().toMap();
+    REQUIRE(queue.value(QStringLiteral("name")).toString() == QStringLiteral("selphy"));
+    REQUIRE(queue.value(QStringLiteral("description")).toString() == QStringLiteral("Canon SELPHY CP1500"));
+    REQUIRE(queue.value(QStringLiteral("isDefault")).toBool());
+}
+
+TEST_CASE("choosing a paper writes its options", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.paper["selphy"] = {kPostcard};
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("selphy"));
+    f.settle();
+    REQUIRE(box.paperSizes().size() == 1);
+    REQUIRE(box.paperSizes().front().toMap().value(QStringLiteral("borderless")).toBool());
+    box.choosePaper(QStringLiteral("jpn_hagaki_100x148mm"));
+    REQUIRE(box.paperSize() == QStringLiteral("jpn_hagaki_100x148mm"));
+    f.admin.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().box.printer;
+    REQUIRE(saved.has_value());
+    REQUIRE(saved->destination == "selphy");
+    REQUIRE(saved->options == kPostcard.options);
+}
+
+TEST_CASE("refreshing keeps a typed destination", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.queues = {{.name = "selphy", .description = "Canon SELPHY CP1500", .is_default = true}};
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("ipp://drucker.local/ipp/print"));
+    box.refreshPrinters();
+    f.settle();
+    REQUIRE(box.printerDestination() == QStringLiteral("ipp://drucker.local/ipp/print"));
+}
+
+TEST_CASE("a printer that cannot be reached says why", "[admin][box][printer]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("nope"));
+    f.settle();
+    REQUIRE(box.paperSizes().isEmpty());
+    REQUIRE(box.printerProblem().contains(QStringLiteral("cannot be reached")));
+}
+
+TEST_CASE("paper sizes of a printer no longer chosen are dropped", "[admin][box][printer]")
+{
+    AdminRig f;
+    f.rig.fakes.paper["selphy"] = {kPostcard};
+    f.rig.fakes.paper["zebra"] = {};
+    auto &box = *f.admin.box();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("selphy"));
+    // Changed before the first answer came, so that answer belongs to another printer.
+    box.setPrinterDestination(QStringLiteral("zebra"));
+    f.settle();
+    REQUIRE(box.paperSizes().isEmpty());
+}

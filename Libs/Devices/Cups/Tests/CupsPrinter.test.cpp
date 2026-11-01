@@ -19,6 +19,7 @@
 #include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <cups/cups.h>
 #include <exec/async_scope.hpp>
 #include <stdexec/execution.hpp>
 #include "IppEvePrinter.hpp"
@@ -123,6 +124,20 @@ TEST_CASE("health follows the printer", "[cups][printer]")
     REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
     ipp.reset();
     REQUIRE(within(2s, [&] { return health == DeviceHealth::Error; }));
+}
+
+// A queue name goes through the CUPS scheduler, so without one the printer is not set up.
+TEST_CASE("a queue CUPS does not know is reported", "[cups][printer]")
+{
+    const auto server = std::format("127.0.0.1:{}", Pbox::Testing::freePort());
+    cupsSetServer(server.c_str());
+    {
+        PrinterRig rig{{.destination = "nope", .health_interval = 100ms}};
+        std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
+        rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
+        REQUIRE(within(3s, [&] { return health == DeviceHealth::Error; }));
+    }
+    cupsSetServer(nullptr);
 }
 
 TEST_CASE("shutdown completes during a health check", "[cups][printer]")
