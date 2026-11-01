@@ -9,3 +9,5 @@ add_subdirectory(GPhoto2)
 add_subdirectory(Cups)
 
 add_subdirectory(WebDav)
+
+add_subdirectory(EspHome)

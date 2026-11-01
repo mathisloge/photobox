@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#include <atomic>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <Pbox/Core/DeviceHealth.hpp>
+#include <Pbox/Core/DeviceSenders.hpp>
+#include <Pbox/Net/Url.hpp>
+#include <exec/asio/asio_thread_pool.hpp>
+#include <exec/async_scope.hpp>
+#include <exec/task.hpp>
+#include "Pbox/Devices/EspHome/EspHomeOptions.hpp"
+#include "Pbox/Devices/EspHome/EventStream.hpp"
+
+namespace Pbox
+{
+/**
+ * Follows one ESPHome device's event stream and sends it commands.
+ *
+ * It reconnects on its own, so a device that is switched off and on again
+ * comes back without help. Everything runs on the client's own thread, and the
+ * callbacks are called there.
+ */
+class EspHomeClient
+{
+  public:
+    struct Events
+    {
+        /// A new stream is open. The device sends every current state right after.
+        std::move_only_function<void()> connected;
+        std::move_only_function<void(const StateEvent &event)> state;
+    };
+
+    /// Throws std::invalid_argument for an address it cannot use.
+    EspHomeClient(EspHomeOptions options, Events events);
+    EspHomeClient(const EspHomeClient &) = delete;
+    EspHomeClient &operator=(const EspHomeClient &) = delete;
+    EspHomeClient(EspHomeClient &&) = delete;
+    EspHomeClient &operator=(EspHomeClient &&) = delete;
+    /// Terminates unless shutdown() has completed.
+    ~EspHomeClient();
+
+    /// Starts following the stream. Call it once, after the owner is ready for events.
+    void start();
+
+    /**
+     * Sends a command such as "/light/StatusLight/turn_off". Safe from any thread.
+     *
+     * One command runs at a time. While it runs, only the newest waiting one
+     * is kept, so a slow device never gets a backlog.
+     */
+    void post(std::string path);
+
+    void setHealthObserver(HealthObserver observer);
+    ShutdownSender shutdown();
+
+    /// The device's address, for log lines.
+    const std::string &url() const noexcept;
+
+  private:
+    exec::task<void> follow();
+    exec::task<void> streamOnce(bool &opened);
+    exec::task<void> sendCommands();
+    exec::task<void> command(std::string path);
+    void report(DeviceHealth health, const std::string &reason);
+
+    EspHomeOptions options_;
+    HttpAddress address_;
+    Events events_;
+    std::mutex health_mutex_;
+    DeviceHealth health_{DeviceHealth::Connecting};
+    HealthObserver observer_;
+    // Only touched on the client's thread.
+    std::optional<std::string> waiting_;
+    bool sending_{false};
+    std::atomic_bool shut_down_{false};
+    exec::asio::asio_thread_pool pool_{1};
+    exec::async_scope scope_;
+};
+} // namespace Pbox
