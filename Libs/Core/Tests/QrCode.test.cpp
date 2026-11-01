@@ -54,7 +54,7 @@ TEST_CASE("outside the square everything is light", "[core][qr]")
 
 TEST_CASE("error correction never drops below Medium", "[core][qr]")
 {
-    // The largest code holds 2331 bytes at Medium. Low would take 2953.
+    // The largest code holds 2331 bytes at Medium. Low would hold 2953.
     const auto largest = Pbox::encodeQr(std::string(2331, 'x'));
     REQUIRE(largest.has_value());
     REQUIRE(largest->size == 177);
@@ -79,6 +79,8 @@ TEST_CASE("a download link gives a square code", "[core][qr]")
 TEST_CASE("too long a text gives no code", "[core][qr]")
 {
     REQUIRE_FALSE(Pbox::encodeQr(std::string(3000, 'x')).has_value());
+    // Longer than the library's own buffers, so it is refused before the library sees it.
+    REQUIRE_FALSE(Pbox::encodeQr(std::string(4000, 'x')).has_value());
 }
 
 TEST_CASE("open and protected Wi-Fi", "[core][qr]")
