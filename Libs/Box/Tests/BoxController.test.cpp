@@ -124,9 +124,13 @@ TEST_CASE("a change waits for the guests", "[box]")
     rig.controller.photobox().startSession("single");
     rig.settle();
     ControllerRig::Result result{rig};
-    rig.start(result, rig.controller.applyBox(rig.controller.snapshot().box));
+    auto box = rig.controller.snapshot().box;
+    box.developer_mode = true;
+    rig.start(result, rig.controller.applyBox(box));
     REQUIRE_FALSE(result.problems.has_value());
     REQUIRE(screen.last().paused);
+    // New devices are only built once the old ones stopped, so nothing shares a port or a folder.
+    REQUIRE(rig.fakes.built.size() == 1);
     takePhoto(rig);
     // The download keeps the result up, then the box is idle and the change goes through.
     rig.advance(60s);
@@ -136,7 +140,7 @@ TEST_CASE("a change waits for the guests", "[box]")
     REQUIRE_FALSE(screen.last().paused);
 }
 
-TEST_CASE("changes run one after another", "[box]")
+TEST_CASE("applies run one after another", "[box]")
 {
     ControllerRig rig;
     auto event = rig.controller.snapshot().event;
@@ -145,12 +149,15 @@ TEST_CASE("changes run one after another", "[box]")
     event.countdown = 6s;
     REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
     REQUIRE(rig.controller.snapshot().event.countdown == 6s);
+    REQUIRE(contentOf(rig.dir.path() / "events" / "mein-event" / "event.json").contains("\"countdown\": 6"));
 
     // A change asked for while another waits for the guests is refused.
     rig.controller.photobox().startSession("single");
     rig.settle();
     ControllerRig::Result waiting{rig};
-    rig.start(waiting, rig.controller.applyBox(rig.controller.snapshot().box));
+    auto box = rig.controller.snapshot().box;
+    box.developer_mode = true;
+    rig.start(waiting, rig.controller.applyBox(box));
     const auto refused = rig.apply(rig.controller.applyEvent(event));
     REQUIRE(refused.size() == 1);
     REQUIRE(refused.front().message == "another change is still being applied, try again once it is done");
@@ -170,14 +177,43 @@ TEST_CASE("a broken box.json is kept unless replaced", "[box]")
     REQUIRE_FALSE(rig.controller.snapshot().box_broken);
 }
 
-TEST_CASE("a device that cannot be built is left out", "[box]")
+TEST_CASE("a device that cannot be built is left out and shown", "[box]")
 {
     ControllerRig rig;
     rig.fakes.left_out = {{.name = "phone_download",
                            .kind = Pbox::DeviceKind::PhoneDownload,
                            .health = Pbox::DeviceHealth::Error,
                            .detail = "Port 8080 belegt"}};
-    REQUIRE(rig.apply(rig.controller.applyBox(rig.controller.snapshot().box)).empty());
+    auto box = rig.controller.snapshot().box;
+    box.developer_mode = true;
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.fakes.built.size() == 2);
+}
+
+TEST_CASE("a new PIN rebuilds no device", "[box]")
+{
+    ControllerRig rig;
+    auto box = rig.controller.snapshot().box;
+    box.admin_pin = "2468";
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.fakes.built.size() == 1);
+    REQUIRE(rig.controller.snapshot().box.admin_pin == "2468");
+}
+
+TEST_CASE("devices of one folder never run twice at once", "[box]")
+{
+    ControllerRig rig;
+    auto box = rig.controller.snapshot().box;
+    box.developer_mode = true;
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+    REQUIRE(rig.apply(rig.controller.switchEvent("mein-event")).empty());
+    REQUIRE_FALSE(rig.fakes.overlapped);
+    // Every set but the one in use was shut down already.
+    for (std::size_t i = 0; i + 1 < rig.fakes.built.size(); ++i)
+    {
+        REQUIRE(rig.fakes.built[i].storage_shut_down);
+    }
 }
 
 TEST_CASE("an event change keeps the Wi-Fi code", "[box]")
@@ -195,15 +231,17 @@ TEST_CASE("an event change keeps the Wi-Fi code", "[box]")
     REQUIRE(screen.last().phone->wifi_join == "WIFI:T:nopass;S:Photobox;;");
 }
 
-TEST_CASE("a shutdown while a change waits stops its new devices too", "[box]")
+TEST_CASE("a shutdown while a change waits builds no new devices", "[box]")
 {
     ControllerRig rig;
     rig.controller.photobox().startSession("single");
     rig.settle();
     ControllerRig::Result result{rig};
-    rig.start(result, rig.controller.applyBox(rig.controller.snapshot().box));
-    REQUIRE(rig.fakes.built.size() == 2);
-    // The rig shuts down with the change still waiting. Both sets of devices must stop without hanging.
+    auto box = rig.controller.snapshot().box;
+    box.developer_mode = true;
+    rig.start(result, rig.controller.applyBox(box));
+    // The rig shuts down with the change still waiting. The devices must stop, and no new ones may be built.
     rig.shutDown();
     REQUIRE_FALSE(result.problems.has_value());
+    REQUIRE(rig.fakes.built.size() == 1);
 }

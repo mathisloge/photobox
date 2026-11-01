@@ -71,8 +71,8 @@ struct PhotoboxDevices
     std::function<std::chrono::system_clock::time_point()> wall_clock{[] { return std::chrono::system_clock::now(); }};
 };
 
-/// Completes with the devices that were in use, once the new ones are. Stopped when the box shuts down first.
-using SwapSender =
+/// Completes with the devices that were in use, once the box let go of them. Stopped when the box shuts down first.
+using DetachSender =
     exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(ServiceDevices),
                                                                        stdexec::set_error_t(std::exception_ptr),
                                                                        stdexec::set_stopped_t()>,
@@ -93,8 +93,8 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * observers are called on it. The camera must be shut down before the box is
  * destroyed, because it reports its health into the box. The service devices
  * may only be shut down after the box, because its print jobs, the photos
- * being kept, their pages and the lights run on them. Devices that a swap
- * handed back may be shut down at once.
+ * being kept, their pages and the lights run on them. Devices that
+ * detachDevices() handed back may be shut down at once.
  */
 class Photobox
 {
@@ -140,19 +140,24 @@ class Photobox
     void configure(PhotoboxConfig config);
 
     /**
-     * Uses other devices from now on, for example after the admin switched the event.
+     * Lets go of the service devices, for example before the admin switches the event.
      *
      * It waits until the box is quiet: idle, with no session left and no
-     * print job running, so nothing a guest started is cut short. Until then
-     * the state says paused and no session starts. The new devices get the
-     * current lights at once. Safe from any thread. The old devices are the
-     * caller's again, and only then may it shut them down.
-     *
-     * Only the box's shutdown stops the wait, not the caller's stop. Start
-     * one swap at a time, and before shutdown() is called. An error leaves the
-     * old devices in use.
+     * print job running, so nothing a guest started is cut short. The state
+     * says paused from the call on, and no session starts until
+     * attachDevices(). The devices it hands back are the caller's, who may
+     * shut them down at once, so the new ones never share a port or a folder
+     * with them. Safe from any thread. Only the box's shutdown stops the wait,
+     * not the caller's stop. Detach once at a time, and before shutdown().
      */
-    SwapSender swapDevices(ServiceDevices next);
+    DetachSender detachDevices();
+
+    /**
+     * Takes the devices to use from now on, after detachDevices() completed, and ends the pause.
+     *
+     * The new devices get the current lights at once. Safe from any thread.
+     */
+    void attachDevices(ServiceDevices next);
 
     /// Every observer gets the current state right away and every change after it.
     void addObserver(StateObserver observer);
@@ -203,17 +208,15 @@ class Photobox
     void publish();
     /// Idle, with no session left and no print job running.
     bool quiet() const noexcept;
-    exec::task<ServiceDevices> swapWhenQuiet(ServiceDevices next);
+    exec::task<ServiceDevices> detachWhenQuiet();
     void finishShutdown() noexcept;
 
     Runtime runtime_;
     Camera &camera_;
     ServiceDevices services_;
     std::optional<LightDriver> lights_;
-    // Copies sent to a printer that it has not finished yet. A swap waits for them.
+    // Copies sent to a printer that it has not finished yet. A detach waits for them.
     std::size_t print_jobs_{0};
-    // Swaps waiting for the box to be quiet. The box is paused while there are any.
-    std::size_t waiting_swaps_{0};
     std::function<std::chrono::system_clock::time_point()> wall_clock_;
     PhotoboxConfig config_;
     // Settings that arrived during a session. Only the newest one is kept.

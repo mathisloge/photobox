@@ -26,6 +26,7 @@
 
 namespace Pbox
 {
+/// What the controller works with. Only the folder, the threads and the camera are needed.
 struct BoxControllerOptions
 {
     std::filesystem::path data_folder;
@@ -55,7 +56,11 @@ struct SettingsSnapshot
     bool box_broken{false};
 };
 
-/// Completes with the problems found. An empty list means the change was saved and applied.
+/**
+ * Completes with the problems found. An empty list means the change was saved and applied.
+ *
+ * It completes stopped when the box shuts down first. The caller's stop does not end the wait.
+ */
 using ApplySender = exec::any_sender<
     exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::vector<SettingsProblem>),
                                                       stdexec::set_error_t(std::exception_ptr),
@@ -66,10 +71,11 @@ using ApplySender = exec::any_sender<
  * The assembled box: its settings, its devices and the Photobox that runs them.
  *
  * It owns the settings store and builds every device from box.json. An event
- * change goes to Photobox::configure(). A box change or an event switch
- * builds new devices, swaps them in once the box is quiet, and then shuts the
- * old ones down. Only one change runs at a time, and one asked for meanwhile
- * is refused, because the admin shows that it is busy.
+ * change goes to Photobox::configure(). A box change or an event switch waits
+ * until the box is quiet, shuts the old devices down and then builds the new
+ * ones, so they never share a port or a folder. Only one change runs at a
+ * time, and one asked for meanwhile is refused, because the admin shows that
+ * it is busy.
  */
 class BoxController
 {
@@ -83,13 +89,28 @@ class BoxController
     /// Terminates unless shutdown() has completed, because device work would outlive the devices.
     ~BoxController();
 
+    /// The box guests use. It lives as long as the controller.
     Photobox &photobox();
+    /// The settings as last saved. Safe from any thread.
     SettingsSnapshot snapshot() const;
 
-    /// Saves the event and applies it once the box is idle. Template problems after saving come back too.
+    /**
+     * Saves the event and applies it once the box is idle.
+     *
+     * Problems that remain after saving, such as a missing template, come
+     * back too. When the buzzers' sessions changed, the box pauses once so
+     * their lights follow.
+     */
     ApplySender applyEvent(EventSettings event);
+    /**
+     * Saves the box layer. A change to a device rebuilds all of them once the guests are done.
+     *
+     * The admin PIN alone rebuilds nothing.
+     */
     ApplySender applyBox(BoxSettings box, BrokenFile broken = BrokenFile::Keep);
+    /// Makes another event the current one and rebuilds the devices for its folder once the guests are done.
     ApplySender switchEvent(std::string id, BrokenFile broken = BrokenFile::Keep);
+    /// Creates an event as a copy of the current one, switches to it and rebuilds the devices.
     ApplySender createEvent(std::string name,
                             std::optional<std::chrono::year_month_day> date,
                             BrokenFile broken = BrokenFile::Keep);
@@ -109,10 +130,10 @@ class BoxController
     exec::task<Outcome> createEventNow(std::string name,
                                        std::optional<std::chrono::year_month_day> date,
                                        BrokenFile broken);
-    /// Builds the devices for the current settings and swaps them in.
+    /// Lets the box go of the devices, shuts them down, builds the ones for the current settings and hands them over.
     exec::task<Outcome> replaceDevices();
-    /// The box's swap, with its stop turned into nothing, so the caller can tidy up first.
-    exec::task<std::optional<ServiceDevices>> swap(ServiceDevices next);
+    /// The box's detach, with its stop turned into false, so the caller can tidy up first.
+    exec::task<bool> detach();
     exec::task<void> shutDownAll();
     DeviceContext context() const;
     /// The event as the core runs it, with the Wi-Fi text of these devices.
@@ -127,8 +148,6 @@ class BoxController
     // Only touched on the settings thread once the constructor is done.
     SettingsStore store_;
     BuiltDevices devices_;
-    // New devices while their swap waits. A shutdown then stops them as well.
-    std::optional<BuiltDevices> incoming_;
     std::map<std::string, std::string> buzzer_sessions_;
     bool busy_{false};
     std::optional<Photobox> photobox_;

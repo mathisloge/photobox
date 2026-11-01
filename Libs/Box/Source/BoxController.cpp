@@ -70,12 +70,13 @@ BoxController::BoxController(BoxControllerOptions options)
     catch (...)
     {
         // The devices run already, and a device must never be dropped without its shutdown.
+        stopping_ = true;
+        cutPresses(devices_);
         if (photobox_.has_value())
         {
             stdexec::sync_wait(photobox_->shutdown());
         }
         stdexec::sync_wait(shutDownDevices(std::move(devices_)));
-        shut_down_ = true;
         throw;
     }
 }
@@ -125,6 +126,11 @@ ApplySender BoxController::createEvent(std::string name,
 
 exec::task<std::vector<SettingsProblem>> BoxController::exclusive(exec::task<Outcome> change)
 {
+    // A change that arrives while the box shuts down would build devices nobody stops.
+    if (stopping_)
+    {
+        co_await stdexec::just_stopped();
+    }
     if (busy_)
     {
         co_return std::vector{busyProblem()};
@@ -149,11 +155,10 @@ exec::task<std::vector<SettingsProblem>> BoxController::exclusive(exec::task<Out
     co_return std::move(*outcome);
 }
 
-exec::task<std::optional<ServiceDevices>> BoxController::swap(ServiceDevices next)
+exec::task<bool> BoxController::detach()
 {
-    co_return co_await (photobox_->swapDevices(std::move(next)) |
-                        stdexec::then([](ServiceDevices old) { return std::optional{std::move(old)}; }) |
-                        stdexec::upon_stopped([] { return std::optional<ServiceDevices>{}; }));
+    co_return co_await (photobox_->detachDevices() | stdexec::then([](ServiceDevices) { return true; }) |
+                        stdexec::upon_stopped([] { return false; }));
 }
 
 exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event)
@@ -162,29 +167,50 @@ exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings ev
     {
         co_return std::move(saved.error());
     }
+    publishSnapshot({});
     auto prepared = prepare(devices_);
     warnUnknownTriggers(prepared.config, devices_);
-    giveCameraItsValues();
     auto buzzers = prepared.config.buzzers;
     photobox_->configure(std::move(prepared.config));
-    // The lights follow each buzzer's session, so new triggers swap the same devices in with new links.
+    // The lights follow each buzzer's session, so new triggers hand the same devices back with new links.
     if (buzzers != buzzer_sessions_)
     {
-        if (not co_await swap(devices_.services(buzzers)))
+        if (not co_await detach())
         {
             co_return std::nullopt;
         }
+        photobox_->attachDevices(devices_.services(buzzers));
         buzzer_sessions_ = std::move(buzzers);
     }
+    // The camera's values change with the next session, like the rest of the event.
+    giveCameraItsValues();
     publishSnapshot(prepared.problems);
     co_return std::move(prepared.problems);
 }
 
+namespace
+{
+// Only these settings name devices. The PIN and the current event do not.
+BoxSettings devicesOf(BoxSettings box)
+{
+    box.admin_pin.clear();
+    box.current_event.clear();
+    return box;
+}
+} // namespace
+
 exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, BrokenFile broken)
 {
+    const bool devices_changed = devicesOf(box) != devicesOf(store_.box());
     if (auto saved = store_.saveBox(std::move(box), broken); not saved)
     {
         co_return std::move(saved.error());
+    }
+    // Published at once, so a new PIN works even while the guests are still busy.
+    publishSnapshot({});
+    if (not devices_changed)
+    {
+        co_return std::vector<SettingsProblem>{};
     }
     co_return co_await replaceDevices();
 }
@@ -195,6 +221,7 @@ exec::task<BoxController::Outcome> BoxController::switchEventNow(std::string id,
     {
         co_return std::move(switched.error());
     }
+    publishSnapshot({});
     co_return co_await replaceDevices();
 }
 
@@ -206,29 +233,37 @@ exec::task<BoxController::Outcome> BoxController::createEventNow(std::string nam
     {
         co_return std::move(created.error());
     }
+    publishSnapshot({});
     co_return co_await replaceDevices();
 }
 
 exec::task<BoxController::Outcome> BoxController::replaceDevices()
 {
-    // Kept in a member while the swap waits, so a shutdown in the meantime stops these devices as well.
-    incoming_ = options_.build_devices(context());
-    auto prepared = prepare(*incoming_);
-    warnUnknownTriggers(prepared.config, *incoming_);
-    giveCameraItsValues();
-    connectPresses(*incoming_);
-    auto buzzers = prepared.config.buzzers;
-    // Applied first, so the first session on the new devices already runs the new event.
-    photobox_->configure(std::move(prepared.config));
-    if (not co_await swap(incoming_->services(buzzers)))
+    // The box lets go first, so the old devices stop before the new ones take their port and folder.
+    if (not co_await detach())
     {
         co_return std::nullopt;
     }
-    auto old = std::exchange(devices_, std::move(*incoming_));
-    incoming_.reset();
+    cutPresses(devices_);
+    // Nobody may cut this short, because a device must never be dropped without its shutdown.
+    co_await stdexec::write_env(shutDownDevices(std::exchange(devices_, BuiltDevices{})),
+                                stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    // A shutdown that began meanwhile must not get devices it never sees.
+    if (stopping_)
+    {
+        co_return std::nullopt;
+    }
+    devices_ = options_.build_devices(context());
+    auto prepared = prepare(devices_);
+    warnUnknownTriggers(prepared.config, devices_);
+    auto buzzers = prepared.config.buzzers;
+    // Applied while the box is paused and idle, so the first session on the new devices runs the new event.
+    photobox_->configure(std::move(prepared.config));
+    photobox_->attachDevices(devices_.services(buzzers));
+    connectPresses(devices_);
+    giveCameraItsValues();
     buzzer_sessions_ = std::move(buzzers);
     publishSnapshot(prepared.problems);
-    co_await shutDownDevices(std::move(old));
     co_return std::move(prepared.problems);
 }
 
@@ -248,26 +283,18 @@ ShutdownSender BoxController::shutdown()
 
 exec::task<void> BoxController::shutDownAll()
 {
-    // A constructor that failed has shut everything down already.
+    // A second shutdown() finds nothing left to stop.
     if (shut_down_)
     {
         co_return;
     }
     stopping_ = true;
     cutPresses(devices_);
-    if (incoming_.has_value())
-    {
-        cutPresses(*incoming_);
-    }
     co_await photobox_->shutdown();
     // A change that waited for the box ended with it, so the scope empties now.
     scope_.request_stop();
     co_await scope_.on_empty();
     co_await shutDownDevices(std::move(devices_));
-    if (incoming_.has_value())
-    {
-        co_await shutDownDevices(std::move(*std::exchange(incoming_, std::nullopt)));
-    }
     shut_down_ = true;
 }
 

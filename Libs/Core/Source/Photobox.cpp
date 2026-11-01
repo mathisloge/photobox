@@ -15,7 +15,7 @@ namespace Pbox
 {
 namespace
 {
-// How often a waiting swap looks whether the box became quiet.
+// How often a waiting detach looks whether the box became quiet.
 constexpr std::chrono::milliseconds kQuietCheck{100};
 
 std::string describe(const std::exception_ptr &error)
@@ -394,16 +394,14 @@ bool Photobox::quiet() const noexcept
     return state_.screen == GuestScreen::Idle and current_ == nullptr and hosts_.empty() and print_jobs_ == 0;
 }
 
-SwapSender Photobox::swapDevices(ServiceDevices next)
+DetachSender Photobox::detachDevices()
 {
     // Nested in the box's scope, so a shutdown stops the wait and never leaves it running.
-    return scope_.nest(stdexec::starts_on(runtime_.core, swapWhenQuiet(std::move(next))));
+    return scope_.nest(stdexec::starts_on(runtime_.core, detachWhenQuiet()));
 }
 
-exec::task<ServiceDevices> Photobox::swapWhenQuiet(ServiceDevices next)
+exec::task<ServiceDevices> Photobox::detachWhenQuiet()
 {
-    // Counted by hand, not by a guard: a stopped coroutine's frame may go away later on another thread.
-    ++waiting_swaps_;
     if (not std::exchange(state_.paused, true))
     {
         publish();
@@ -415,19 +413,25 @@ exec::task<ServiceDevices> Photobox::swapWhenQuiet(ServiceDevices next)
                                     stdexec::upon_stopped([] { return false; }));
         if (not woke)
         {
-            // The box shuts down, so its pause no longer matters. Only the count must be right.
-            --waiting_swaps_;
+            // The box shuts down, so nothing here needs tidying up.
             co_await stdexec::just_stopped();
         }
     }
-    --waiting_swaps_;
-    // Built first, so a failure leaves the box on its old devices with working lights.
-    LightDriver lights{next.buzzers, next.camera_light};
-    auto previous = std::exchange(services_, std::move(next));
-    lights_.emplace(std::move(lights));
-    state_.paused = waiting_swaps_ > 0;
-    publish();
-    co_return previous;
+    // The lights go first, so nothing is shown any more on devices that are about to stop.
+    lights_.emplace(std::vector<BuzzerLink>{}, nullptr);
+    co_return std::exchange(services_, ServiceDevices{});
+}
+
+void Photobox::attachDevices(ServiceDevices next)
+{
+    onCore([this, next = std::move(next)]() mutable {
+        // Built first, so a failure leaves the box paused without devices instead of half set up.
+        LightDriver lights{next.buzzers, next.camera_light};
+        services_ = std::move(next);
+        lights_.emplace(std::move(lights));
+        state_.paused = false;
+        publish();
+    });
 }
 
 void Photobox::startOrHandOver(const std::string &session_id)
@@ -480,7 +484,7 @@ void Photobox::handlePrint(PrintJob job)
         LOG_WARNING(logger_photobox(), "A session asked for prints, but no printer is set up");
         return;
     }
-    // Counted until the job is done, so a swap never takes the printer away from counted copies.
+    // Counted until the job is done, so a detach never takes the printer away from counted copies.
     ++print_jobs_;
     try
     {

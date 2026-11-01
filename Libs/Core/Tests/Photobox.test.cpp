@@ -1415,14 +1415,17 @@ TEST_CASE("every observer hears every state", "[photobox]")
 
 namespace
 {
-// Asks the box for new devices and keeps what comes back.
+// Asks the box to let go of its devices, keeps what comes back and hands it the next ones.
 struct Swap
 {
     Swap(ProbeBox &box, Pbox::ServiceDevices next)
         : box{box}
     {
-        scope.spawn(box.photobox.swapDevices(std::move(next)) |
-                    stdexec::then([this](Pbox::ServiceDevices previous) noexcept { old = std::move(previous); }) |
+        scope.spawn(box.photobox.detachDevices() |
+                    stdexec::then([this, next = std::move(next)](Pbox::ServiceDevices previous) mutable noexcept {
+                        old = std::move(previous);
+                        this->box.photobox.attachDevices(std::move(next));
+                    }) |
                     stdexec::upon_error([](std::exception_ptr) noexcept {}) |
                     stdexec::upon_stopped([this]() noexcept { stopped = true; }));
     }

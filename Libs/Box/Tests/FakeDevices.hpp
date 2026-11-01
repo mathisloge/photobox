@@ -4,7 +4,11 @@
 
 #pragma once
 #include <chrono>
+#include <cstdio>
+#include <deque>
+#include <exception>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -32,30 +36,70 @@ struct FakeDevices
         std::filesystem::path event_folder;
         std::string event_id;
         TestPrinter *printer{nullptr};
-        TestStorage *storage{nullptr};
         TestShare *share{nullptr};
+        bool storage_shut_down{false};
+    };
+
+    /// A storage that says when it was shut down, and whether another one ran on its folder at the same time.
+    class RecordingStorage final : public PhotoStorage
+    {
+      public:
+        RecordingStorage(FakeDevices &fakes, Built &built)
+            : fakes_{fakes}
+            , built_{built}
+        {
+            if (fakes_.live_storages[built_.event_folder]++ > 0)
+            {
+                fakes_.overlapped = true;
+            }
+        }
+        RecordingStorage(const RecordingStorage &) = delete;
+        RecordingStorage &operator=(const RecordingStorage &) = delete;
+        RecordingStorage(RecordingStorage &&) = delete;
+        RecordingStorage &operator=(RecordingStorage &&) = delete;
+        ~RecordingStorage() override
+        {
+            --fakes_.live_storages[built_.event_folder];
+        }
+
+        KeepSender keep(EncodedImage image, PhotoName name) override
+        {
+            return inner_.keep(std::move(image), std::move(name));
+        }
+
+        ShutdownSender shutdown() override
+        {
+            built_.storage_shut_down = true;
+            return inner_.shutdown();
+        }
+
+      private:
+        FakeDevices &fakes_;
+        Built &built_;
+        TestStorage inner_;
     };
 
     BuiltDevices build(const DeviceContext &context)
     {
+        auto &record = built.emplace_back(Built{.event_folder = context.event_folder, .event_id = context.event_id});
         BuiltDevices devices;
         auto printer = std::make_unique<TestPrinter>();
-        auto storage = std::make_unique<TestStorage>();
         auto share = std::make_unique<TestShare>();
-        built.push_back({.event_folder = context.event_folder,
-                         .event_id = context.event_id,
-                         .printer = printer.get(),
-                         .storage = storage.get(),
-                         .share = share.get()});
+        record.printer = printer.get();
+        record.share = share.get();
         devices.printer = std::move(printer);
-        devices.storage = std::move(storage);
+        devices.storage = std::make_unique<RecordingStorage>(*this, record);
         devices.share = std::move(share);
         devices.wifi_join = wifi_join;
         devices.left_out = left_out;
         return devices;
     }
 
-    std::vector<Built> built;
+    // A deque, so the storages' records stay where they are while more sets are built.
+    std::deque<Built> built;
+    std::map<std::filesystem::path, int> live_storages;
+    /// True once two storages ran on one folder at the same time.
+    bool overlapped{false};
     /// What the next sets report.
     std::string wifi_join{"WIFI:T:nopass;S:Photobox;;"};
     std::vector<DeviceStatus> left_out;
@@ -93,14 +137,24 @@ struct ControllerRig
         exec::async_scope scope;
         bool done{false};
         scope.spawn(controller.shutdown() | stdexec::then([&]() noexcept { done = true; }));
-        while (not done)
+        // A shutdown takes a few turns at most. Anything longer is a hang and ends the run.
+        for (int turn = 0; not done; ++turn)
         {
+            if (turn > 10'000)
+            {
+                std::fputs("ControllerRig: the shutdown is stuck\n", stderr);
+                std::terminate();
+            }
             if (settle() == 0)
             {
                 manual.executor.advanceBy(std::chrono::seconds{1});
             }
         }
         stdexec::sync_wait(scope.on_empty());
+        for (const auto &set : fakes.built)
+        {
+            CHECK(set.storage_shut_down);
+        }
     }
 
     BoxControllerOptions options(std::function<void(const std::filesystem::path &)> prepare_folder)
