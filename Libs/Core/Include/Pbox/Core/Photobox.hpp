@@ -156,6 +156,8 @@ class Photobox
      * Takes the devices to use from now on, after detachDevices() completed, and ends the pause.
      *
      * The new devices get the current lights at once. Safe from any thread.
+     * If even that fails, the box stays paused without devices until the
+     * next attach.
      */
     void attachDevices(ServiceDevices next);
 

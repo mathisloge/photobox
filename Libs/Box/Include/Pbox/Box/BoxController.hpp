@@ -130,7 +130,8 @@ class BoxController
     exec::task<Outcome> createEventNow(std::string name,
                                        std::optional<std::chrono::year_month_day> date,
                                        BrokenFile broken);
-    /// Lets the box go of the devices, shuts them down, builds the ones for the current settings and hands them over.
+    /// Makes the box let go of the devices, shuts them down, builds the ones for the current settings and hands them
+    /// over.
     exec::task<Outcome> replaceDevices();
     /// The box's detach, with its stop turned into false, so the caller can tidy up first.
     exec::task<bool> detach();

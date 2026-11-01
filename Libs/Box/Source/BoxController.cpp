@@ -175,14 +175,14 @@ exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings ev
     // The lights follow each buzzer's session, so new triggers hand the same devices back with new links.
     if (buzzers != buzzer_sessions_)
     {
-        if (not co_await detach())
+        if (not co_await detach() or stopping_)
         {
             co_return std::nullopt;
         }
         photobox_->attachDevices(devices_.services(buzzers));
         buzzer_sessions_ = std::move(buzzers);
     }
-    // The camera's values change with the next session, like the rest of the event.
+    // A connected camera takes them at once, so a running session may get them part way through.
     giveCameraItsValues();
     publishSnapshot(prepared.problems);
     co_return std::move(prepared.problems);
@@ -253,25 +253,35 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     {
         co_return std::nullopt;
     }
-    devices_ = options_.build_devices(context());
-    auto prepared = prepare(devices_);
-    warnUnknownTriggers(prepared.config, devices_);
-    auto buzzers = prepared.config.buzzers;
-    // Applied while the box is paused and idle, so the first session on the new devices runs the new event.
-    photobox_->configure(std::move(prepared.config));
-    photobox_->attachDevices(devices_.services(buzzers));
-    connectPresses(devices_);
-    giveCameraItsValues();
-    buzzer_sessions_ = std::move(buzzers);
-    publishSnapshot(prepared.problems);
-    co_return std::move(prepared.problems);
+    try
+    {
+        devices_ = options_.build_devices(context());
+        auto prepared = prepare(devices_);
+        warnUnknownTriggers(prepared.config, devices_);
+        auto buzzers = prepared.config.buzzers;
+        // Applied while the box is paused and idle, so the first session on the new devices runs the new event.
+        photobox_->configure(std::move(prepared.config));
+        photobox_->attachDevices(devices_.services(buzzers));
+        connectPresses(devices_);
+        giveCameraItsValues();
+        buzzer_sessions_ = std::move(buzzers);
+        publishSnapshot(prepared.problems);
+        co_return std::move(prepared.problems);
+    }
+    catch (...)
+    {
+        // The box must not stay paused for good, so it gets whatever devices there are.
+        LOG_ERROR(logger_box(), "The devices could not be set up again: {}", describeError(std::current_exception()));
+        photobox_->attachDevices(devices_.services(buzzer_sessions_));
+        throw;
+    }
 }
 
 ShutdownSender BoxController::shutdown()
 {
     // A shutdown must always finish, so it ignores the caller's stop.
     // A failure leaves devices running, so the destructor ends the program then, as it must.
-    // It runs on the settings thread, where the devices live, so no change is half way through swapping them.
+    // It runs on the settings thread, where the devices live, so it only ever meets a change while that waits.
     return stdexec::write_env(stdexec::starts_on(options_.settings_thread, shutDownAll()) |
                                   stdexec::upon_error([](std::exception_ptr error) noexcept {
                                       LOG_CRITICAL(
