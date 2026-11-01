@@ -19,13 +19,18 @@ qt_add_qml_module(
         PrintBlock.qml
         ShotStatus.qml
         WaitingOverlay.qml
-    IMPORTS TARGET PhotoboxQtBridge
+    IMPORTS TARGET PhotoboxQtBridge TARGET PhotoboxAdminUi
 )
 add_library(Photobox::GuestUiPlugin ALIAS PhotoboxGuestUiplugin)
 
 target_link_libraries(
     PhotoboxGuestUi
-    PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Photobox::QtBridge
+    PUBLIC
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::Multimedia
+        Photobox::QtBridge
+        Photobox::AdminUi
 )
 
 if(BUILD_TESTING)
@@ -41,6 +46,7 @@ if(BUILD_TESTING)
             Photobox::GuestUi
             Photobox::GuestUiPlugin
             Photobox::QtBridgePlugin
+            Photobox::AdminUiPlugin
     )
     add_test(NAME GuestUiQmlTests COMMAND GuestUiQmlTests)
     set_tests_properties(

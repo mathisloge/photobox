@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+qt_add_library(PhotoboxAdminUi STATIC)
+add_library(Photobox::AdminUi ALIAS PhotoboxAdminUi)
+photobox_library(PhotoboxAdminUi QT)
+
+# Standard controls with no styling of their own, as the spec asks for the admin.
+qt_add_qml_module(
+    PhotoboxAdminUi
+    URI Photobox.Admin
+    QML_FILES
+        AdminOverlay.qml
+        EventPage.qml
+        PinPad.qml
+        SessionsPage.qml
+        StatusPage.qml
+)
+add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
+
+target_link_libraries(PhotoboxAdminUi PUBLIC Qt6::Quick Qt6::QuickControls2)
+
+if(BUILD_TESTING)
+    qt_add_executable(AdminUiQmlTests Tests/main.cpp)
+    target_compile_definitions(
+        AdminUiQmlTests
+        PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests"
+    )
+    target_link_libraries(
+        AdminUiQmlTests
+        PRIVATE Qt6::QuickTest Photobox::AdminUi Photobox::AdminUiPlugin
+    )
+    add_test(NAME AdminUiQmlTests COMMAND AdminUiQmlTests)
+    set_tests_properties(
+        AdminUiQmlTests
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endif()

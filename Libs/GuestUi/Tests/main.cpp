@@ -11,6 +11,7 @@
 // The guest and bridge modules are static, so their plugins are linked in.
 Q_IMPORT_QML_PLUGIN(Photobox_GuestPlugin)
 Q_IMPORT_QML_PLUGIN(Photobox_BridgePlugin)
+Q_IMPORT_QML_PLUGIN(Photobox_AdminPlugin)
 
 namespace
 {

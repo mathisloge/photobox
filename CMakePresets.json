@@ -127,7 +127,7 @@
             },
             "filter": {
                 "exclude": {
-                    "name": "^GuestUiQmlTests$"
+                    "name": "^(GuestUi|AdminUi)QmlTests$"
                 }
             }
         }

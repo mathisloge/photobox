@@ -17,6 +17,8 @@ target_link_libraries(
         Photobox::GPhoto2Camera
         Photobox::GuestUi
         Photobox::GuestUiPlugin
+        Photobox::AdminUi
+        Photobox::AdminUiPlugin
         Photobox::Logging2
         Photobox::QtBridge
         Photobox::QtBridgePlugin

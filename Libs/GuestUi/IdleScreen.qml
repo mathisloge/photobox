@@ -14,6 +14,8 @@ Item {
 
     required property var sessions
     property bool acceptsInput: true
+    // While the box changes its devices, nothing can start, so the buttons wait and say why.
+    property bool paused: false
     property alias videoSink: videoOutput.videoSink
 
     signal sessionRequested(string sessionId)
@@ -22,6 +24,17 @@ Item {
         id: videoOutput
         anchors.fill: parent
         fillMode: VideoOutput.PreserveAspectCrop
+    }
+
+    Label {
+        objectName: "pausedHint"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 120
+        visible: root.paused
+        text: qsTr("Einen Moment …")
+        color: "white"
+        font.pixelSize: 40
     }
 
     RowLayout {
@@ -41,6 +54,7 @@ Item {
                 required property color color
 
                 objectName: "sessionButton"
+                enabled: !root.paused
                 text: name
                 palette.button: color
                 onClicked: root.sessionRequested(sessionId)

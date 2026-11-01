@@ -70,6 +70,16 @@ TestCase {
         compare(requestSpy.signalArguments[0][0], "single-2");
     }
 
+    function test_a_paused_box_takes_no_start() {
+        const screen = createTemporaryObject(idleComponent, testCase, { paused: true });
+        requestSpy.target = screen;
+        requestSpy.clear();
+        waitForRendering(screen);
+        mouseClick(sessionButtons(screen)[0]);
+        compare(requestSpy.count, 0);
+        verify(findChild(screen, "pausedHint").visible);
+    }
+
     function test_buttons_hidden_while_busy() {
         const screen = createTemporaryObject(idleComponent, testCase);
         screen.acceptsInput = false;

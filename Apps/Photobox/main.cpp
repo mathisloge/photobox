@@ -35,6 +35,7 @@
 
 Q_IMPORT_QML_PLUGIN(Photobox_GuestPlugin)
 Q_IMPORT_QML_PLUGIN(Photobox_BridgePlugin)
+Q_IMPORT_QML_PLUGIN(Photobox_AdminPlugin)
 
 DEFINE_LOGGER(app);
 

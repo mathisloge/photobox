@@ -4,6 +4,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import Photobox.Admin
 import Photobox.Bridge
 
 ApplicationWindow {
@@ -22,6 +23,7 @@ ApplicationWindow {
         anchors.fill: parent
         sessions: window.guest.sessions
         acceptsInput: window.guest.screen === GuestViewModel.Idle && window.guest.cameraReady
+        paused: window.guest.paused
         visible: window.guest.screen !== GuestViewModel.Presentation && window.guest.screen !== GuestViewModel.ShotPreview
         onSessionRequested: sessionId => window.guest.startSession(sessionId)
     }
@@ -111,5 +113,27 @@ ApplicationWindow {
         // Also shown before a session, so guests know why they cannot start one.
         active: window.guest.screen === GuestViewModel.WaitingForCamera
                 || (window.guest.screen === GuestViewModel.Idle && !window.guest.cameraReady)
+    }
+
+    // The admin menu hides behind a long press in a corner, so guests do not stumble into it.
+    MouseArea {
+        objectName: "adminCorner"
+        anchors.left: parent.left
+        anchors.top: parent.top
+        width: 120
+        height: 120
+        pressAndHoldInterval: 3000
+        onPressAndHold: adminOverlay.open()
+    }
+
+    // For a box without a touch screen.
+    Shortcut {
+        sequence: "Ctrl+Shift+A"
+        onActivated: adminOverlay.open()
+    }
+
+    AdminOverlay {
+        id: adminOverlay
+        admin: Backend.admin
     }
 }
