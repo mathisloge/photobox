@@ -27,7 +27,7 @@ using exec::asio::use_sender;
  * instead, which the answer, a stop or the timeout ends. Everything here
  * happens on the executor's one thread.
  *
- * Asio runs the lookups of one executor one after another. A lookup nobody
+ * Asio runs the lookups of one I/O context one after another. A lookup nobody
  * waits for any more is cancelled, which drops it from that queue if it has
  * not started yet. So a name that never answers never piles up lookups.
  */
@@ -80,10 +80,6 @@ exec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_execut
                 }));
     // The answer and a stop both end the wait early. Either way the wait itself just returns.
     co_await (lookup->wake.async_wait(use_sender) | stdexec::upon_stopped([] {}));
-    if (not lookup->done)
-    {
-        lookup->resolver.cancel();
-    }
     if (lookup->done)
     {
         if (lookup->error)
@@ -99,6 +95,8 @@ exec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_execut
         }
         co_return std::move(lookup->endpoints);
     }
+    // Nobody waits for the lookup any more, so it leaves the queue if it has not started yet.
+    lookup->resolver.cancel();
     if ((co_await stdexec::read_env(stdexec::get_stop_token)).stop_requested())
     {
         co_await stdexec::just_stopped();

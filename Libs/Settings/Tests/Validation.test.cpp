@@ -279,6 +279,8 @@ TEST_CASE("an ESPHome device needs an id and an address", "[settings][validation
     // The device only speaks http, and the client takes no user name or query.
     REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "https://photobox.local")}}) ==
             std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must start with http://"}});
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "http://\xff.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must be valid UTF-8 text"}});
     REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "http://anna@photobox.local")}}) ==
             std::vector<std::pair<std::string, std::string>>{
                 {"esphome[0].url", "must be http:// and a name or IPv4 address, with no user name or query"}});
