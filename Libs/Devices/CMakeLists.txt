@@ -11,3 +11,5 @@ add_subdirectory(Cups)
 add_subdirectory(WebDav)
 
 add_subdirectory(EspHome)
+
+add_subdirectory(Download)
