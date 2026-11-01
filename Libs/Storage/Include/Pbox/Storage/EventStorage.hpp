@@ -101,7 +101,9 @@ class EventStorage final : public PhotoStorage
     ExecutorScheduler storage_thread_;
     EventStorageOptions options_;
     std::vector<Target> targets_;
+    // In the order the photos were kept. Lines for a target that is not set up just wait here.
     std::vector<std::pair<std::string, std::string>> queue_;
+    bool queue_readable_{true};
     mutable std::mutex backlog_mutex_;
     std::map<std::string, std::size_t> backlog_;
     // Keeping a photo must never be cut short, so its work runs under a token nobody stops.

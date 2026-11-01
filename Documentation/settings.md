@@ -89,7 +89,19 @@ password that can be revoked on its own is the better choice.
 Uploads that fail wait in `uploads.txt` in the event folder and are tried
 again, first after 10 seconds and then less often, up to every 10 minutes.
 They survive a restart. A target that is offline never holds up guests or the
-other targets.
+other targets. Uploads for a target that is missing from box.json, for
+example after a typo, stay in `uploads.txt` and go out once it is back.
+
+What is saved, and where:
+
+- **Names:** each photo is named after its session's start time, the session
+  and the part, such as `2026-11-14_20-15-03_single_photo.jpg`. A collage saves
+  each photo as `…_shot-1.jpg`, `…_shot-2.jpg` and so on, and the finished
+  collage as `…_collage.jpg`.
+- **On the target:** every event gets its own folder, named after the event's
+  folder, such as `mein-event`.
+- **https:** the box trusts the certificates of the system. A NAS with a
+  self-signed certificate can only be reached over `http` for now.
 
 ## event.json
 

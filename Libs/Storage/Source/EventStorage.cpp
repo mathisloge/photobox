@@ -194,15 +194,16 @@ void EventStorage::open()
         ids.insert(target.id);
     }
     auto loaded = loadUploadQueue(options_.event_folder / kQueueFile, options_.event_folder, ids);
-    for (const auto &reason : loaded.dropped)
+    for (const auto &note : loaded.notes)
     {
-        LOG_WARNING(logger_storage(), "{}", reason);
+        LOG_WARNING(logger_storage(), "{}", note);
     }
     for (auto &upload : loaded.uploads)
     {
         queue_.emplace_back(std::move(upload.target), std::move(upload.file));
     }
-    if (not loaded.dropped.empty())
+    queue_readable_ = loaded.readable;
+    if (not loaded.notes.empty())
     {
         save();
     }
@@ -250,6 +251,11 @@ void EventStorage::queue(const std::string &file)
 
 void EventStorage::save()
 {
+    // A queue that could not be read is kept as it is, so its copies are not lost.
+    if (not queue_readable_)
+    {
+        return;
+    }
     std::vector<QueuedUpload> uploads;
     for (const auto &[target, file] : queue_)
     {

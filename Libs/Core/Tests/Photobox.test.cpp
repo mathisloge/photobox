@@ -34,7 +34,6 @@ struct Fixture
     Pbox::Testing::TestCamera camera;
     Pbox::Photobox photobox{manual.runtime(),
                             {.camera = camera},
-
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     std::vector<Pbox::GuestState> states;
@@ -222,7 +221,6 @@ TEST_CASE("shutting down mid-countdown is clean", "[photobox]")
         Pbox::Photobox photobox{
             manual.runtime(),
             {.camera = camera},
-
             Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
         photobox.setObserver([&](const Pbox::GuestState &) {
             if (shut_down)
@@ -249,7 +247,6 @@ TEST_CASE("shutting down during a capture stops the camera", "[photobox]")
         Pbox::Photobox photobox{
             manual.runtime(),
             {.camera = camera},
-
             Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
         photobox.startSession("single");
         manual.executor.advanceBy(3s);
@@ -509,7 +506,6 @@ TEST_CASE("a photo that arrived before the camera was lost is kept", "[photobox]
     Pbox::Photobox photobox{
         Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
         {.camera = camera},
-
         Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
     std::vector<Pbox::Preview> previews;
     std::optional<GuestScreen> screen;
@@ -556,7 +552,6 @@ TEST_CASE("the capture attempt resumes on the core after decoding on the workers
     Pbox::Photobox photobox{
         Pbox::Runtime{.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
         {.camera = camera},
-
         Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
     std::vector<Pbox::Preview> previews;
     photobox.setPreviewObserver([&](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
@@ -1149,4 +1144,46 @@ TEST_CASE("a photo being kept is finished even when the session ends", "[photobo
     box.manual.executor.runReady();
     REQUIRE(box.log.kept_back == std::vector<std::byte>(5, std::byte{0x17}));
     REQUIRE(box.log.destroyed);
+}
+
+namespace
+{
+// Completes on its own executor, as EventStorage does on the storage thread.
+class ElsewhereStorage final : public Pbox::PhotoStorage
+{
+  public:
+    explicit ElsewhereStorage(Pbox::Testing::ManualExecutor &thread)
+        : thread_{thread}
+    {}
+
+    Pbox::KeepSender keep(Pbox::EncodedImage image, Pbox::PhotoName /*name*/) override
+    {
+        return stdexec::schedule(Pbox::ExecutorScheduler{thread_}) |
+               stdexec::then([image = std::move(image)]() mutable noexcept { return std::move(image); }) |
+               stdexec::upon_stopped([]() noexcept { return Pbox::EncodedImage{}; });
+    }
+
+  private:
+    Pbox::Testing::ManualExecutor &thread_;
+};
+} // namespace
+
+TEST_CASE("a photo kept on another thread is handed back on the core", "[photobox][storage]")
+{
+    ProbeLog log;
+    log.keep_part = "photo";
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::ManualExecutor storage_thread;
+    Pbox::Testing::TestCamera camera;
+    ElsewhereStorage storage{storage_thread};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .storage = &storage}, probeConfig(log, {"a"})};
+    manual.executor.runReady();
+    photobox.startSession("a");
+    manual.executor.runReady();
+    storage_thread.runReady();
+    // The storage is done, but the session only goes on when the core runs.
+    REQUIRE_FALSE(log.kept_back.has_value());
+    manual.executor.runReady();
+    REQUIRE(log.kept_back == std::vector<std::byte>(5, std::byte{0x17}));
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }

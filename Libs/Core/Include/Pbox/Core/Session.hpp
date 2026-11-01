@@ -63,8 +63,9 @@ class SessionContext
      * Saves a photo and hands it back once it is safe.
      *
      * The part tells the session's photos apart, such as "photo" or "shot-2".
-     * The wait is not cut short when the session ends, so a photo that is
-     * being written is always finished.
+     * It never fails: a photo that cannot be written is reported by the
+     * storage, and the image still comes back. The wait is not cut short when
+     * the session ends, so a photo that is being written is always finished.
      */
     virtual exec::task<EncodedImage> keep(EncodedImage image, std::string part) = 0;
 

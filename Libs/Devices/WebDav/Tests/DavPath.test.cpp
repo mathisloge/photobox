@@ -35,4 +35,7 @@ TEST_CASE("bad addresses are refused", "[webdav][path]")
     REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://anna:secret@cloud/x"), std::invalid_argument);
     REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://cloud:http/x"), std::invalid_argument);
     REQUIRE_THROWS_AS(Pbox::parseDavUrl("https://cloud/x?y"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseDavUrl("http://cloud:70000/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseDavUrl("http://cloud:0/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseDavUrl("http://cloud:99999999999/x"), std::invalid_argument);
 }

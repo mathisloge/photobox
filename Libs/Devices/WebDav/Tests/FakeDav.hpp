@@ -35,9 +35,11 @@ struct DavRequest
 class FakeDav
 {
   public:
-    explicit FakeDav(bool tls = false)
+    /// Any address in 127/8 works on Linux, which lets a test reach a certificate made for another name.
+    explicit FakeDav(bool tls = false, std::string address = "127.0.0.1")
         : tls_{tls}
-        , acceptor_{io_, {boost::asio::ip::make_address("127.0.0.1"), 0}}
+        , address_{std::move(address)}
+        , acceptor_{io_, {boost::asio::ip::make_address(address_), 0}}
     {
         if (tls_)
         {
@@ -62,13 +64,21 @@ class FakeDav
 
     std::string url(std::string_view path) const
     {
-        return std::format("{}://127.0.0.1:{}{}", tls_ ? "https" : "http", acceptor_.local_endpoint().port(), path);
+        return std::format("{}://{}:{}{}", tls_ ? "https" : "http", address_, acceptor_.local_endpoint().port(), path);
     }
 
     void answer(const std::string &method, unsigned status)
     {
         const std::scoped_lock lock{mutex_};
         answers_[method] = status;
+    }
+
+    /// Reads request bodies in small pieces with a pause between them, like a slow line.
+    void throttle(std::size_t piece, std::chrono::milliseconds pause)
+    {
+        const std::scoped_lock lock{mutex_};
+        piece_ = piece;
+        pause_ = pause;
     }
 
     /// Takes every connection and never answers.
@@ -96,6 +106,13 @@ class FakeDav
 
     boost::asio::awaitable<void> serve(boost::asio::ip::tcp::socket socket)
     {
+        // A modest receive buffer makes the client feel the slow reads soon. It
+        // stays above a few loopback segments of 64 KiB, because TCP stalls on
+        // window probes below that.
+        if (piece_ != 0)
+        {
+            socket.set_option(boost::asio::socket_base::receive_buffer_size{256 * 1024});
+        }
         if (tls_)
         {
             boost::beast::ssl_stream<boost::asio::ip::tcp::socket> stream{std::move(socket), ssl_};
@@ -120,14 +137,39 @@ class FakeDav
         boost::beast::flat_buffer buffer;
         while (true)
         {
-            http::request<http::string_body> request;
+            http::request_parser<http::string_body> parser;
+            parser.body_limit(64 * 1024 * 1024);
             boost::system::error_code error;
-            co_await http::async_read(
-                stream, buffer, request, boost::asio::redirect_error(boost::asio::use_awaitable, error));
+            std::size_t piece{0};
+            std::chrono::milliseconds pause{0};
+            {
+                const std::scoped_lock lock{mutex_};
+                piece = piece_;
+                pause = pause_;
+            }
+            if (piece == 0)
+            {
+                co_await http::async_read(
+                    stream, buffer, parser, boost::asio::redirect_error(boost::asio::use_awaitable, error));
+            }
+            else
+            {
+                boost::beast::flat_buffer small{piece};
+                // Beast reads what the buffer can hold right now, so it gets its full size up front.
+                small.reserve(piece);
+                while (not error and not parser.is_done())
+                {
+                    co_await http::async_read_some(
+                        stream, small, parser, boost::asio::redirect_error(boost::asio::use_awaitable, error));
+                    boost::asio::steady_timer wait{io_, pause};
+                    co_await wait.async_wait(boost::asio::redirect_error(boost::asio::use_awaitable, error));
+                }
+            }
             if (error)
             {
                 co_return;
             }
+            auto request = parser.release();
             unsigned status{500};
             bool hang{false};
             {
@@ -161,12 +203,15 @@ class FakeDav
     }
 
     bool tls_;
+    std::string address_;
     boost::asio::io_context io_;
     boost::asio::ssl::context ssl_{boost::asio::ssl::context::tls_server};
     boost::asio::ip::tcp::acceptor acceptor_;
     mutable std::mutex mutex_;
     std::map<std::string, unsigned> answers_;
     bool hang_{false};
+    std::size_t piece_{0};
+    std::chrono::milliseconds pause_{0};
     std::vector<DavRequest> requests_;
     std::thread thread_;
 };

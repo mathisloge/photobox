@@ -306,3 +306,36 @@ TEST_CASE("a photo deleted while it waits is dropped", "[storage]")
     // The next try skips the deleted photo and goes on with the one behind it.
     REQUIRE(rig.a->oldestUpload().remote_path == "mein-event/2026-11-14_20-15-03_single_shot-2.jpg");
 }
+
+TEST_CASE("uploads wait while their target is not set up", "[storage]")
+{
+    const Folder folder;
+    {
+        Rig rig{folder.event};
+        rig.keep("1", "shot-1");
+        while (rig.a->pendingUploads() > 0)
+        {
+            rig.a->completeUpload();
+            rig.thread.runReady();
+        }
+    }
+    // A start with only target "a", as after a typo in box.json, keeps the line for "b".
+    {
+        Pbox::Testing::ManualExecutor thread;
+        std::vector<Pbox::NamedTarget> only_a;
+        auto a = std::make_unique<Pbox::Testing::TestTarget>();
+        only_a.emplace_back("a", std::move(a));
+        Pbox::EventStorage storage{Pbox::ExecutorScheduler{thread},
+                                   {.event_folder = folder.event, .event_id = "mein-event"},
+                                   std::move(only_a)};
+        thread.runReady();
+        Pbox::Testing::drive(thread, storage.shutdown());
+    }
+    REQUIRE(textOf(folder.event / "uploads.txt").contains("b\tphotos/2026-11-14_20-15-03_single_shot-1.jpg"));
+    // Once "b" is back, the photo reaches it.
+    Rig again{folder.event};
+    REQUIRE(again.b->pendingUploads() == 1);
+    again.b->completeUpload();
+    again.thread.runReady();
+    REQUIRE(again.b->completed() == std::vector<std::string>{"mein-event/2026-11-14_20-15-03_single_shot-1.jpg"});
+}

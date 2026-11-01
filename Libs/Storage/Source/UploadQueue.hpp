@@ -22,16 +22,19 @@ struct QueuedUpload
 struct LoadedQueue
 {
     std::vector<QueuedUpload> uploads;
-    /// Why lines were left out, one sentence each, for the log.
-    std::vector<std::string> dropped;
+    /// What the log should say about lines that were left out or wait, one sentence each.
+    std::vector<std::string> notes;
+    /// False when the file exists but cannot be read, so it must not be overwritten.
+    bool readable{true};
 };
 
 /**
  * Reads the queue file, one "<target>\t<file>" line per upload.
  *
- * A missing file is an empty queue. Lines for targets that are not
- * configured any more, for files that are gone, and lines that cannot be
- * read are dropped, so a stale entry never blocks the others.
+ * A missing file is an empty queue. Lines for files that are gone, and lines
+ * that cannot be read, are dropped, so a stale entry never blocks the others.
+ * Lines for a target that is not set up right now are kept. A typo in
+ * box.json must not cost the copies that still wait for that target.
  */
 LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
                             const std::filesystem::path &event_folder,

@@ -60,8 +60,10 @@ DavAddress parseDavUrl(std::string_view url)
     {
         address.port = std::string{authority.substr(colon + 1)};
     }
-    if (address.host.empty() or address.port.empty() or
-        not std::ranges::all_of(address.port, [](char c) { return c >= '0' and c <= '9'; }))
+    // A port is a number from 1 to 65535. A longer digit string would not even fit an int.
+    const bool digits = not address.port.empty() and address.port.size() <= 5 and
+                        std::ranges::all_of(address.port, [](char c) { return c >= '0' and c <= '9'; });
+    if (address.host.empty() or not digits or std::stoi(address.port) < 1 or std::stoi(address.port) > 65535)
     {
         throw std::invalid_argument{std::format("'{}' names no server", url)};
     }

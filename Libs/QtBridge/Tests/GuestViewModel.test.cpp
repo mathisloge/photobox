@@ -30,7 +30,6 @@ struct Fixture
     Pbox::Testing::TestPrinter printer;
     Pbox::Photobox photobox{manual.runtime(),
                             {.camera = camera, .printer = &printer},
-
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;

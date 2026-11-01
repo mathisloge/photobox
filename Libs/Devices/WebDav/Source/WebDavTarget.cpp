@@ -52,6 +52,18 @@ http::verb mkcol()
     return http::string_to_verb("MKCOL");
 }
 
+// With a large send buffer a write is done long before the photo left the
+// box, and the wait for the answer then covers the rest of a slow upload. A
+// small one keeps the progress timeout honest. The photo goes out in small
+// pieces, which Nagle's algorithm would hold back until each one is
+// acknowledged, so it is switched off.
+void limitSendBuffer(asio::ip::tcp::socket &socket)
+{
+    boost::system::error_code ignored;
+    socket.set_option(asio::socket_base::send_buffer_size{64 * 1024}, ignored);
+    socket.set_option(asio::ip::tcp::no_delay{true}, ignored);
+}
+
 struct ForwardStop
 {
     stdexec::inplace_stop_source *target;
@@ -138,8 +150,14 @@ struct WebDavTarget::Impl
 template <class Stream, class Request>
 exec::task<http::response<http::string_body>> WebDavTarget::Impl::roundTrip(Stream &stream, Request &request)
 {
-    beast::get_lowest_layer(stream).expires_after(options.timeout);
-    co_await http::async_write(stream, request, use_sender);
+    // The timeout starts over with every piece that goes out, so a slow line
+    // that keeps moving finishes a large photo, and one that stalls still fails.
+    http::serializer<true, typename Request::body_type, typename Request::fields_type> serializer{request};
+    while (not serializer.is_done())
+    {
+        beast::get_lowest_layer(stream).expires_after(options.timeout);
+        co_await http::async_write_some(stream, serializer, use_sender);
+    }
     beast::flat_buffer buffer;
     http::response<http::string_body> response;
     beast::get_lowest_layer(stream).expires_after(options.timeout);
@@ -268,6 +286,7 @@ exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const 
         stream.set_verify_callback(asio::ssl::host_name_verification{address.host});
         beast::get_lowest_layer(stream).expires_after(options.timeout);
         co_await beast::get_lowest_layer(stream).async_connect(endpoints, use_sender);
+        limitSendBuffer(beast::get_lowest_layer(stream).socket());
         beast::get_lowest_layer(stream).expires_after(options.timeout);
         co_await stream.async_handshake(asio::ssl::stream_base::client, use_sender);
         co_await exchange(stream, upload, event_folder);
@@ -277,6 +296,7 @@ exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const 
         beast::tcp_stream stream{executor};
         stream.expires_after(options.timeout);
         co_await stream.async_connect(endpoints, use_sender);
+        limitSendBuffer(stream.socket());
         co_await exchange(stream, upload, event_folder);
     }
 }

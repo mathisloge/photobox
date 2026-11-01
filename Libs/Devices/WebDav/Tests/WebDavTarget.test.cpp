@@ -211,3 +211,36 @@ TEST_CASE("a name that does not exist fails the upload", "[webdav]")
     TargetRig rig{{.url = "http://no-such-host.invalid/dav", .user = "a", .password = "b", .timeout = 5s}};
     REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("no-such-host.invalid"));
 }
+
+TEST_CASE("a slow line that keeps moving gets the whole photo", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    // About 3 seconds for the photo, three times the timeout, but never a second without progress.
+    server.throttle(32 * 1024, 8ms);
+    auto slow = options(server);
+    slow.timeout = 1s;
+    TargetRig rig{slow};
+    const std::string big(12 * 1024 * 1024, 'x');
+    std::ofstream{rig.photo, std::ios::trunc | std::ios::binary} << big;
+    REQUIRE_NOTHROW(rig.upload());
+    REQUIRE(server.requests().back().body.size() == big.size());
+}
+
+TEST_CASE("a certificate for another name is refused", "[webdav]")
+{
+    // The test certificate names localhost and 127.0.0.1, not 127.0.0.2.
+    const Pbox::Testing::FakeDav server{true, "127.0.0.2"};
+    auto trusted = options(server);
+    trusted.ca_file = certificates() + "/ca.pem";
+    TargetRig rig{trusted};
+    REQUIRE_THROWS_WITH(rig.upload(), ContainsSubstring("certificate"));
+}
+
+TEST_CASE("an upload over an existing photo is fine", "[webdav]")
+{
+    Pbox::Testing::FakeDav server;
+    // A server answers 204 when the photo was already there, for example after a restart cut the answer off.
+    server.answer("PUT", 204);
+    TargetRig rig{options(server)};
+    REQUIRE_NOTHROW(rig.upload());
+}
