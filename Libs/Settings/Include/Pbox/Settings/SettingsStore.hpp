@@ -76,8 +76,9 @@ class SettingsStore
     /**
      * The PIN that opens the admin menu. Empty opens it at once, so a fresh box can be set up.
      *
-     * A box.json with mistakes runs on defaults, which have no PIN, so the PIN
-     * it holds still counts. Nothing means box.json could not be read at all,
+     * A box.json with mistakes runs on defaults, but the PIN it holds still
+     * counts and is kept when the file is replaced. Nothing means box.json
+     * gave no PIN the pad can type, for example because it is no JSON at all,
      * and the menu stays shut until the file is fixed by hand.
      */
     std::optional<std::string> menuPin() const;
@@ -139,7 +140,7 @@ class SettingsStore
     std::vector<SettingsProblem> problems_;
     bool box_broken_{false};
     bool event_broken_{false};
-    // The PIN a broken box.json still holds, when it could be read.
-    std::optional<std::string> broken_box_pin_;
+    // True when a broken box.json gave no PIN the pad can type.
+    bool box_pin_unknown_{false};
 };
 } // namespace Pbox

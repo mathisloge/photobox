@@ -47,8 +47,7 @@ class AdminViewModel : public QObject
     Q_PROPERTY(bool boxBroken READ boxBroken NOTIFY settingsChanged FINAL)
     /// True while the current event's file could not be read and is kept until the admin replaces it.
     Q_PROPERTY(bool eventBroken READ eventBroken NOTIFY settingsChanged FINAL)
-    /// True while box.json cannot be read at all. Its PIN is unknown then, so the menu stays shut until it is fixed by
-    /// hand.
+    /// True while box.json gives no PIN the pad can type. The menu stays shut until it is fixed by hand.
     Q_PROPERTY(bool repairNeeded READ repairNeeded NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QString eventName READ eventName WRITE setEventName NOTIFY draftChanged FINAL)
     /// Written "2026-11-14", or empty for no date.
@@ -125,7 +124,7 @@ class AdminViewModel : public QObject
     /**
      * Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
      *
-     * A broken box.json still asks for the PIN it holds. One that cannot be read opens for nothing.
+     * A broken box.json still asks for the PIN it holds. When it gives no PIN the pad can type, no PIN opens it.
      */
     Q_INVOKABLE bool unlock(const QString &pin);
     Q_INVOKABLE void lock();

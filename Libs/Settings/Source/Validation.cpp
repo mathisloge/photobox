@@ -333,6 +333,16 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
     return problems;
 }
 
+bool isValidAdminPin(std::string_view pin)
+{
+    if (pin.empty())
+    {
+        return true;
+    }
+    return pin.size() >= 4 and pin.size() <= 8 and
+           std::ranges::all_of(pin, [](char c) { return c >= '0' and c <= '9'; });
+}
+
 std::vector<SettingsProblem> validate(const BoxSettings &box)
 {
     std::vector<SettingsProblem> problems;
@@ -367,10 +377,7 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
         requireId(problems, path + ".id", box.esphome[i].id, device_ids);
         requirePlainHttpUrl(problems, path + ".url", box.esphome[i].url);
     }
-    // Digits only, so the admin's PIN pad can type every PIN.
-    if (not box.admin_pin.empty() and
-        (box.admin_pin.size() < 4 or box.admin_pin.size() > 8 or
-         not std::ranges::all_of(box.admin_pin, [](char c) { return c >= '0' and c <= '9'; })))
+    if (not isValidAdminPin(box.admin_pin))
     {
         add(problems, "admin_pin", "must be empty or 4 to 8 digits");
     }

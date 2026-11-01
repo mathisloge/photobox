@@ -312,7 +312,7 @@ TEST_CASE("a box file with mistakes still asks for its PIN", "[admin]")
     REQUIRE(f.admin.unlock(QStringLiteral("2468")));
 }
 
-TEST_CASE("a box file that cannot be read opens for no PIN", "[admin]")
+TEST_CASE("a box file that cannot be read lets no PIN in", "[admin]")
 {
     AdminRig f{[](const fs::path &root) { writeText(root / "box.json", R"({"admin_pin": "2468",)"); }};
     REQUIRE(f.admin.repairNeeded());
@@ -337,6 +337,18 @@ TEST_CASE("a broken event file is replaced only on purpose", "[admin]")
     f.admin.apply(true);
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
+    REQUIRE_FALSE(f.admin.eventBroken());
+}
+
+TEST_CASE("replacing a broken event without edits takes the banner away", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "mein-event"})");
+        writeText(root / "events" / "mein-event" / "event.json", R"({"countdown": "x"})");
+    }};
+    REQUIRE(f.admin.eventBroken());
+    f.admin.apply(true);
+    f.settle();
     REQUIRE_FALSE(f.admin.eventBroken());
 }
 

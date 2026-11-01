@@ -13,7 +13,7 @@ Popup {
     id: overlay
 
     required property var admin
-    // Set once the admin confirmed that a broken box.json may be replaced.
+    // Set once the admin confirmed that a broken box.json or event file may be replaced.
     property bool replaceBroken: false
     // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
     property int lockedTimeout: 60000

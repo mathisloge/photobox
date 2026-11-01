@@ -664,6 +664,30 @@ std::expected<BoxSettings, SettingsProblem> parseBoxSettings(std::string_view js
     return parse<BoxSettings>(json);
 }
 
+std::optional<std::string> adminPinOf(std::string_view json)
+{
+    const simdjson::padded_string text{json};
+    od::parser parser;
+    od::document document;
+    od::object object;
+    if (parser.iterate(text).get(document) or document.get_object().get(object))
+    {
+        return std::nullopt;
+    }
+    // Only this one field is read, so a mistake elsewhere in the file does not hide the PIN.
+    std::string_view pin;
+    const auto error = object.find_field_unordered("admin_pin").get_string().get(pin);
+    if (error == simdjson::NO_SUCH_FIELD)
+    {
+        return std::string{};
+    }
+    if (error)
+    {
+        return std::nullopt;
+    }
+    return std::string{pin};
+}
+
 std::expected<EventSettings, SettingsProblem> parseEventSettings(std::string_view json)
 {
     return parse<EventSettings>(json);

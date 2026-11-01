@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <string_view>
 #include <vector>
 #include "Settings.hpp"
 #include "SettingsProblem.hpp"
@@ -19,4 +20,7 @@ std::vector<SettingsProblem> validate(const EventSettings &event);
 
 /// The same for the box settings.
 std::vector<SettingsProblem> validate(const BoxSettings &box);
+
+/// Empty, or 4 to 8 digits, so the admin's PIN pad can type every PIN.
+bool isValidAdminPin(std::string_view pin);
 } // namespace Pbox

@@ -297,7 +297,12 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
         LOG_ERROR(logger_box(), "The devices could not be set up again: {}", describeError(std::current_exception()));
         try
         {
-            photobox_->configure(prepare(devices_).config);
+            auto prepared = prepare(devices_);
+            auto buzzers = prepared.config.buzzers;
+            photobox_->configure(std::move(prepared.config));
+            // The lights then follow the new event's buzzers, and the camera gets its values.
+            buzzer_sessions_ = std::move(buzzers);
+            giveCameraItsValues();
         }
         catch (...)
         {

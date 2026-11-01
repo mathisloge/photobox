@@ -439,8 +439,40 @@ TEST_CASE("a box file with mistakes still asks for its PIN", "[settings][store]"
     writeText(dir.path() / "box.json", R"({"admin_pin": "2468", "phone_download": {"address": "ftp://x"}})");
     const Pbox::SettingsStore store{dir.path()};
     REQUIRE(store.boxBroken());
-    REQUIRE(store.box().admin_pin.empty());
+    // It goes into the defaults the box runs on, so replacing the file keeps it.
+    REQUIRE(store.box().admin_pin == "2468");
     REQUIRE(store.menuPin() == std::optional<std::string>{"2468"});
+}
+
+TEST_CASE("replacing a broken box file keeps its PIN", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    writeText(dir.path() / "box.json", R"({"admin_pin": "2468", "phone_download": {"address": "ftp://x"}})");
+    {
+        Pbox::SettingsStore store{dir.path()};
+        REQUIRE(store.createEvent("Party", {}, Pbox::BrokenFile::Replace).has_value());
+    }
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE_FALSE(store.boxBroken());
+    REQUIRE(store.menuPin() == std::optional<std::string>{"2468"});
+}
+
+TEST_CASE("a box file with an unknown key still asks for its PIN", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    writeText(dir.path() / "box.json", R"({"admin_pin": "2468", "colour": "red"})");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE(store.menuPin() == std::optional<std::string>{"2468"});
+}
+
+TEST_CASE("a PIN the pad cannot type keeps the menu shut", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    writeText(dir.path() / "box.json", R"({"admin_pin": "24a8"})");
+    const Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    REQUIRE_FALSE(store.menuPin().has_value());
 }
 
 TEST_CASE("a box file that cannot be read keeps the menu shut", "[settings][store]")

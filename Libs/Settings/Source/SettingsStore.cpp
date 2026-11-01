@@ -222,11 +222,26 @@ void SettingsStore::open()
         }
         else
         {
-            // The box runs on defaults, which have no PIN. The PIN of a file that only fails its checks still
-            // guards the menu. One that cannot be read leaves the menu shut until the file is fixed by hand.
+            // The box runs on defaults, which have no PIN. The PIN the file holds still guards the menu, and it
+            // goes into the defaults, so replacing the file keeps it. It is read on its own when the rest of the
+            // file is refused. A PIN that is unknown or that the pad cannot type leaves the menu shut until the
+            // file is fixed by hand.
+            std::optional<std::string> pin;
             if (box)
             {
-                broken_box_pin_ = box->admin_pin;
+                pin = box->admin_pin;
+            }
+            else if (text)
+            {
+                pin = adminPinOf(*text);
+            }
+            if (pin.has_value() and isValidAdminPin(*pin))
+            {
+                box_.admin_pin = *pin;
+            }
+            else
+            {
+                box_pin_unknown_ = true;
             }
             // A box file with mistakes runs on defaults, like an event file with mistakes.
             for (auto &problem : box_problems)
@@ -326,11 +341,11 @@ bool SettingsStore::eventBroken() const noexcept
 
 std::optional<std::string> SettingsStore::menuPin() const
 {
-    if (not box_broken_)
+    if (box_broken_ and box_pin_unknown_)
     {
-        return box_.admin_pin;
+        return std::nullopt;
     }
-    return broken_box_pin_;
+    return box_.admin_pin;
 }
 
 std::optional<SettingsProblem> SettingsStore::keepsBrokenBox(BrokenFile broken) const

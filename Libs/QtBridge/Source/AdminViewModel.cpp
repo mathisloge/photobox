@@ -575,8 +575,10 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     setBusy(false);
     const auto snapshot = controller_.snapshot();
     // Saved means the files changed. Problems without a change keep the edits for fixing.
-    const bool saved =
-        snapshot.event != saved_.event or snapshot.box != saved_.box or snapshot.event_id != saved_.event_id;
+    // A broken file replaced with the same values changes only its flags, and the banner must still go.
+    const bool saved = snapshot.event != saved_.event or snapshot.box != saved_.box or
+                       snapshot.event_id != saved_.event_id or snapshot.box_broken != saved_.box_broken or
+                       snapshot.event_broken != saved_.event_broken or snapshot.menu_pin != saved_.menu_pin;
     // Taken before the reload, so the problems are built once for the whole change.
     const bool problems_changed = problems != problems_;
     problems_ = std::move(problems);

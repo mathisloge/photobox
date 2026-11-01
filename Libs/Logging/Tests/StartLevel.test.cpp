@@ -16,4 +16,7 @@ TEST_CASE("nothing or a typo keeps debug", "[logging]")
 {
     REQUIRE(Pbox::logLevelFrom(nullptr) == quill::LogLevel::Debug);
     REQUIRE(Pbox::logLevelFrom("trase") == quill::LogLevel::Debug);
+    // quill would throw on Backtrace when the first logger starts, which would stop the box.
+    REQUIRE(Pbox::logLevelFrom("backtrace") == quill::LogLevel::Debug);
+    REQUIRE(Pbox::logLevelFrom("none") == quill::LogLevel::Debug);
 }

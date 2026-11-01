@@ -37,7 +37,7 @@ ColumnLayout {
         visible: lock.repairNeeded
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
-        text: qsTr("box.json ist beschädigt und muss von Hand repariert werden, bevor sich das Menü öffnen lässt.")
+        text: qsTr("box.json lässt sich nicht lesen und muss von Hand repariert werden, bevor sich das Menü öffnen lässt.")
     }
     PinPad {
         id: pad

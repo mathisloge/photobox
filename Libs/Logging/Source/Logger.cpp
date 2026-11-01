@@ -25,7 +25,13 @@ quill::LogLevel logLevelFrom(const char *wanted)
     }
     try
     {
-        return quill::loglevel_from_string(wanted);
+        const auto level = quill::loglevel_from_string(wanted);
+        // quill refuses Backtrace as a logger level, and None would hide even errors.
+        if (level == quill::LogLevel::Backtrace or level == quill::LogLevel::None)
+        {
+            return quill::LogLevel::Debug;
+        }
+        return level;
     }
     catch (const std::exception &)
     {

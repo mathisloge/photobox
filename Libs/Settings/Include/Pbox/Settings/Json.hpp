@@ -4,6 +4,7 @@
 
 #pragma once
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include "Settings.hpp"
@@ -26,6 +27,13 @@ namespace Pbox
  * or a wrong or unknown field with its path.
  */
 std::expected<BoxSettings, SettingsProblem> parseBoxSettings(std::string_view json);
+/**
+ * Reads only the admin PIN of a box.json that parseBoxSettings() refuses, for example for an unknown key.
+ *
+ * @returns an empty PIN when the object has none, and nothing when the text is
+ * no JSON object or the PIN is not a string.
+ */
+std::optional<std::string> adminPinOf(std::string_view json);
 /// Reads event settings the same way as parseBoxSettings().
 std::expected<EventSettings, SettingsProblem> parseEventSettings(std::string_view json);
 
