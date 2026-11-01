@@ -18,7 +18,8 @@ namespace
 {
 void buzzer(Peripherals &peripherals, const EspHomeSettings &settings)
 {
-    // A running device must never be dropped without its shutdown, so nothing that can throw comes after it.
+    // A running device must never be dropped without its shutdown, so nothing that can throw comes between building and
+    // storing it.
     auto id = settings.id;
     auto device = std::make_unique<EspHomeBuzzer>(EspHomeOptions{.url = settings.url});
     peripherals.buzzers.emplace_back(std::move(id), std::move(device));

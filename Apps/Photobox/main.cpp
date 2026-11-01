@@ -237,24 +237,28 @@ int run(int argc, char *argv[])
         {
             stdexec::sync_wait(photobox->shutdown());
         }
-        // The box's print jobs run on the printer, so it goes after the box.
+        // The box prints, keeps photos and lights the buzzers through these, so they go after it.
+        // Each one is asked to stop before any is waited for, so the slowest sets the wait and not their sum.
+        std::vector<Pbox::ShutdownSender> stopping;
         if (printer != nullptr)
         {
-            stdexec::sync_wait(printer->shutdown());
+            stopping.push_back(printer->shutdown());
         }
-        // The box keeps its photos through the storage, so it goes after the box as well.
         if (storage != nullptr)
         {
-            stdexec::sync_wait(storage->shutdown());
+            stopping.push_back(storage->shutdown());
         }
-        // The box lights the buzzers and the ring until it stops, so they go after it.
         for (auto &[id, buzzer] : peripherals.buzzers)
         {
-            stdexec::sync_wait(buzzer->shutdown());
+            stopping.push_back(buzzer->shutdown());
         }
         if (peripherals.camera_light != nullptr)
         {
-            stdexec::sync_wait(peripherals.camera_light->shutdown());
+            stopping.push_back(peripherals.camera_light->shutdown());
+        }
+        for (auto &device : stopping)
+        {
+            stdexec::sync_wait(std::move(device));
         }
         if (camera != nullptr)
         {

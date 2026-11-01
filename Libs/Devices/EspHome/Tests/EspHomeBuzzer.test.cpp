@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -233,6 +234,34 @@ TEST_CASE("shutdown completes with a stream open", "[esphome][buzzer]")
     Pbox::Testing::FakeEspHome device;
     BuzzerRig rig{device.url()};
     REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    const auto started = std::chrono::steady_clock::now();
+    rig.shutdown();
+    REQUIRE(std::chrono::steady_clock::now() - started < 1s);
+}
+
+TEST_CASE("shutdown completes while a command hangs", "[esphome][buzzer]")
+{
+    Pbox::Testing::FakeEspHome device;
+    BuzzerRig rig{device.url()};
+    REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    device.slowAnswers(5s);
+    rig.buzzer.show(BuzzerLight::Idle);
+    REQUIRE(within(1s, [&] { return device.posts().size() == 1; }));
+    const auto started = std::chrono::steady_clock::now();
+    rig.shutdown();
+    REQUIRE(std::chrono::steady_clock::now() - started < 1s);
+}
+
+TEST_CASE("a device named by its host name is followed and shut down", "[esphome][buzzer]")
+{
+    Pbox::Testing::FakeEspHome device;
+    // The name goes through a real lookup, as photobox-trigger-1.local does at an event.
+    auto url = device.url();
+    url.replace(url.find("127.0.0.1"), std::string_view{"127.0.0.1"}.size(), "localhost");
+    BuzzerRig rig{url};
+    REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
+    rig.buzzer.show(BuzzerLight::Idle);
+    REQUIRE(within(2s, [&] { return device.posts().size() == 1; }));
     const auto started = std::chrono::steady_clock::now();
     rig.shutdown();
     REQUIRE(std::chrono::steady_clock::now() - started < 1s);

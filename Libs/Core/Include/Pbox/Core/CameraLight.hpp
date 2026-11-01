@@ -30,9 +30,11 @@ class CameraLight
     CameraLight &operator=(CameraLight &&) = delete;
     virtual ~CameraLight() = default;
 
+    /// Follows the rules of Camera::setHealthObserver().
     virtual void setHealthObserver(HealthObserver observer) = 0;
     /// Thread-safe. The newest call wins.
     virtual void show(CameraLightEffect effect) = 0;
+    /// Must complete before the ring is destroyed, and stops as a Buzzer does. No other call is allowed afterwards.
     virtual ShutdownSender shutdown() = 0;
 };
 } // namespace Pbox

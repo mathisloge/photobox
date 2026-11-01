@@ -55,6 +55,8 @@ class Printer
      *
      * It must complete before the printer is destroyed, because printer work
      * would otherwise outlive the printer. No other call is allowed afterwards.
+     * The stop is asked for as soon as this is called, so several devices can
+     * stop together.
      */
     virtual ShutdownSender shutdown() = 0;
 };

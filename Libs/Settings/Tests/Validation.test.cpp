@@ -274,9 +274,14 @@ TEST_CASE("an ESPHome device needs an id and an address", "[settings][validation
     REQUIRE(problemsOf(Pbox::BoxSettings{
                 .esphome = {device("button-1", "http://a.local"), device("button-1", "http://b.local")}}) ==
             std::vector<std::pair<std::string, std::string>>{{"esphome[1].id", "'button-1' is used twice"}});
-    REQUIRE(
-        problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "photobox.local")}}) ==
-        std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must start with https:// or http://"}});
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "photobox.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must start with http://"}});
+    // The device only speaks http, and the client takes no user name or query.
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "https://photobox.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must start with http://"}});
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "http://anna@photobox.local")}}) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"esphome[0].url", "must be http:// followed by a name or an IP address"}});
 }
 
 TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")
@@ -287,4 +292,12 @@ TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")
     REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
                                      {"sessions[1].triggers[0]", "'button-1' already starts another session"},
                                      {"sessions[1].triggers[1]", "must not be empty"}});
+}
+
+TEST_CASE("a trigger names a device id", "[settings][validation][esphome]")
+{
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "a", .name = "A", .triggers = {"Button-1"}}};
+    REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
+                                     {"sessions[0].triggers[0]", "may only use a-z, 0-9, - and _"}});
 }

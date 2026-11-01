@@ -8,9 +8,11 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 #include <Pbox/Core/DeviceHealth.hpp>
 #include <Pbox/Core/DeviceSenders.hpp>
 #include <Pbox/Net/Url.hpp>
+#include <boost/asio/ip/tcp.hpp>
 #include <exec/asio/asio_thread_pool.hpp>
 #include <exec/async_scope.hpp>
 #include <exec/task.hpp>
@@ -76,6 +78,8 @@ class EspHomeClient
     HealthObserver observer_;
     // Only touched on the client's thread.
     std::optional<std::string> waiting_;
+    // Where the open stream reached the device. Empty while no stream is open.
+    std::vector<boost::asio::ip::tcp::endpoint> endpoints_;
     bool sending_{false};
     std::atomic_bool shut_down_{false};
     exec::asio::asio_thread_pool pool_{1};

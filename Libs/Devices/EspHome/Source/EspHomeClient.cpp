@@ -178,6 +178,7 @@ exec::task<void> EspHomeClient::follow()
         {
             reason = describeFailure(error);
         }
+        endpoints_.clear();
         report(DeviceHealth::Error, reason);
         // A stream that was open shows the device is fine, so the next try comes soon.
         if (opened)
@@ -216,6 +217,8 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
         throw std::runtime_error{std::format("the device answered {} for its event stream", parser.get().result_int())};
     }
     opened = true;
+    // Commands reuse them, so a device that is gone never piles up name lookups.
+    endpoints_ = endpoints;
     report(DeviceHealth::Ok, {});
     if (events_.connected)
     {
@@ -283,9 +286,13 @@ exec::task<void> EspHomeClient::sendCommands()
 
 exec::task<void> EspHomeClient::command(std::string path)
 {
+    // Only a device with an open stream takes commands. It gets the wanted effect again once it connects.
+    if (endpoints_.empty())
+    {
+        co_return;
+    }
     auto executor = pool_.get_executor();
-    const auto endpoints =
-        co_await resolveHost(executor, scope_, address_.host, address_.port, options_.request_timeout);
+    const auto endpoints = endpoints_;
     beast::tcp_stream stream{executor};
     stream.expires_after(options_.request_timeout);
     co_await stream.async_connect(endpoints, use_sender);

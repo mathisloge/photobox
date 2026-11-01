@@ -7,8 +7,10 @@
 #include <chrono>
 #include <format>
 #include <set>
+#include <stdexcept>
 #include <string_view>
 #include <Pbox/Core/CameraSettings.hpp>
+#include <Pbox/Net/Url.hpp>
 #include <simdjson.h>
 
 namespace Pbox
@@ -78,6 +80,24 @@ void requireId(std::vector<SettingsProblem> &problems,
     else if (not ids.insert(id).second)
     {
         add(problems, field, std::format("'{}' is used twice", id));
+    }
+}
+
+// ESPHome's web server only speaks http, and the box's client only takes what it can reach.
+void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::string &field, const std::string &url)
+{
+    if (not url.starts_with("http://"))
+    {
+        add(problems, field, "must start with http://");
+        return;
+    }
+    try
+    {
+        parseHttpUrl(url);
+    }
+    catch (const std::invalid_argument &)
+    {
+        add(problems, field, "must be http:// followed by a name or an IP address");
     }
 }
 
@@ -238,6 +258,11 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
             {
                 add(problems, field, "must not be empty");
             }
+            // It names a device from box.json, so it follows the same rule as the device's id.
+            else if (not isTargetId(trigger))
+            {
+                add(problems, field, "may only use a-z, 0-9, - and _");
+            }
             // A press must say which session to start, so a buzzer belongs to one session.
             else if (not triggers.insert(trigger).second)
             {
@@ -297,7 +322,7 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
     {
         const auto path = std::format("esphome[{}]", i);
         requireId(problems, path + ".id", box.esphome[i].id, device_ids);
-        requireHttpUrl(problems, path + ".url", box.esphome[i].url);
+        requirePlainHttpUrl(problems, path + ".url", box.esphome[i].url);
     }
     return problems;
 }

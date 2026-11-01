@@ -53,7 +53,11 @@ class Buzzer
     virtual void setHealthObserver(HealthObserver observer) = 0;
     /// Thread-safe. The newest call wins, so a buzzer that is slow to answer never falls behind.
     virtual void show(BuzzerLight light) = 0;
-    /// Must complete before the buzzer is destroyed. No other call is allowed afterwards.
+    /**
+     * Must complete before the buzzer is destroyed. No other call is allowed afterwards.
+     *
+     * The stop is asked for as soon as this is called, so several devices can stop together.
+     */
     virtual ShutdownSender shutdown() = 0;
 };
 } // namespace Pbox

@@ -117,12 +117,17 @@ each one over its own web server:
 | Field  | Meaning                                                             |
 |--------|---------------------------------------------------------------------|
 | `id`   | A short name using a–z, 0–9, `-` and `_`. Sessions name their buzzers by it. |
-| `kind` | `"buzzer"` for a button with its light, flashed from `EspHome/photobox-trigger-*.yaml`. `"camera_light"` for the ring around the lens, flashed from `EspHome/photobox-camera.yaml`. |
+| `kind` | `"buzzer"` for a button with its light, flashed from `EspHome/photobox-trigger-c3.yaml` or `EspHome/photobox-trigger-c6.yaml`, depending on the board. `"camera_light"` for the ring around the lens, flashed from `EspHome/photobox-camera.yaml`. |
 | `url`  | The device's address, `http://` followed by its name or IP address. |
 
 A session lists the buzzers that start it in `triggers`, for example
 `"triggers": ["button-1"]` in event.json. A buzzer starts at most one session.
+A buzzer that no session lists stays dark, and its presses do nothing.
 A buzzer that is offline never stops the box. It reconnects on its own.
+
+The devices need the YAML from this repository flashed with ESPHome 2026.1
+or newer. Older firmware sends presses, but its lights do not follow the
+box, because it names its entities the old way.
 
 What guests see on a buzzer's light:
 
@@ -154,7 +159,8 @@ look at the lens until the photo is done.
 | `camera`                  | Camera values applied every time the camera connects, see below. |
 
 Each session has an `id` that never changes, a `name` shown to guests and a
-`color` written as `"#RRGGBB"`. Ids must be unique.
+`color` written as `"#RRGGBB"`. Ids must be unique. `triggers` lists the ids
+of the buzzers that start the session, see [ESPHome devices](#esphome-devices).
 
 `print` says whether the finished photo or collage can be printed:
 `"off"`, `"on_request"` (the default) or `"always"`. `max_copies` caps the
