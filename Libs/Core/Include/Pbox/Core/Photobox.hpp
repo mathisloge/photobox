@@ -13,9 +13,12 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <exec/any_sender_of.hpp>
 #include <exec/async_scope.hpp>
+#include <exec/task.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
+#include "Lights.hpp"
 #include "PhotoShare.hpp"
 #include "PhotoStorage.hpp"
 #include "Printer.hpp"
@@ -44,19 +47,36 @@ struct PhotoboxConfig
     std::string wifi_join{};
 };
 
-/// The devices the box works with. Only the camera is required.
-struct PhotoboxDevices
+/// The devices that may change while the box runs, for example when the admin switches the event.
+struct ServiceDevices
 {
-    Camera &camera;
     /// Without a printer, no session offers prints.
     Printer *printer{nullptr};
     /// Without storage, photos are only shown and printed.
     PhotoStorage *storage{nullptr};
     /// Without a share, guests get no download. It needs storage, because it shares kept files.
     PhotoShare *share{nullptr};
+    /// The buzzers the box lights, each with the session it starts.
+    std::vector<BuzzerLink> buzzers{};
+    /// The ring around the lens, which the box lights during a photo.
+    CameraLight *camera_light{nullptr};
+};
+
+/// The devices the box works with. Only the camera is required, and it stays for the box's whole life.
+struct PhotoboxDevices
+{
+    Camera &camera;
+    ServiceDevices services{};
     /// The time photos are named after. Tests set a fixed one.
     std::function<std::chrono::system_clock::time_point()> wall_clock{[] { return std::chrono::system_clock::now(); }};
 };
+
+/// Completes with the devices that were in use, once the new ones are. Stopped when the box shuts down first.
+using SwapSender =
+    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(ServiceDevices),
+                                                                       stdexec::set_error_t(std::exception_ptr),
+                                                                       stdexec::set_stopped_t()>,
+                                        StopQuery>>;
 
 /// Called on the core executor with every new state. It must not throw, because a failure there cannot be undone.
 using StateObserver = std::function<void(const GuestState &)>;
@@ -118,6 +138,17 @@ class Photobox
      */
     void configure(PhotoboxConfig config);
 
+    /**
+     * Uses other devices from now on, for example after the admin switched the event.
+     *
+     * It waits until the box is quiet: idle, with no session left and no
+     * print job running, so nothing a guest started is cut short. Until then
+     * the state says paused and no session starts. The new devices get the
+     * current lights at once. Safe from any thread. The old devices are the
+     * caller's again, and only then may it shut them down.
+     */
+    SwapSender swapDevices(ServiceDevices next);
+
     /// Every observer gets the current state right away and every change after it.
     void addObserver(StateObserver observer);
 
@@ -165,13 +196,19 @@ class Photobox
     /// Only called while idle, so no running session sees its settings change.
     void applyConfig(PhotoboxConfig config);
     void publish();
+    /// Idle, with no session left and no print job running.
+    bool quiet() const noexcept;
+    exec::task<ServiceDevices> swapWhenQuiet(ServiceDevices next);
     void finishShutdown() noexcept;
 
     Runtime runtime_;
     Camera &camera_;
-    Printer *printer_;
-    PhotoStorage *storage_;
-    PhotoShare *share_;
+    ServiceDevices services_;
+    std::optional<LightDriver> lights_;
+    // Copies sent to a printer that it has not finished yet. A swap waits for them.
+    std::size_t print_jobs_{0};
+    // Swaps waiting for the box to be quiet. The box is paused while there are any.
+    std::size_t waiting_swaps_{0};
     std::function<std::chrono::system_clock::time_point()> wall_clock_;
     PhotoboxConfig config_;
     // Settings that arrived during a session. Only the newest one is kept.

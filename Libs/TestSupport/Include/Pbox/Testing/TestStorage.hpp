@@ -32,6 +32,7 @@ class TestStorage final : public PhotoStorage
     ~TestStorage() override;
 
     KeepSender keep(EncodedImage image, PhotoName name) override;
+    ShutdownSender shutdown() override;
 
     /// The next keep waits until release().
     void holdNext();

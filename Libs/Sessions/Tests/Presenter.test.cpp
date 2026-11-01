@@ -44,7 +44,7 @@ struct Presenting
 {
     explicit Presenting(PrintRules rules = {}, bool with_printer = true)
         : photobox{manual.runtime(),
-                   {.camera = camera, .printer = with_printer ? &printer : nullptr, .storage = &storage},
+                   {.camera = camera, .services = {.printer = with_printer ? &printer : nullptr, .storage = &storage}},
                    twoSessions(rules)}
     {
         photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
@@ -224,7 +224,7 @@ TEST_CASE("buzzers are ignored while a photo is being taken", "[presenter]")
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
-    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .printer = &printer}, twoSessions({})};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .services = {.printer = &printer}}, twoSessions({})};
     std::vector<Pbox::GuestState> states;
     photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     photobox.startSession("single");
@@ -265,7 +265,7 @@ TEST_CASE("a download keeps the result up long enough to scan", "[presenter][pho
     Pbox::Testing::TestStorage storage;
     Pbox::Testing::TestShare share;
     Pbox::Photobox photobox{manual.runtime(),
-                            {.camera = camera, .storage = &storage, .share = &share},
+                            {.camera = camera, .services = {.storage = &storage, .share = &share}},
                             twoSessions({.mode = PrintMode::Off})};
     std::vector<Pbox::GuestState> states;
     photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });

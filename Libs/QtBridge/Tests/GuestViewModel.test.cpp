@@ -32,7 +32,7 @@ struct Fixture
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
     Pbox::Photobox photobox{manual.runtime(),
-                            {.camera = camera, .printer = &printer},
+                            {.camera = camera, .services = {.printer = &printer}},
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;
@@ -314,7 +314,7 @@ struct PhoneFixture
 {
     explicit PhoneFixture(std::string wifi_join)
         : photobox{manual.runtime(),
-                   {.camera = camera, .storage = &storage, .share = &share},
+                   {.camera = camera, .services = {.storage = &storage, .share = &share}},
                    withWifi(Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}}),
                             std::move(wifi_join))}
     {

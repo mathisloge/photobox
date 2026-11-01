@@ -100,6 +100,8 @@ struct GuestState
     SessionView session{};
     /// Set while the running session presents and has a photo to download.
     std::optional<PhoneOffer> phone{};
+    /// Set while the box waits to change its devices. Sessions do not start then.
+    bool paused{false};
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
     std::uint64_t revision{0};

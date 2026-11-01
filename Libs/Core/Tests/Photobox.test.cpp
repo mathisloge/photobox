@@ -17,6 +17,7 @@
 #include <Pbox/Testing/Drive.hpp>
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/Sessions.hpp>
+#include <Pbox/Testing/TestBuzzer.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
 #include <Pbox/Testing/TestShare.hpp>
@@ -830,9 +831,9 @@ struct ProbeBox
     explicit ProbeBox(bool with_printer = true, bool with_storage = true, bool with_share = true)
         : photobox{manual.runtime(),
                    {.camera = camera,
-                    .printer = with_printer ? &printer : nullptr,
-                    .storage = with_storage ? &storage : nullptr,
-                    .share = with_share ? &share : nullptr,
+                    .services = {.printer = with_printer ? &printer : nullptr,
+                                 .storage = with_storage ? &storage : nullptr,
+                                 .share = with_share ? &share : nullptr},
                     .wall_clock = [] { return kSessionStart; }},
                    withWifi(probeConfig(log, {"a", "b"}))}
     {
@@ -1196,6 +1197,11 @@ class ElsewhereStorage final : public Pbox::PhotoStorage
                stdexec::upon_stopped([]() noexcept { return Pbox::KeptPhoto{}; });
     }
 
+    Pbox::ShutdownSender shutdown() override
+    {
+        return stdexec::just();
+    }
+
   private:
     Pbox::Testing::ManualExecutor &thread_;
 };
@@ -1209,7 +1215,8 @@ TEST_CASE("a photo kept on another thread is handed back on the core", "[photobo
     Pbox::Testing::ManualExecutor storage_thread;
     Pbox::Testing::TestCamera camera;
     ElsewhereStorage storage{storage_thread};
-    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .storage = &storage}, probeConfig(log, {"a"})};
+    Pbox::Photobox photobox{
+        manual.runtime(), {.camera = camera, .services = {.storage = &storage}}, probeConfig(log, {"a"})};
     manual.executor.runReady();
     photobox.startSession("a");
     manual.executor.runReady();
@@ -1404,4 +1411,145 @@ TEST_CASE("every observer hears every state", "[photobox]")
     REQUIRE(first.size() > 1);
     REQUIRE(first == second);
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+namespace
+{
+// Asks the box for new devices and keeps what comes back.
+struct Swap
+{
+    Swap(ProbeBox &box, Pbox::ServiceDevices next)
+        : box{box}
+    {
+        scope.spawn(box.photobox.swapDevices(std::move(next)) |
+                    stdexec::then([this](Pbox::ServiceDevices previous) noexcept { old = std::move(previous); }) |
+                    stdexec::upon_error([](std::exception_ptr) noexcept {}) |
+                    stdexec::upon_stopped([this]() noexcept { stopped = true; }));
+    }
+    Swap(const Swap &) = delete;
+    Swap &operator=(const Swap &) = delete;
+    Swap(Swap &&) = delete;
+    Swap &operator=(Swap &&) = delete;
+    // A failed check leaves the swap waiting, and only a shutdown ends it then.
+    ~Swap()
+    {
+        if (not done())
+        {
+            box.shutDown();
+        }
+        stdexec::sync_wait(scope.on_empty());
+    }
+
+    bool done() const
+    {
+        return old.has_value() or stopped;
+    }
+
+    ProbeBox &box;
+    std::optional<Pbox::ServiceDevices> old;
+    bool stopped{false};
+    exec::async_scope scope;
+};
+
+constexpr auto kQuietCheck = std::chrono::milliseconds{100};
+} // namespace
+
+TEST_CASE("devices swap at once while idle", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    {
+        Swap swap{box, {.printer = &second, .storage = &box.storage}};
+        box.manual.executor.runReady();
+        REQUIRE(swap.old.has_value());
+        REQUIRE(swap.old->printer == &box.printer);
+        REQUIRE(swap.old->share == &box.share);
+    }
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(second.pendingJobs() == 1);
+    REQUIRE(box.printer.pendingJobs() == 0);
+    second.completeJob();
+    box.manual.executor.runReady();
+}
+
+TEST_CASE("a swap waits for the running session", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    Swap swap{box, {.printer = &second}};
+    box.manual.executor.runReady();
+    REQUIRE_FALSE(swap.done());
+    REQUIRE(box.states.back().paused);
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    box.manual.executor.advanceBy(kQuietCheck);
+    REQUIRE(swap.old.has_value());
+    REQUIRE_FALSE(box.states.back().paused);
+}
+
+TEST_CASE("a swap waits for counted copies to print", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.printer.pendingJobs() == 1);
+    Swap swap{box, {.printer = &second}};
+    box.manual.executor.advanceBy(std::chrono::seconds{5});
+    // The copies were counted, so the old printer must finish them first.
+    REQUIRE_FALSE(swap.done());
+    box.printer.completeJob();
+    box.manual.executor.runReady();
+    box.manual.executor.advanceBy(kQuietCheck);
+    REQUIRE(swap.old.has_value());
+}
+
+TEST_CASE("no session starts while paused", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    box.log.print_copies = 1;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    Swap swap{box, {.printer = &second}};
+    box.manual.executor.runReady();
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    REQUIRE(box.states.back().paused);
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    box.run([](auto &photobox) { photobox.trigger("b"); });
+    REQUIRE_FALSE(box.states.back().active_session.has_value());
+    box.printer.completeJob();
+    box.manual.executor.runReady();
+    box.manual.executor.advanceBy(kQuietCheck);
+    REQUIRE(swap.old.has_value());
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    REQUIRE(box.states.back().active_session == "b");
+}
+
+TEST_CASE("new buzzers light up right away", "[photobox][swap]")
+{
+    Pbox::Testing::TestBuzzer buzzer;
+    ProbeBox box;
+    {
+        Swap swap{box, {.buzzers = {{.buzzer = buzzer, .session_id = "a"}}}};
+        box.manual.executor.runReady();
+        REQUIRE(swap.old.has_value());
+    }
+    REQUIRE(buzzer.shown == std::vector{Pbox::BuzzerLight::Idle});
+}
+
+TEST_CASE("shutdown during a pending swap stops it", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    Swap swap{box, {.printer = &second}};
+    box.manual.executor.runReady();
+    REQUIRE_FALSE(swap.done());
+    box.shutDown();
+    REQUIRE(swap.stopped);
 }

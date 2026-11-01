@@ -219,7 +219,6 @@ int run(int argc, char *argv[])
     std::unique_ptr<Pbox::EventStorage> storage;
     std::unique_ptr<Pbox::PhotoShare> share;
     Pbox::Peripherals peripherals;
-    std::optional<Pbox::LightDriver> lights;
     std::optional<Pbox::Photobox> photobox;
 
     // Everything that calls into the view model or the bridge stops before
@@ -318,17 +317,19 @@ int run(int argc, char *argv[])
                         buzzer_id);
         }
     }
-    lights.emplace(std::move(buzzer_links), peripherals.camera_light.get());
     photobox.emplace(runtime,
-                     Pbox::PhotoboxDevices{
-                         .camera = *camera, .printer = printer.get(), .storage = storage.get(), .share = share.get()},
+                     Pbox::PhotoboxDevices{.camera = *camera,
+                                           .services = {.printer = printer.get(),
+                                                        .storage = storage.get(),
+                                                        .share = share.get(),
+                                                        .buzzers = std::move(buzzer_links),
+                                                        .camera_light = peripherals.camera_light.get()}},
                      std::move(prepared.config));
     // Presses only reach the box once it exists.
     for (auto &[id, buzzer] : peripherals.buzzers)
     {
         buzzer->setPressObserver([&box = *photobox, id] { box.pressBuzzer(id); });
     }
-    photobox->addObserver([&lights](const Pbox::GuestState &state) { lights->apply(state); });
 
     int exit_code{EXIT_FAILURE};
     {

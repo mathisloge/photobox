@@ -4,6 +4,8 @@
 
 #pragma once
 #include <chrono>
+#include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <Pbox/Imaging/Image.hpp>
@@ -55,5 +57,18 @@ class PhotoStorage
 
     /// Hands the image back once it is written. It ignores stop requests and may complete on any thread.
     virtual KeepSender keep(EncodedImage image, PhotoName name) = 0;
+
+    /// How many uploads wait for each target, by target id. Safe to call from any thread.
+    virtual std::map<std::string, std::size_t> backlog() const
+    {
+        return {};
+    }
+
+    /**
+     * Must complete before the storage is destroyed. No other call is allowed afterwards.
+     *
+     * The stop is asked for as soon as this is called, so several devices can stop together.
+     */
+    virtual ShutdownSender shutdown() = 0;
 };
 } // namespace Pbox

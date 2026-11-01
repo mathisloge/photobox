@@ -15,6 +15,9 @@ namespace Pbox
 {
 namespace
 {
+// How often a waiting swap looks whether the box became quiet.
+constexpr std::chrono::milliseconds kQuietCheck{100};
+
 std::string describe(const std::exception_ptr &error)
 {
     try
@@ -94,15 +97,15 @@ class Photobox::SessionHost final : public SessionContext
 
     exec::task<EncodedImage> keep(EncodedImage image, std::string part) override
     {
-        if (box_.storage_ == nullptr)
+        if (box_.services_.storage == nullptr)
         {
             co_return image;
         }
         // A token nobody stops, so ending the session cannot cut the write short.
         stdexec::inplace_stop_source never_stopped;
         auto kept = co_await stdexec::write_env(
-            box_.storage_->keep(std::move(image),
-                                PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}),
+            box_.services_.storage->keep(
+                std::move(image), PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}),
             stdexec::prop{stdexec::get_stop_token, never_stopped.get_token()});
         // The task resumes on the core, so the page is only ever touched there.
         if (kept.file.has_value())
@@ -125,7 +128,7 @@ class Photobox::SessionHost final : public SessionContext
 
     bool canPrint() const override
     {
-        return box_.printer_ != nullptr;
+        return box_.services_.printer != nullptr;
     }
 
     void print(PrintJob job) override
@@ -193,15 +196,15 @@ class Photobox::SessionHost final : public SessionContext
     // Keeping a photo never fails, so a share that throws only costs the download.
     void share(std::string file) noexcept
     {
-        if (box_.share_ == nullptr)
+        if (box_.services_.share == nullptr)
         {
             return;
         }
         try
         {
             // The page only counts once it holds a file, so a failed add never offers an empty page.
-            auto page = page_.has_value() ? *page_ : box_.share_->newPage();
-            box_.share_->add(page.id, std::move(file));
+            auto page = page_.has_value() ? *page_ : box_.services_.share->newPage();
+            box_.services_.share->add(page.id, std::move(file));
             page_ = std::move(page);
         }
         catch (...)
@@ -255,13 +258,14 @@ class Photobox::SessionHost final : public SessionContext
 Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig config)
     : runtime_{runtime}
     , camera_{devices.camera}
-    , printer_{devices.printer}
-    , storage_{devices.storage}
-    , share_{devices.share}
+    , services_{std::move(devices.services)}
+    , lights_{std::in_place, services_.buzzers, services_.camera_light}
     , wall_clock_{std::move(devices.wall_clock)}
     , config_{std::move(config)}
 {
     state_.sessions = config_.sessions;
+    // Nothing else runs yet, so the lights may start from the first state here.
+    lights_->apply(state_);
     // The camera reports right away and then from its own thread. Once the box
     // shuts down, late reports start nothing.
     camera_.setHealthObserver([this](DeviceHealth health) {
@@ -380,7 +384,59 @@ bool Photobox::canStart(const std::string &session_id) const
 {
     const bool known =
         std::ranges::any_of(config_.sessions, [&](const SessionDescription &s) { return s.id == session_id; });
-    return state_.camera_health == DeviceHealth::Ok and known and config_.session_types.contains(session_id);
+    // While the devices change, nothing new may start on the old ones.
+    return state_.camera_health == DeviceHealth::Ok and not state_.paused and known and
+           config_.session_types.contains(session_id);
+}
+
+bool Photobox::quiet() const noexcept
+{
+    return state_.screen == GuestScreen::Idle and current_ == nullptr and hosts_.empty() and print_jobs_ == 0;
+}
+
+SwapSender Photobox::swapDevices(ServiceDevices next)
+{
+    // Nested in the box's scope, so a shutdown stops the wait and never leaves it running.
+    return scope_.nest(stdexec::starts_on(runtime_.core, swapWhenQuiet(std::move(next))));
+}
+
+exec::task<ServiceDevices> Photobox::swapWhenQuiet(ServiceDevices next)
+{
+    // Counts this swap while it waits, also when a shutdown ends the wait.
+    struct Waiting
+    {
+        explicit Waiting(std::size_t &count)
+            : count{count}
+        {
+            ++count;
+        }
+        Waiting(const Waiting &) = delete;
+        Waiting &operator=(const Waiting &) = delete;
+        Waiting(Waiting &&) = delete;
+        Waiting &operator=(Waiting &&) = delete;
+        ~Waiting()
+        {
+            --count;
+        }
+        std::size_t &count;
+    };
+    {
+        const Waiting waiting{waiting_swaps_};
+        if (not std::exchange(state_.paused, true))
+        {
+            publish();
+        }
+        // A session or a print job can end on many paths, so the box simply looks again now and then.
+        while (not quiet())
+        {
+            co_await runtime_.core.schedule_after(kQuietCheck);
+        }
+    }
+    auto previous = std::exchange(services_, std::move(next));
+    lights_.emplace(services_.buzzers, services_.camera_light);
+    state_.paused = waiting_swaps_ > 0;
+    publish();
+    co_return previous;
 }
 
 void Photobox::startOrHandOver(const std::string &session_id)
@@ -428,23 +484,28 @@ void Photobox::handOver(const std::string &session_id)
 
 void Photobox::handlePrint(PrintJob job)
 {
-    if (printer_ == nullptr)
+    if (services_.printer == nullptr)
     {
         LOG_WARNING(logger_photobox(), "A session asked for prints, but no printer is set up");
         return;
     }
+    // Counted until the job is done, so a swap never takes the printer away from counted copies.
+    ++print_jobs_;
     try
     {
         // The job runs in the box's scope, so ending the session does not stop it. Shutting down does.
-        scope_.spawn(printer_->print(std::move(job)) | stdexec::upon_error([](std::exception_ptr error) noexcept {
+        scope_.spawn(services_.printer->print(std::move(job)) |
+                     stdexec::upon_error([](std::exception_ptr error) noexcept {
                          LOG_ERROR(logger_photobox(), "A print job failed: {}", describe(error));
                      }) |
                      stdexec::upon_stopped([]() noexcept {
                          LOG_WARNING(logger_photobox(), "A print job was stopped before it reached the printer");
-                     }));
+                     }) |
+                     stdexec::continues_on(runtime_.core) | stdexec::then([this]() noexcept { --print_jobs_; }));
     }
     catch (...)
     {
+        --print_jobs_;
         LOG_ERROR(logger_photobox(), "A print job failed: {}", describe(std::current_exception()));
     }
 }
@@ -458,6 +519,12 @@ void Photobox::handleStart(const std::string &session_id)
     if (state_.camera_health != DeviceHealth::Ok)
     {
         LOG_INFO(logger_photobox(), "Ignoring a start while the camera is not ready");
+        return;
+    }
+    // A session started now would run on the devices that are about to go.
+    if (state_.paused)
+    {
+        LOG_INFO(logger_photobox(), "Ignoring a start while the box changes its devices");
         return;
     }
     const bool known =
@@ -583,6 +650,7 @@ void Photobox::publish()
     {
         state_.phone = PhoneOffer{.download_url = current_->page()->url, .wifi_join = config_.wifi_join};
     }
+    lights_->apply(state_);
     ++state_.revision;
     for (const auto &observer : observers_)
     {

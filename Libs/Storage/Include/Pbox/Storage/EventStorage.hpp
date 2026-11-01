@@ -71,10 +71,10 @@ class EventStorage final : public PhotoStorage
      * stay in the queue for the next start. No other call is allowed
      * afterwards.
      */
-    ShutdownSender shutdown();
+    ShutdownSender shutdown() override;
 
     /// How many uploads wait for each target. Safe to call from any thread.
-    std::map<std::string, std::size_t> backlog() const;
+    std::map<std::string, std::size_t> backlog() const override;
 
   private:
     friend struct Detail::PendingKeep;
