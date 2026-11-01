@@ -389,3 +389,16 @@ TEST_CASE("a trigger names a device id", "[settings][validation][esphome]")
     REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
                                      {"sessions[0].triggers[0]", "may only use a-z, 0-9, - and _"}});
 }
+
+TEST_CASE("the admin PIN is digits", "[settings][validation][admin]")
+{
+    for (const std::string pin : {"12a4", "123", "123456789"})
+    {
+        CAPTURE(pin);
+        REQUIRE(problemsOf(Pbox::BoxSettings{.admin_pin = pin}) ==
+                std::vector<std::pair<std::string, std::string>>{{"admin_pin", "must be empty or 4 to 8 digits"}});
+    }
+    REQUIRE(Pbox::validate(Pbox::BoxSettings{.admin_pin = ""}).empty());
+    REQUIRE(Pbox::validate(Pbox::BoxSettings{.admin_pin = "1234"}).empty());
+    REQUIRE(Pbox::validate(Pbox::BoxSettings{.admin_pin = "12345678"}).empty());
+}

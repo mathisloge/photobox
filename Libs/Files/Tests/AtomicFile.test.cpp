@@ -10,6 +10,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <unistd.h>
 
+namespace fs = std::filesystem;
+
 namespace
 {
 std::string contentOf(const std::filesystem::path &file)
@@ -63,4 +65,16 @@ TEST_CASE("a write into a read-only folder throws and keeps the old file", "[fil
     std::filesystem::permissions(dir.path(), std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);
     REQUIRE_THROWS_AS(Pbox::writeFileAtomically(file, "new"), std::filesystem::filesystem_error);
     REQUIRE(contentOf(file) == "old");
+}
+
+TEST_CASE("the file gets the asked-for permissions", "[files]")
+{
+    const Pbox::Testing::TempDir dir;
+    const auto file = dir.path() / "secret.json";
+    Pbox::writeFileAtomically(file, std::string_view{"{}"}, fs::perms::owner_read | fs::perms::owner_write);
+    REQUIRE(fs::status(file).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+    // Replacing it keeps what was asked for, not what the old file had.
+    Pbox::writeFileAtomically(file, std::string_view{"{}"});
+    REQUIRE(fs::status(file).permissions() ==
+            (fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read));
 }

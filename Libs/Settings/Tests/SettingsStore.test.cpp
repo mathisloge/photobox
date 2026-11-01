@@ -8,6 +8,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include <Pbox/Settings/SettingsStore.hpp>
 #include <Pbox/Testing/TempDir.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -66,7 +67,7 @@ TEST_CASE("settings survive reopening", "[settings][store]")
         REQUIRE(store.saveEvent(event).has_value());
         auto box = store.box();
         box.developer_mode = true;
-        store.saveBox(box);
+        REQUIRE(store.saveBox(box).has_value());
     }
     const Pbox::SettingsStore store{dir.path()};
     REQUIRE(store.event().countdown == 7s);
@@ -150,8 +151,8 @@ TEST_CASE("a missing current event falls back to another event", "[settings][sto
     const Pbox::Testing::TempDir dir;
     {
         Pbox::SettingsStore store{dir.path()};
-        store.createEvent("Frühling", kSpring);
-        store.createEvent("Silvester", kNewYear);
+        REQUIRE(store.createEvent("Frühling", kSpring).has_value());
+        REQUIRE(store.createEvent("Silvester", kNewYear).has_value());
     }
     writeText(dir.path() / "box.json", R"({"current_event": "gone"})");
 
@@ -219,7 +220,7 @@ TEST_CASE("a new event copies the sessions but not the camera values", "[setting
     event.camera = {{"iso", "400"}};
     REQUIRE(store.saveEvent(event).has_value());
 
-    const auto id = store.createEvent("Party", kNewYear);
+    const auto id = store.createEvent("Party", kNewYear).value();
     REQUIRE(id == "2026-12-31-party");
     REQUIRE(store.currentEventId() == id);
     REQUIRE(store.event().name == "Party");
@@ -235,8 +236,8 @@ TEST_CASE("two events with the same name get different folders", "[settings][sto
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    REQUIRE(store.createEvent("Party", {}) == "party");
-    REQUIRE(store.createEvent("Party", {}) == "party-2");
+    REQUIRE(store.createEvent("Party", {}).value() == "party");
+    REQUIRE(store.createEvent("Party", {}).value() == "party-2");
     REQUIRE(fs::is_directory(dir.path() / "events" / "party"));
     REQUIRE(fs::is_directory(dir.path() / "events" / "party-2"));
 }
@@ -245,7 +246,7 @@ TEST_CASE("switching events loads the other event", "[settings][store]")
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    store.createEvent("Party", {});
+    REQUIRE(store.createEvent("Party", {}).has_value());
     const auto switched = store.switchEvent("mein-event");
     REQUIRE(switched.has_value());
     REQUIRE(store.currentEventId() == "mein-event");
@@ -257,7 +258,7 @@ TEST_CASE("switching to an unknown or broken event changes nothing", "[settings]
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    store.createEvent("Party", {});
+    REQUIRE(store.createEvent("Party", {}).has_value());
     REQUIRE(store.switchEvent("mein-event").has_value());
     writeText(eventFile(dir, "party"), "{");
 
@@ -275,9 +276,9 @@ TEST_CASE("events are listed newest first and unreadable ones are marked", "[set
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    store.createEvent("Frühling", kSpring);
-    store.createEvent("Silvester", kNewYear);
-    store.createEvent("Ohne Datum", {});
+    REQUIRE(store.createEvent("Frühling", kSpring).has_value());
+    REQUIRE(store.createEvent("Silvester", kNewYear).has_value());
+    REQUIRE(store.createEvent("Ohne Datum", {}).has_value());
     writeText(eventFile(dir, "ohne-datum"), "not json");
 
     const auto events = store.events();
@@ -298,7 +299,7 @@ TEST_CASE("names keep their umlauts and emoji in the file", "[settings][store]")
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    const auto id = store.createEvent("Grüße 🎉", {});
+    const auto id = store.createEvent("Grüße 🎉", {}).value();
     REQUIRE(id == "gruesse");
     REQUIRE(Pbox::SettingsStore{dir.path()}.event().name == "Grüße 🎉");
 }
@@ -321,7 +322,7 @@ TEST_CASE("a folder where the event file belongs is a problem, not a crash", "[s
     const Pbox::Testing::TempDir dir;
     {
         Pbox::SettingsStore store{dir.path()};
-        store.createEvent("Party", {});
+        REQUIRE(store.createEvent("Party", {}).has_value());
     }
     fs::create_directories(dir.path() / "events" / "broken" / "event.json");
     fs::remove(eventFile(dir, "party"));
@@ -377,7 +378,7 @@ TEST_CASE("a lost box file is recreated for the existing event", "[settings][sto
     const Pbox::Testing::TempDir dir;
     {
         Pbox::SettingsStore store{dir.path()};
-        store.createEvent("Party", kNewYear);
+        REQUIRE(store.createEvent("Party", kNewYear).has_value());
     }
     fs::remove(dir.path() / "box.json");
     {
@@ -392,7 +393,7 @@ TEST_CASE("switching to an invalid event changes nothing", "[settings][store]")
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    store.createEvent("Party", {});
+    REQUIRE(store.createEvent("Party", {}).has_value());
     REQUIRE(store.switchEvent("mein-event").has_value());
     writeText(eventFile(dir, "party"), R"({"sessions": []})");
     const auto switched = store.switchEvent("party");
@@ -423,7 +424,7 @@ TEST_CASE("a failed box write removes only the half-created event", "[settings][
     fs::remove(dir.path() / "box.json");
     fs::create_directory(dir.path() / "box.json");
 
-    REQUIRE_THROWS_AS(store.createEvent("Party", {}), fs::filesystem_error);
+    REQUIRE_FALSE(store.createEvent("Party", {}).has_value());
     REQUIRE_FALSE(fs::exists(dir.path() / "events" / "party"));
     REQUIRE(store.currentEventId() == "mein-event");
     REQUIRE(contentOf(dir.path() / "events" / "mein-event" / "photo.jpg") == "a guest photo");
@@ -433,8 +434,9 @@ TEST_CASE("an invalid new event is refused before anything is written", "[settin
 {
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    REQUIRE_THROWS_AS(store.createEvent("Party", std::chrono::year{2026} / std::chrono::February / 30),
-                      std::invalid_argument);
+    const auto created = store.createEvent("Party", std::chrono::year{2026} / std::chrono::February / 30);
+    REQUIRE_FALSE(created.has_value());
+    REQUIRE(created.error().front().field == "date");
     REQUIRE(store.events().size() == 1);
     REQUIRE(store.currentEventId() == "mein-event");
 }
@@ -447,11 +449,11 @@ TEST_CASE("a folder that cannot be checked is never taken as free", "[settings][
     }
     const Pbox::Testing::TempDir dir;
     Pbox::SettingsStore store{dir.path()};
-    store.createEvent("Party", {});
+    REQUIRE(store.createEvent("Party", {}).has_value());
     writeText(dir.path() / "events" / "party" / "photo.jpg", "a guest photo");
     // Without the search permission, nothing inside events/ can be checked.
     fs::permissions(dir.path() / "events", fs::perms::owner_read | fs::perms::owner_write);
-    REQUIRE_THROWS_AS(store.createEvent("Party", {}), fs::filesystem_error);
+    REQUIRE_FALSE(store.createEvent("Party", {}).has_value());
     fs::permissions(dir.path() / "events", fs::perms::owner_all);
     REQUIRE(contentOf(dir.path() / "events" / "party" / "photo.jpg") == "a guest photo");
     REQUIRE(store.currentEventId() == "party");
@@ -467,4 +469,82 @@ TEST_CASE("an over-long event name in box.json falls back to another event", "[s
     const Pbox::SettingsStore store{dir.path()};
     REQUIRE(store.currentEventId() == "mein-event");
     REQUIRE(store.problems().size() == 1);
+}
+
+TEST_CASE("a broken box.json is kept until replaced on purpose", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    const std::string broken = "{\"current_event\": \"x\",";
+    writeText(dir.path() / "box.json", broken);
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.boxBroken());
+    const Pbox::SettingsProblem kept{.file = "box.json",
+                                     .line = std::nullopt,
+                                     .field = {},
+                                     .message = "could not be read and is kept until it is replaced on purpose"};
+
+    const auto saved = store.saveBox(Pbox::BoxSettings{});
+    REQUIRE_FALSE(saved.has_value());
+    REQUIRE(saved.error() == std::vector{kept});
+    REQUIRE(contentOf(dir.path() / "box.json") == broken);
+    REQUIRE(store.switchEvent("mein-event").error() == std::vector{kept});
+    REQUIRE(store.createEvent("Party", {}).error() == std::vector{kept});
+    REQUIRE(contentOf(dir.path() / "box.json") == broken);
+
+    REQUIRE(store.saveBox(Pbox::BoxSettings{}, Pbox::BrokenFile::Replace).has_value());
+    REQUIRE_FALSE(store.boxBroken());
+    REQUIRE(contentOf(dir.path() / "box.json") != broken);
+    REQUIRE(store.createEvent("Party", {}).has_value());
+}
+
+TEST_CASE("an event switch may replace a broken box.json on purpose", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    {
+        const Pbox::SettingsStore store{dir.path()};
+    }
+    writeText(dir.path() / "box.json", "{");
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.createEvent("Party", {}, Pbox::BrokenFile::Replace).has_value());
+    REQUIRE_FALSE(store.boxBroken());
+    REQUIRE(store.switchEvent("mein-event").has_value());
+}
+
+TEST_CASE("saving the box checks it first", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    const auto before = contentOf(dir.path() / "box.json");
+    auto box = store.box();
+    box.admin_pin = "x";
+    const auto saved = store.saveBox(box);
+    REQUIRE_FALSE(saved.has_value());
+    REQUIRE(saved.error().front().field == "admin_pin");
+    REQUIRE(saved.error().front().file == "box.json");
+    REQUIRE(contentOf(dir.path() / "box.json") == before);
+}
+
+TEST_CASE("box.json is private", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    // It holds passwords, so only the user running the box may read it, from the first start on.
+    REQUIRE(fs::status(dir.path() / "box.json").permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+    REQUIRE(store.saveBox(store.box()).has_value());
+    REQUIRE(fs::status(dir.path() / "box.json").permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+}
+
+TEST_CASE("a disk error saving the box is a problem, not a throw", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    // A folder where box.json belongs makes the write fail.
+    fs::remove(dir.path() / "box.json");
+    fs::create_directory(dir.path() / "box.json");
+    const auto saved = store.saveBox(store.box());
+    REQUIRE_FALSE(saved.has_value());
+    REQUIRE(saved.error().front().file == "box.json");
 }

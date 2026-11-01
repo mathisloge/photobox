@@ -8,7 +8,6 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <stdexcept>
 #include <system_error>
 #include <Pbox/Files/AtomicFile.hpp>
 #include "EventId.hpp"
@@ -207,6 +206,7 @@ void SettingsStore::open()
     {
         problems_.push_back(problemIn(kBoxFile, std::format("could not be checked: {}", error.message())));
         box_writable = false;
+        box_broken_ = true;
     }
     else if (box_presence == Presence::Present)
     {
@@ -226,6 +226,7 @@ void SettingsStore::open()
                 problems_.push_back(std::move(problem));
             }
             box_writable = false;
+            box_broken_ = true;
         }
     }
 
@@ -299,15 +300,52 @@ void SettingsStore::open()
 
 void SettingsStore::writeBox(const BoxSettings &box) const
 {
-    writeFileAtomically(boxFile(), toJson(box));
+    // It holds passwords, so only the user running the box may read it.
+    writeFileAtomically(boxFile(), toJson(box), kPrivateFile);
 }
 
-void SettingsStore::saveBox(BoxSettings box)
+bool SettingsStore::boxBroken() const noexcept
 {
+    return box_broken_;
+}
+
+std::optional<SettingsProblem> SettingsStore::keepsBrokenBox(BrokenFile broken) const
+{
+    if (box_broken_ and broken == BrokenFile::Keep)
+    {
+        return problemIn(kBoxFile, "could not be read and is kept until it is replaced on purpose");
+    }
+    return std::nullopt;
+}
+
+std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveBox(BoxSettings box, BrokenFile broken)
+{
+    if (auto kept = keepsBrokenBox(broken))
+    {
+        return std::unexpected(std::vector{std::move(*kept)});
+    }
     box.current_event = box_.current_event;
-    writeBox(box);
+    auto problems = validate(box);
+    if (not problems.empty())
+    {
+        for (auto &problem : problems)
+        {
+            problem.file = kBoxFile;
+        }
+        return std::unexpected(std::move(problems));
+    }
+    try
+    {
+        writeBox(box);
+    }
+    catch (const fs::filesystem_error &error)
+    {
+        return std::unexpected(std::vector{problemIn(kBoxFile, error.code().message())});
+    }
     box_ = std::move(box);
+    box_broken_ = false;
     forgetProblemsOf(problems_, kBoxFile);
+    return {};
 }
 
 std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveEvent(EventSettings event)
@@ -381,46 +419,66 @@ std::vector<EventSummary> SettingsStore::events() const
     return result;
 }
 
-std::string SettingsStore::createEvent(std::string name, std::optional<std::chrono::year_month_day> date)
+std::expected<std::string, std::vector<SettingsProblem>> SettingsStore::createEvent(
+    std::string name, std::optional<std::chrono::year_month_day> date, BrokenFile broken)
 {
+    if (auto kept = keepsBrokenBox(broken))
+    {
+        return std::unexpected(std::vector{std::move(*kept)});
+    }
     auto event = event_;
     event.name = name;
     event.date = date;
     event.camera.clear();
     // Checked before anything is written, so the file always loads again.
-    if (const auto problems = validate(event); not problems.empty())
+    if (auto problems = validate(event); not problems.empty())
     {
-        throw std::invalid_argument{describe(problems.front())};
+        for (auto &problem : problems)
+        {
+            problem.file = kEventsFolder;
+        }
+        return std::unexpected(std::move(problems));
     }
-    const auto id = eventIdFor(
-        name, date, [this](std::string_view candidate) { return isTaken(root_ / kEventsFolder / candidate); });
-
-    auto box = box_;
-    box.current_event = id;
-    const auto folder = eventFile(id).parent_path();
-    createNewFolder(folder);
     try
     {
-        writeFileAtomically(eventFile(id), toJson(event));
-        syncFolder(root_ / kEventsFolder);
-        writeBox(box);
+        const auto id = eventIdFor(
+            name, date, [this](std::string_view candidate) { return isTaken(root_ / kEventsFolder / candidate); });
+        auto box = box_;
+        box.current_event = id;
+        const auto folder = eventFile(id).parent_path();
+        createNewFolder(folder);
+        try
+        {
+            writeFileAtomically(eventFile(id), toJson(event));
+            syncFolder(root_ / kEventsFolder);
+            writeBox(box);
+        }
+        catch (...)
+        {
+            // A half-created event would show up in the list without ever having been chosen.
+            // Only the folder this call created is removed.
+            std::error_code ignored;
+            fs::remove_all(folder, ignored);
+            throw;
+        }
+        box_ = std::move(box);
+        event_ = std::move(event);
+        box_broken_ = false;
+        problems_.clear();
+        return id;
     }
-    catch (...)
+    catch (const fs::filesystem_error &error)
     {
-        // A half-created event would show up in the list without ever having been chosen.
-        // Only the folder this call created is removed.
-        std::error_code ignored;
-        fs::remove_all(folder, ignored);
-        throw;
+        return std::unexpected(std::vector{problemIn(kEventsFolder, error.code().message())});
     }
-    box_ = std::move(box);
-    event_ = std::move(event);
-    problems_.clear();
-    return id;
 }
 
-std::expected<void, std::vector<SettingsProblem>> SettingsStore::switchEvent(std::string_view id)
+std::expected<void, std::vector<SettingsProblem>> SettingsStore::switchEvent(std::string_view id, BrokenFile broken)
 {
+    if (auto kept = keepsBrokenBox(broken))
+    {
+        return std::unexpected(std::vector{std::move(*kept)});
+    }
     auto event = loadEvent(id);
     if (not event)
     {
@@ -438,6 +496,7 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::switchEvent(std
     }
     box_ = std::move(box);
     event_ = std::move(*event);
+    box_broken_ = false;
     problems_.clear();
     return {};
 }

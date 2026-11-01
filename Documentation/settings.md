@@ -32,6 +32,7 @@ from the admin menu.
 | `esphome`        | The buzzers and the camera's light ring, see [ESPHome devices](#esphome-devices). |
 | `wifi`           | The Wi-Fi guests join to reach the box, see [Phone download](#phone-download). |
 | `phone_download` | Where guests open their photos on their phone, see [Phone download](#phone-download). |
+| `admin_pin`      | The digits that open the admin menu, 4 to 8 of them, see [Admin menu](#admin-menu). Empty opens it without asking. |
 
 ### Printer
 
@@ -193,6 +194,20 @@ anyone who photographs the screen can join. The join code works for open, WPA
 and WPA2 networks, and for WPA2/WPA3 transition networks. From the code,
 phones may not join a network that only allows WPA3, so let the hotspot allow
 WPA2 as well.
+
+### Admin menu
+
+The admin menu edits these settings while the box runs. Hold the top-left
+corner of the guest screen for 3 seconds, or press Ctrl+Shift+A, and type the
+PIN. Five wrong PINs lock it for 30 seconds.
+
+A fresh box has no PIN, so the menu opens at once and asks for one. Set it
+before guests arrive.
+
+box.json is readable only by the user running the box, because it holds the
+storage and Wi-Fi passwords. A box.json that could not be read is kept until
+the admin menu replaces it on purpose, so a hand edit is never lost by
+accident.
 
 ## event.json
 

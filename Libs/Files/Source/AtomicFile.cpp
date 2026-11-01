@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <system_error>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Pbox
@@ -73,23 +74,34 @@ void writeAll(const Descriptor &file, std::string_view content, const std::files
 }
 } // namespace
 
-void writeFileAtomically(const std::filesystem::path &file, std::span<const std::byte> content)
+void writeFileAtomically(const std::filesystem::path &file,
+                         std::span<const std::byte> content,
+                         std::filesystem::perms permissions)
 {
-    writeFileAtomically(file, std::string_view{reinterpret_cast<const char *>(content.data()), content.size()});
+    writeFileAtomically(
+        file, std::string_view{reinterpret_cast<const char *>(content.data()), content.size()}, permissions);
 }
 
-void writeFileAtomically(const std::filesystem::path &file, std::string_view content)
+void writeFileAtomically(const std::filesystem::path &file,
+                         std::string_view content,
+                         std::filesystem::perms permissions)
 {
     auto temp = file;
     temp += ".tmp";
     {
-        Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)};
+        const auto mode = static_cast<mode_t>(permissions);
+        Descriptor out{::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode)};
         if (out.get() < 0)
         {
             fail("Could not create the file", temp);
         }
         try
         {
+            // The umask may have taken permissions away, and a password file must not depend on it.
+            if (::fchmod(out.get(), mode) != 0)
+            {
+                fail("Could not set the file's permissions", temp);
+            }
             writeAll(out, content, temp);
             if (::fsync(out.get()) != 0)
             {

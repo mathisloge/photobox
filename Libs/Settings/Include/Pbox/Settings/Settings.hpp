@@ -168,6 +168,8 @@ struct BoxSettings
     std::optional<WifiSettings> wifi{};
     /// Without it, guests get no download code.
     std::optional<PhoneDownloadSettings> phone_download{};
+    /// The digits that open the admin menu. Empty opens it at once, so a fresh box can be set up.
+    std::string admin_pin{};
     bool operator==(const BoxSettings &) const = default;
 };
 } // namespace Pbox

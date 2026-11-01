@@ -57,7 +57,7 @@ bool insideEventFolder(const std::filesystem::path &file)
 }
 
 // The id goes into the upload queue file, where tabs and line breaks would break it.
-bool isTargetId(std::string_view id)
+bool isSafeId(std::string_view id)
 {
     return std::ranges::all_of(
         id, [](char c) { return (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '-' or c == '_'; });
@@ -73,7 +73,7 @@ void requireId(std::vector<SettingsProblem> &problems,
     {
         add(problems, field, "must not be empty");
     }
-    else if (not isTargetId(id))
+    else if (not isSafeId(id))
     {
         add(problems, field, "may only use a-z, 0-9, - and _");
     }
@@ -302,7 +302,7 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
                 add(problems, field, "must not be empty");
             }
             // It names a device from box.json, so it follows the same rule as the device's id.
-            else if (not isTargetId(trigger))
+            else if (not isSafeId(trigger))
             {
                 add(problems, field, "may only use a-z, 0-9, - and _");
             }
@@ -366,6 +366,13 @@ std::vector<SettingsProblem> validate(const BoxSettings &box)
         const auto path = std::format("esphome[{}]", i);
         requireId(problems, path + ".id", box.esphome[i].id, device_ids);
         requirePlainHttpUrl(problems, path + ".url", box.esphome[i].url);
+    }
+    // Digits only, so the admin's PIN pad can type every PIN.
+    if (not box.admin_pin.empty() and
+        (box.admin_pin.size() < 4 or box.admin_pin.size() > 8 or
+         not std::ranges::all_of(box.admin_pin, [](char c) { return c >= '0' and c <= '9'; })))
+    {
+        add(problems, "admin_pin", "must be empty or 4 to 8 digits");
     }
     if (box.wifi.has_value())
     {

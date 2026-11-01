@@ -4,6 +4,7 @@
 
 #pragma once
 #include <chrono>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <optional>
@@ -16,6 +17,15 @@
 
 namespace Pbox
 {
+/// Whether a call may write over a box.json that could not be read.
+enum class BrokenFile : std::uint8_t
+{
+    /// It stays, so a hand edit is never lost by accident.
+    Keep,
+    /// The admin confirmed that the file may go.
+    Replace,
+};
+
 /// One event as the admin lists it.
 struct EventSummary
 {
@@ -56,9 +66,18 @@ class SettingsStore
      * the problems of the file it replaced.
      */
     std::span<const SettingsProblem> problems() const noexcept;
+    /// True when box.json was there but could not be read. The box then runs on defaults.
+    bool boxBroken() const noexcept;
 
-    /// Keeps the current event, which only switchEvent() changes. Throws std::filesystem::filesystem_error.
-    void saveBox(BoxSettings box);
+    /**
+     * Saves the box layer. Checks it first.
+     *
+     * Keeps the current event, which only switchEvent() changes.
+     *
+     * @returns the problems when it is invalid, when box.json is broken and
+     * not to be replaced, or when it cannot be written. Nothing changes then.
+     */
+    std::expected<void, std::vector<SettingsProblem>> saveBox(BoxSettings box, BrokenFile broken = BrokenFile::Keep);
     /**
      * Saves the current event. Checks it first.
      *
@@ -71,21 +90,23 @@ class SettingsStore
      * Creates an event and makes it the current one.
      *
      * It starts as a copy of the current event, except for the name, the date
-     * and the camera values, which belong to the venue. Throws
-     * std::invalid_argument when the new event would not be valid, for example
-     * with an impossible date, and std::filesystem::filesystem_error when it
-     * cannot be written. Nothing changes then.
+     * and the camera values, which belong to the venue.
      *
-     * @returns the new event's folder name.
+     * @returns the new event's folder name, or the problems when it would not
+     * be valid, for example with an impossible date, when box.json is broken
+     * and not to be replaced, or when it cannot be written. Nothing changes then.
      */
-    std::string createEvent(std::string name, std::optional<std::chrono::year_month_day> date);
+    std::expected<std::string, std::vector<SettingsProblem>> createEvent(
+        std::string name, std::optional<std::chrono::year_month_day> date, BrokenFile broken = BrokenFile::Keep);
     /**
      * Makes another event the current one.
      *
-     * @returns the problems when the event is unknown, broken or invalid, or
-     * when box.json cannot be written. Nothing changes then.
+     * @returns the problems when the event is unknown, broken or invalid, when
+     * box.json is broken and not to be replaced, or when it cannot be written.
+     * Nothing changes then.
      */
-    std::expected<void, std::vector<SettingsProblem>> switchEvent(std::string_view id);
+    std::expected<void, std::vector<SettingsProblem>> switchEvent(std::string_view id,
+                                                                  BrokenFile broken = BrokenFile::Keep);
 
   private:
     std::filesystem::path boxFile() const;
@@ -94,10 +115,13 @@ class SettingsStore
     std::expected<EventSettings, std::vector<SettingsProblem>> loadEvent(std::string_view id) const;
     void open();
     void writeBox(const BoxSettings &box) const;
+    /// The problem a write over a broken box.json gets, unless the admin allows it.
+    std::optional<SettingsProblem> keepsBrokenBox(BrokenFile broken) const;
 
     std::filesystem::path root_;
     BoxSettings box_;
     EventSettings event_;
     std::vector<SettingsProblem> problems_;
+    bool box_broken_{false};
 };
 } // namespace Pbox
