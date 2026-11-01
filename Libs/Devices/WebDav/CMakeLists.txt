@@ -19,7 +19,7 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxWebDavTarget
-    PUBLIC Photobox::Core2
+    PUBLIC Photobox::Core2 Photobox::Net
     PRIVATE Boost::headers OpenSSL::SSL OpenSSL::Crypto Photobox::Logging2
 )
 
