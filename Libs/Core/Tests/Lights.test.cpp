@@ -87,3 +87,14 @@ TEST_CASE("the driver only sends changes", "[lights]")
     REQUIRE(buzzer.shown == std::vector{BuzzerLight::Idle, BuzzerLight::Countdown});
     REQUIRE(ring.shown == std::vector{CameraLightEffect::Off, CameraLightEffect::Countdown});
 }
+
+TEST_CASE("a paused box shows no start", "[lights]")
+{
+    auto idle = stateOf(GuestScreen::Idle);
+    idle.paused = true;
+    REQUIRE(Pbox::buzzerLight(idle, "a") == BuzzerLight::Off);
+    // A running session still shows what its own buzzer does.
+    auto running = stateOf(GuestScreen::Countdown, "a");
+    running.paused = true;
+    REQUIRE(Pbox::buzzerLight(running, "a") == BuzzerLight::Countdown);
+}

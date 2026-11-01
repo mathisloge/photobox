@@ -402,38 +402,29 @@ SwapSender Photobox::swapDevices(ServiceDevices next)
 
 exec::task<ServiceDevices> Photobox::swapWhenQuiet(ServiceDevices next)
 {
-    // Counts this swap while it waits, also when a shutdown ends the wait.
-    struct Waiting
+    // Counted by hand, not by a guard: a stopped coroutine's frame may go away later on another thread.
+    ++waiting_swaps_;
+    if (not std::exchange(state_.paused, true))
     {
-        explicit Waiting(std::size_t &count)
-            : count{count}
-        {
-            ++count;
-        }
-        Waiting(const Waiting &) = delete;
-        Waiting &operator=(const Waiting &) = delete;
-        Waiting(Waiting &&) = delete;
-        Waiting &operator=(Waiting &&) = delete;
-        ~Waiting()
-        {
-            --count;
-        }
-        std::size_t &count;
-    };
+        publish();
+    }
+    // A session or a print job can end on many paths, so the box simply looks again now and then.
+    while (not quiet())
     {
-        const Waiting waiting{waiting_swaps_};
-        if (not std::exchange(state_.paused, true))
+        const bool woke = co_await (runtime_.core.schedule_after(kQuietCheck) | stdexec::then([] { return true; }) |
+                                    stdexec::upon_stopped([] { return false; }));
+        if (not woke)
         {
-            publish();
-        }
-        // A session or a print job can end on many paths, so the box simply looks again now and then.
-        while (not quiet())
-        {
-            co_await runtime_.core.schedule_after(kQuietCheck);
+            // The box shuts down, so its pause no longer matters. Only the count must be right.
+            --waiting_swaps_;
+            co_await stdexec::just_stopped();
         }
     }
+    --waiting_swaps_;
+    // Built first, so a failure leaves the box on its old devices with working lights.
+    LightDriver lights{next.buzzers, next.camera_light};
     auto previous = std::exchange(services_, std::move(next));
-    lights_.emplace(services_.buzzers, services_.camera_light);
+    lights_.emplace(std::move(lights));
     state_.paused = waiting_swaps_ > 0;
     publish();
     co_return previous;

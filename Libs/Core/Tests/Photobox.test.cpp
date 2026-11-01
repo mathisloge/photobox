@@ -1553,3 +1553,36 @@ TEST_CASE("shutdown during a pending swap stops it", "[photobox][swap]")
     box.shutDown();
     REQUIRE(swap.stopped);
 }
+
+TEST_CASE("a start cannot hand over while paused", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    box.log.presenting = true;
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    Swap swap{box, {.printer = &second}};
+    box.manual.executor.runReady();
+    box.run([](auto &photobox) { photobox.startSession("b"); });
+    // A presenting session would make way for b, but nothing new starts on the old devices.
+    REQUIRE(box.states.back().active_session == "a");
+    REQUIRE_FALSE(swap.done());
+}
+
+TEST_CASE("a photo still being written holds the swap", "[photobox][swap]")
+{
+    Pbox::Testing::TestPrinter second;
+    ProbeBox box;
+    box.log.keep_part = "photo";
+    box.storage.holdNext();
+    box.run([](auto &photobox) { photobox.startSession("a"); });
+    box.run([](auto &photobox) { photobox.press(); });
+    REQUIRE(box.states.back().screen == GuestScreen::Idle);
+    Swap swap{box, {.printer = &second}};
+    box.manual.executor.advanceBy(std::chrono::seconds{1});
+    // The ended session still writes to the old storage, so it must not go yet.
+    REQUIRE_FALSE(swap.done());
+    box.storage.release();
+    box.manual.executor.runReady();
+    box.manual.executor.advanceBy(kQuietCheck);
+    REQUIRE(swap.old.has_value());
+}

@@ -28,6 +28,7 @@ BuzzerLight presenting(const GuestState &state, bool own)
     }
     return BuzzerLight::PrintWindow;
 }
+BuzzerLight lightFor(const GuestState &state, std::string_view session_id);
 } // namespace
 
 BuzzerLight buzzerLight(const GuestState &state, std::string_view session_id)
@@ -36,6 +37,19 @@ BuzzerLight buzzerLight(const GuestState &state, std::string_view session_id)
     {
         return BuzzerLight::Off;
     }
+    const auto light = lightFor(state, session_id);
+    // While the box changes its devices nothing starts, so a light that invites a start goes out.
+    if (state.paused and light == BuzzerLight::Idle)
+    {
+        return BuzzerLight::Off;
+    }
+    return light;
+}
+
+namespace
+{
+BuzzerLight lightFor(const GuestState &state, std::string_view session_id)
+{
     const bool own = state.active_session == session_id;
     switch (state.screen)
     {
@@ -58,6 +72,7 @@ BuzzerLight buzzerLight(const GuestState &state, std::string_view session_id)
     }
     return BuzzerLight::Off;
 }
+} // namespace
 
 CameraLightEffect cameraLight(const GuestState &state)
 {

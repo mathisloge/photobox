@@ -91,9 +91,10 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * flow through the Session interface. All state lives on the core executor.
  * Public functions may be called from any thread and hop over to it, and
  * observers are called on it. The camera must be shut down before the box is
- * destroyed, because it reports its health into the box. The printer, the
- * storage and the share may only be shut down after the box, because its print
- * jobs, the photos being kept and their pages run on them.
+ * destroyed, because it reports its health into the box. The service devices
+ * may only be shut down after the box, because its print jobs, the photos
+ * being kept, their pages and the lights run on them. Devices that a swap
+ * handed back may be shut down at once.
  */
 class Photobox
 {
@@ -146,6 +147,10 @@ class Photobox
      * the state says paused and no session starts. The new devices get the
      * current lights at once. Safe from any thread. The old devices are the
      * caller's again, and only then may it shut them down.
+     *
+     * Only the box's shutdown stops the wait, not the caller's stop. Start
+     * one swap at a time, and before shutdown() is called. An error leaves the
+     * old devices in use.
      */
     SwapSender swapDevices(ServiceDevices next);
 
