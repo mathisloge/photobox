@@ -157,12 +157,18 @@ each session's photos on a page of its own, under a link nobody can guess:
 | Field                    | Meaning                                                      |
 |--------------------------|--------------------------------------------------------------|
 | `wifi.ssid`              | The network's name, at most 32 bytes.                        |
-| `wifi.password`          | Empty for an open network, or 8 to 63 characters for WPA.    |
-| `phone_download.address` | What phones open, `http://` followed by the box's name or IP address and the port, without a path. |
+| `wifi.password`          | Empty for an open network, or 8 to 63 printable ASCII characters for WPA. |
+| `phone_download.address` | What phones open: `http://`, then the box's IPv4 address or name, and `:<port>` unless it is 80. No path and no trailing `/`. |
 | `phone_download.port`    | Where the box listens, 1 to 65535. It differs from the address's port only when a router forwards it. |
 
 `address` must be the box's address on the network the guests are on. The box
-cannot tell which of its networks that is, so it never guesses.
+cannot tell which of its networks that is, so it never guesses. Many phones
+cannot look up `.local` names, so a fixed IPv4 address is the safe choice.
+
+The box does not create the Wi-Fi. Set up the hotspot or router yourself and
+enter the same name and password here. Anyone who joins can reach every device
+on that network, the buzzers and the light ring too, so use a network meant
+for the box and never a private one.
 
 What guests see next to the finished photo:
 
@@ -170,11 +176,14 @@ What guests see next to the finished photo:
   the session's page.
 - Without `wifi`, the page's code alone, for a box on the venue's own Wi-Fi.
 - Without `phone_download`, no codes at all.
+- Only for a session that kept a photo. Without storage, or when the photo
+  could not be written, there is nothing to download.
 
-The Wi-Fi password is shown to guests on purpose, inside the join code. The
-join code works for open, WPA and WPA2 networks, and for WPA3 networks that
-also allow WPA2. A network that only allows WPA3 needs its own setting on many
-phones, so the box's hotspot should allow WPA2 as well.
+The Wi-Fi password is shown to guests on purpose, inside the join code, so
+anyone who photographs the screen can join. The join code works for open, WPA
+and WPA2 networks, and for WPA2/WPA3 transition networks. Phones may not join
+a network that only allows WPA3 from the code, so let the hotspot allow WPA2
+as well.
 
 ## event.json
 

@@ -83,7 +83,7 @@ void requireId(std::vector<SettingsProblem> &problems,
     }
 }
 
-// ESPHome's web server only speaks http, and the box's client only takes what it can reach.
+// The devices the box talks to and its own download server speak plain http only.
 void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::string &field, const std::string &url)
 {
     requireText(problems, field, url);
@@ -119,6 +119,11 @@ void validateWifi(std::vector<SettingsProblem> &problems, const WifiSettings &wi
     {
         add(problems, "wifi.password", "must be empty or 8 to 63 characters long");
     }
+    // A WPA passphrase is printable ASCII, and phones refuse to join with anything else.
+    else if (not std::ranges::all_of(wifi.password, [](char c) { return c >= ' ' and c <= '~'; }))
+    {
+        add(problems, "wifi.password", "may only use printable ASCII characters");
+    }
 }
 
 // Phones open the address as it is, and the box serves no https and no other path.
@@ -126,9 +131,11 @@ void validatePhoneDownload(std::vector<SettingsProblem> &problems, const PhoneDo
 {
     const auto problems_before = problems.size();
     requirePlainHttpUrl(problems, "phone_download.address", download.address);
-    if (problems.size() == problems_before and not parseHttpUrl(download.address).base_path.empty())
+    // The link goes right after the address, so even a lone "/" would break it.
+    if (problems.size() == problems_before and
+        download.address.find('/', std::string_view{"http://"}.size()) != std::string::npos)
     {
-        add(problems, "phone_download.address", "must not have a path");
+        add(problems, "phone_download.address", "must not have a path or a trailing /");
     }
     if (download.port < 1 or download.port > 65535)
     {

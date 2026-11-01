@@ -317,6 +317,15 @@ TEST_CASE("a Wi-Fi needs a name", "[settings][validation][phone]")
     REQUIRE(problemsOf(withWifi(std::string(33, 'x'), "")) ==
             std::vector<std::pair<std::string, std::string>>{{"wifi.ssid", "may be at most 32 bytes long"}});
     REQUIRE(Pbox::validate(withWifi(std::string(32, 'x'), "")).empty());
+    // The limit counts bytes, as Wi-Fi does, so 16 umlauts fit and 17 do not.
+    std::string umlauts;
+    for (int i = 0; i < 16; ++i)
+    {
+        umlauts += "ä";
+    }
+    REQUIRE(Pbox::validate(withWifi(umlauts, "")).empty());
+    REQUIRE(problemsOf(withWifi(umlauts + "ä", "")) ==
+            std::vector<std::pair<std::string, std::string>>{{"wifi.ssid", "may be at most 32 bytes long"}});
 }
 
 TEST_CASE("a Wi-Fi password fits WPA", "[settings][validation][phone]")
@@ -329,6 +338,14 @@ TEST_CASE("a Wi-Fi password fits WPA", "[settings][validation][phone]")
                 {"wifi.password", "must be empty or 8 to 63 characters long"}});
     REQUIRE(Pbox::validate(withWifi("Photobox", "")).empty());
     REQUIRE(Pbox::validate(withWifi("Photobox", "geheim12")).empty());
+    REQUIRE(Pbox::validate(withWifi("Photobox", std::string(63, 'x'))).empty());
+    // A 64 digit hex key is a raw key, not a passphrase, and the join code cannot carry it.
+    REQUIRE(problemsOf(withWifi("Photobox", std::string(64, 'a'))) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"wifi.password", "must be empty or 8 to 63 characters long"}});
+    REQUIRE(
+        problemsOf(withWifi("Photobox", "geheimäöü")) ==
+        std::vector<std::pair<std::string, std::string>>{{"wifi.password", "may only use printable ASCII characters"}});
 }
 
 TEST_CASE("the download address is plain http without a path", "[settings][validation][phone]")
@@ -338,8 +355,19 @@ TEST_CASE("the download address is plain http without a path", "[settings][valid
     REQUIRE(problemsOf(withDownload("box:8080")) ==
             std::vector<std::pair<std::string, std::string>>{{"phone_download.address", "must start with http://"}});
     REQUIRE(problemsOf(withDownload("http://box/fotos")) ==
-            std::vector<std::pair<std::string, std::string>>{{"phone_download.address", "must not have a path"}});
+            std::vector<std::pair<std::string, std::string>>{
+                {"phone_download.address", "must not have a path or a trailing /"}});
+    REQUIRE(problemsOf(withDownload("http://box:8080/")) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"phone_download.address", "must not have a path or a trailing /"}});
+    REQUIRE(problemsOf(withDownload("http://[::1]:8080")) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"phone_download.address", "must be http:// and a name or IPv4 address, with no user name or query"}});
+    REQUIRE(problemsOf(withDownload("http://box?x")) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"phone_download.address", "must be http:// and a name or IPv4 address, with no user name or query"}});
     REQUIRE(Pbox::validate(withDownload("http://192.168.4.1:8080")).empty());
+    REQUIRE(Pbox::validate(withDownload("http://photobox")).empty());
 }
 
 TEST_CASE("the download port is a real port", "[settings][validation][phone]")
@@ -348,6 +376,8 @@ TEST_CASE("the download port is a real port", "[settings][validation][phone]")
             std::vector<std::pair<std::string, std::string>>{{"phone_download.port", "must be between 1 and 65535"}});
     REQUIRE(problemsOf(withDownload("http://box", 70000)) ==
             std::vector<std::pair<std::string, std::string>>{{"phone_download.port", "must be between 1 and 65535"}});
+    REQUIRE(Pbox::validate(withDownload("http://box", 1)).empty());
+    REQUIRE(Pbox::validate(withDownload("http://box", 65535)).empty());
 }
 
 TEST_CASE("a trigger names a device id", "[settings][validation][esphome]")
