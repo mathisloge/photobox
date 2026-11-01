@@ -178,7 +178,7 @@ exec::task<void> EspHomeClient::follow()
         {
             reason = describeFailure(error);
         }
-        endpoints_.clear();
+        reached_.reset();
         report(DeviceHealth::Error, reason);
         // A stream that was open shows the device is fine, so the next try comes soon.
         if (opened)
@@ -198,7 +198,7 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
         co_await resolveHost(executor, scope_, address_.host, address_.port, options_.request_timeout);
     beast::tcp_stream stream{executor};
     stream.expires_after(options_.request_timeout);
-    co_await stream.async_connect(endpoints, use_sender);
+    const auto reached = co_await stream.async_connect(endpoints, use_sender);
 
     http::request<http::empty_body> request{http::verb::get, address_.base_path + "/events", 11};
     request.set(http::field::host, std::format("{}:{}", address_.host, address_.port));
@@ -217,8 +217,8 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
         throw std::runtime_error{std::format("the device answered {} for its event stream", parser.get().result_int())};
     }
     opened = true;
-    // Commands reuse them, so a device that is gone never piles up name lookups.
-    endpoints_ = endpoints;
+    // Commands go there too, so they never need a name lookup of their own.
+    reached_ = reached;
     report(DeviceHealth::Ok, {});
     if (events_.connected)
     {
@@ -287,15 +287,13 @@ exec::task<void> EspHomeClient::sendCommands()
 exec::task<void> EspHomeClient::command(std::string path)
 {
     // Only a device with an open stream takes commands. It gets the wanted effect again once it connects.
-    if (endpoints_.empty())
+    if (not reached_.has_value())
     {
         co_return;
     }
-    auto executor = pool_.get_executor();
-    const auto endpoints = endpoints_;
-    beast::tcp_stream stream{executor};
+    beast::tcp_stream stream{pool_.get_executor()};
     stream.expires_after(options_.request_timeout);
-    co_await stream.async_connect(endpoints, use_sender);
+    co_await stream.async_connect(*reached_, use_sender);
     http::request<http::empty_body> request{http::verb::post, address_.base_path + path, 11};
     request.set(http::field::host, std::format("{}:{}", address_.host, address_.port));
     request.prepare_payload();

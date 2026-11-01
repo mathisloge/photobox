@@ -222,7 +222,7 @@ TEST_CASE("Off turns the light off", "[esphome][buzzer]")
 {
     Pbox::Testing::FakeEspHome device;
     BuzzerRig rig{device.url()};
-    // Once the stream is open, an effect is sent once. Before, it is also sent again on connecting.
+    // An effect asked for before the stream opens is only sent on connecting, so the test waits for the stream.
     REQUIRE(within(2s, [&] { return device.streamsOpened() == 1; }));
     rig.buzzer.show(BuzzerLight::Off);
     REQUIRE(within(2s, [&] { return device.posts().size() == 1; }));
@@ -249,7 +249,8 @@ TEST_CASE("shutdown completes while a command hangs", "[esphome][buzzer]")
     REQUIRE(within(1s, [&] { return device.posts().size() == 1; }));
     const auto started = std::chrono::steady_clock::now();
     rig.shutdown();
-    REQUIRE(std::chrono::steady_clock::now() - started < 1s);
+    // Well below the rig's request timeout, so only cancelling the command can pass.
+    REQUIRE(std::chrono::steady_clock::now() - started < 300ms);
 }
 
 TEST_CASE("a device named by its host name is followed and shut down", "[esphome][buzzer]")

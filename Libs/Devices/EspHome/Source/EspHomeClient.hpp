@@ -8,7 +8,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <vector>
 #include <Pbox/Core/DeviceHealth.hpp>
 #include <Pbox/Core/DeviceSenders.hpp>
 #include <Pbox/Net/Url.hpp>
@@ -33,7 +32,11 @@ class EspHomeClient
   public:
     struct Events
     {
-        /// A new stream is open. The device sends every current state right after.
+        /**
+         * A new stream is open. The device sends every current state right after.
+         *
+         * Commands sent while no stream was open were dropped, so the owner sends its wanted one again here.
+         */
         std::move_only_function<void()> connected;
         std::move_only_function<void(const StateEvent &event)> state;
     };
@@ -54,7 +57,8 @@ class EspHomeClient
      * Sends a command such as "/light/StatusLight/turn_off". Safe from any thread.
      *
      * One command runs at a time. While it runs, only the newest waiting one
-     * is kept, so a slow device never gets a backlog.
+     * is kept, so a slow device never gets a backlog. A command is dropped
+     * while no stream is open, because the device could not take it.
      */
     void post(std::string path);
 
@@ -79,7 +83,7 @@ class EspHomeClient
     // Only touched on the client's thread.
     std::optional<std::string> waiting_;
     // Where the open stream reached the device. Empty while no stream is open.
-    std::vector<boost::asio::ip::tcp::endpoint> endpoints_;
+    std::optional<boost::asio::ip::tcp::endpoint> reached_;
     bool sending_{false};
     std::atomic_bool shut_down_{false};
     exec::asio::asio_thread_pool pool_{1};

@@ -281,7 +281,7 @@ TEST_CASE("an ESPHome device needs an id and an address", "[settings][validation
             std::vector<std::pair<std::string, std::string>>{{"esphome[0].url", "must start with http://"}});
     REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("button-1", "http://anna@photobox.local")}}) ==
             std::vector<std::pair<std::string, std::string>>{
-                {"esphome[0].url", "must be http:// followed by a name or an IP address"}});
+                {"esphome[0].url", "must be http:// and a name or IPv4 address, with no user name or query"}});
 }
 
 TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")

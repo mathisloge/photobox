@@ -86,6 +86,7 @@ void requireId(std::vector<SettingsProblem> &problems,
 // ESPHome's web server only speaks http, and the box's client only takes what it can reach.
 void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::string &field, const std::string &url)
 {
+    requireText(problems, field, url);
     if (not url.starts_with("http://"))
     {
         add(problems, field, "must start with http://");
@@ -97,7 +98,7 @@ void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::stri
     }
     catch (const std::invalid_argument &)
     {
-        add(problems, field, "must be http:// followed by a name or an IP address");
+        add(problems, field, "must be http:// and a name or IPv4 address, with no user name or query");
     }
 }
 

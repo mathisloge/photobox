@@ -26,11 +26,16 @@ using exec::asio::use_sender;
  * caller's scope, which owns it until it ends. The caller waits on a timer
  * instead, which the answer, a stop or the timeout ends. Everything here
  * happens on the executor's one thread.
+ *
+ * Asio runs the lookups of one executor one after another. A lookup nobody
+ * waits for any more is cancelled, which drops it from that queue if it has
+ * not started yet. So a name that never answers never piles up lookups.
  */
 struct Lookup
 {
     explicit Lookup(const asio::any_io_executor &executor)
         : wake{executor}
+        , resolver{executor}
     {}
 
     void answer(std::vector<asio::ip::tcp::endpoint> found, std::exception_ptr failure) noexcept
@@ -42,6 +47,7 @@ struct Lookup
     }
 
     asio::steady_timer wake;
+    asio::ip::tcp::resolver resolver;
     bool done{false};
     std::exception_ptr error;
     std::vector<asio::ip::tcp::endpoint> endpoints;
@@ -64,10 +70,7 @@ exec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_execut
     // lookup may end after the caller stopped waiting.
     auto lookup = std::make_shared<Lookup>(executor);
     lookup->wake.expires_after(timeout);
-    scope.spawn(stdexec::let_value(stdexec::just(asio::ip::tcp::resolver{executor}),
-                                   [host, port](asio::ip::tcp::resolver &resolver) {
-                                       return resolver.async_resolve(host, port, use_sender);
-                                   }) |
+    scope.spawn(lookup->resolver.async_resolve(host, port, use_sender) |
                 stdexec::then([lookup](const asio::ip::tcp::resolver::results_type &found) {
                     lookup->answer({found.begin(), found.end()}, nullptr);
                 }) |
@@ -77,6 +80,10 @@ exec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_execut
                 }));
     // The answer and a stop both end the wait early. Either way the wait itself just returns.
     co_await (lookup->wake.async_wait(use_sender) | stdexec::upon_stopped([] {}));
+    if (not lookup->done)
+    {
+        lookup->resolver.cancel();
+    }
     if (lookup->done)
     {
         if (lookup->error)

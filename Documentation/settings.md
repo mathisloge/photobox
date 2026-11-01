@@ -125,7 +125,7 @@ A session lists the buzzers that start it in `triggers`, for example
 A buzzer that no session lists stays dark, and its presses do nothing.
 A buzzer that is offline never stops the box. It reconnects on its own.
 
-The devices need the YAML from this repository flashed with ESPHome 2026.1
+The devices need the YAML from this repository flashed with ESPHome 2026.1.3
 or newer. Older firmware sends presses, but its lights do not follow the
 box, because it names its entities the old way.
 
