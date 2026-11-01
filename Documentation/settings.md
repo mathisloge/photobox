@@ -176,14 +176,15 @@ What guests see next to the finished photo:
   the session's page.
 - Without `wifi`, the page's code alone, for a box on the venue's own Wi-Fi.
 - Without `phone_download`, no codes at all.
-- Only for a session that kept a photo. Without storage, or when the photo
-  could not be written, there is nothing to download.
+
+Codes only show for a session that kept a photo. Without storage, or when the
+photo could not be written, there is nothing to download.
 
 The Wi-Fi password is shown to guests on purpose, inside the join code, so
 anyone who photographs the screen can join. The join code works for open, WPA
-and WPA2 networks, and for WPA2/WPA3 transition networks. Phones may not join
-a network that only allows WPA3 from the code, so let the hotspot allow WPA2
-as well.
+and WPA2 networks, and for WPA2/WPA3 transition networks. From the code,
+phones may not join a network that only allows WPA3, so let the hotspot allow
+WPA2 as well.
 
 ## event.json
 

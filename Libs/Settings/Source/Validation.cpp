@@ -106,7 +106,6 @@ void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::stri
 void validateWifi(std::vector<SettingsProblem> &problems, const WifiSettings &wifi)
 {
     requireText(problems, "wifi.ssid", wifi.ssid);
-    requireText(problems, "wifi.password", wifi.password);
     if (wifi.ssid.empty())
     {
         add(problems, "wifi.ssid", "must not be empty");
@@ -115,14 +114,15 @@ void validateWifi(std::vector<SettingsProblem> &problems, const WifiSettings &wi
     {
         add(problems, "wifi.ssid", "may be at most 32 bytes long");
     }
-    if (not wifi.password.empty() and (wifi.password.size() < 8 or wifi.password.size() > 63))
-    {
-        add(problems, "wifi.password", "must be empty or 8 to 63 characters long");
-    }
     // A WPA passphrase is printable ASCII, and phones refuse to join with anything else.
-    else if (not std::ranges::all_of(wifi.password, [](char c) { return c >= ' ' and c <= '~'; }))
+    // Checked first, so the length below counts characters.
+    if (not std::ranges::all_of(wifi.password, [](char c) { return c >= ' ' and c <= '~'; }))
     {
         add(problems, "wifi.password", "may only use printable ASCII characters");
+    }
+    else if (not wifi.password.empty() and (wifi.password.size() < 8 or wifi.password.size() > 63))
+    {
+        add(problems, "wifi.password", "must be empty or 8 to 63 characters long");
     }
 }
 
