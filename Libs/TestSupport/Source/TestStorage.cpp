@@ -129,6 +129,16 @@ ShutdownSender TestStorage::shutdown()
     return stdexec::just();
 }
 
+std::map<std::string, std::size_t> TestStorage::backlog() const
+{
+    return backlog_;
+}
+
+void TestStorage::setBacklog(std::map<std::string, std::size_t> backlog)
+{
+    backlog_ = std::move(backlog);
+}
+
 void TestStorage::holdNext()
 {
     hold_next_ = true;

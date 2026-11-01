@@ -34,6 +34,8 @@ class TestPrinter final : public Printer
 
     PrintSender print(PrintJob job) override;
     void setHealthObserver(HealthObserver observer) override;
+    /// Reports a new health, as a printer that ran out of paper does.
+    void setHealth(DeviceHealth health);
     /// Nothing runs in the background, so there is nothing to wait for.
     ShutdownSender shutdown() override;
 

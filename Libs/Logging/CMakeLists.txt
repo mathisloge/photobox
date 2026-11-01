@@ -12,9 +12,15 @@ target_sources(
         FILE_SET headers
             TYPE HEADERS
             BASE_DIRS Include
-            FILES Include/Pbox/Logging/Logger.hpp
-    PRIVATE Source/Logger.cpp
+            FILES
+                Include/Pbox/Logging/LogBuffer.hpp
+                Include/Pbox/Logging/Logger.hpp
+    PRIVATE Source/LogBuffer.cpp Source/Logger.cpp Source/RecentLogSink.hpp
 )
 target_link_libraries(PhotoboxLogging2 PUBLIC quill::quill)
 
-photobox_add_tests(LoggingTests SOURCES Tests/Logger.test.cpp LIBS Photobox::Logging2)
+photobox_add_tests(
+    LoggingTests
+    SOURCES Tests/LogBuffer.test.cpp Tests/Logger.test.cpp
+    LIBS Photobox::Logging2
+)

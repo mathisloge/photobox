@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -244,4 +245,71 @@ TEST_CASE("a shutdown while a change waits builds no new devices", "[box]")
     rig.shutDown();
     REQUIRE_FALSE(result.problems.has_value());
     REQUIRE(rig.fakes.built.size() == 1);
+}
+
+TEST_CASE("the status lists every device", "[box][status]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+                          writeText(root / "box.json",
+                                    R"({"phone_download": {"address": "http://192.168.4.1:8080", "port": 8080}})");
+                      },
+                      {"button-1"}};
+    const auto rows = rig.controller.status();
+    REQUIRE(rows == std::vector<Pbox::DeviceStatus>{
+                        {.name = "camera", .kind = Pbox::DeviceKind::Camera, .health = Pbox::DeviceHealth::Ok},
+                        {.name = "printer", .kind = Pbox::DeviceKind::Printer, .health = Pbox::DeviceHealth::Ok},
+                        {.name = "phone_download",
+                         .kind = Pbox::DeviceKind::PhoneDownload,
+                         .health = Pbox::DeviceHealth::Ok,
+                         .detail = "http://192.168.4.1:8080"},
+                        {.name = "button-1", .kind = Pbox::DeviceKind::Buzzer, .health = Pbox::DeviceHealth::Ok}});
+}
+
+TEST_CASE("a printer's health reaches the status", "[box][status]")
+{
+    ControllerRig rig;
+    int changes{0};
+    rig.controller.setStatusObserver([&changes] { ++changes; });
+    rig.fakes.built.front().printer->setHealth(Pbox::DeviceHealth::Error);
+    REQUIRE(changes == 1);
+    const auto rows = rig.controller.status();
+    REQUIRE(rows[1].kind == Pbox::DeviceKind::Printer);
+    REQUIRE(rows[1].health == Pbox::DeviceHealth::Error);
+}
+
+TEST_CASE("waiting photos show as detail", "[box][status]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+        writeText(
+            root / "box.json",
+            R"({"storage": [{"id": "cloud", "webdav": {"url": "https://cloud.example.org/dav", "user": "box", "password": "x"}}]})");
+    }};
+    rig.fakes.backlog = {{"cloud", 2}};
+    const auto rows = rig.controller.status();
+    const auto cloud = std::ranges::find(rows, std::string{"cloud"}, &Pbox::DeviceStatus::name);
+    REQUIRE(cloud != rows.end());
+    REQUIRE(cloud->kind == Pbox::DeviceKind::StorageTarget);
+    REQUIRE(cloud->detail == "2 Fotos warten");
+}
+
+TEST_CASE("a device left out shows why", "[box][status]")
+{
+    ControllerRig rig;
+    rig.fakes.left_out = {{.name = "phone_download",
+                           .kind = Pbox::DeviceKind::PhoneDownload,
+                           .health = Pbox::DeviceHealth::Error,
+                           .detail = "Port 8080 belegt"}};
+    auto box = rig.controller.snapshot().box;
+    box.developer_mode = true;
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    const auto rows = rig.controller.status();
+    REQUIRE(rows.back() == rig.fakes.left_out.front());
+}
+
+TEST_CASE("the camera row follows the camera", "[box][status]")
+{
+    ControllerRig rig;
+    rig.camera.setHealth(Pbox::DeviceHealth::Connecting);
+    rig.settle();
+    REQUIRE(rig.controller.status().front().health == Pbox::DeviceHealth::Connecting);
 }

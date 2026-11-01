@@ -37,6 +37,7 @@ struct FakeDevices
         std::string event_id;
         TestPrinter *printer{nullptr};
         TestShare *share{nullptr};
+        std::vector<TestBuzzer *> buzzers{};
         bool storage_shut_down{false};
     };
 
@@ -73,6 +74,11 @@ struct FakeDevices
             return inner_.shutdown();
         }
 
+        std::map<std::string, std::size_t> backlog() const override
+        {
+            return fakes_.backlog;
+        }
+
       private:
         FakeDevices &fakes_;
         Built &built_;
@@ -90,6 +96,12 @@ struct FakeDevices
         devices.printer = std::move(printer);
         devices.storage = std::make_unique<RecordingStorage>(*this, record);
         devices.share = std::move(share);
+        for (const auto &id : buzzer_ids)
+        {
+            auto buzzer = std::make_unique<TestBuzzer>();
+            record.buzzers.push_back(buzzer.get());
+            devices.buzzers.emplace_back(id, std::move(buzzer));
+        }
         devices.wifi_join = wifi_join;
         devices.left_out = left_out;
         return devices;
@@ -98,6 +110,10 @@ struct FakeDevices
     // A deque, so the storages' records stay where they are while more sets are built.
     std::deque<Built> built;
     std::map<std::filesystem::path, int> live_storages;
+    /// Each set gets one test buzzer per id.
+    std::vector<std::string> buzzer_ids;
+    /// What every storage reports as waiting.
+    std::map<std::string, std::size_t> backlog;
     /// True once two storages ran on one folder at the same time.
     bool overlapped{false};
     /// What the next sets report.
@@ -113,8 +129,9 @@ struct FakeDevices
  */
 struct ControllerRig
 {
-    explicit ControllerRig(std::function<void(const std::filesystem::path &)> prepare_folder = {})
-        : controller{options(std::move(prepare_folder))}
+    explicit ControllerRig(std::function<void(const std::filesystem::path &)> prepare_folder = {},
+                           std::vector<std::string> buzzer_ids = {})
+        : controller{options(std::move(prepare_folder), std::move(buzzer_ids))}
     {
         settle();
     }
@@ -157,8 +174,11 @@ struct ControllerRig
         }
     }
 
-    BoxControllerOptions options(std::function<void(const std::filesystem::path &)> prepare_folder)
+    BoxControllerOptions options(std::function<void(const std::filesystem::path &)> prepare_folder,
+                                 std::vector<std::string> buzzer_ids)
     {
+        // Set before the controller builds its first devices.
+        fakes.buzzer_ids = std::move(buzzer_ids);
         if (prepare_folder)
         {
             prepare_folder(dir.path());

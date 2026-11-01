@@ -4,6 +4,7 @@
 
 #pragma once
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -33,6 +34,9 @@ class TestStorage final : public PhotoStorage
 
     KeepSender keep(EncodedImage image, PhotoName name) override;
     ShutdownSender shutdown() override;
+    std::map<std::string, std::size_t> backlog() const override;
+    /// What backlog() reports from now on.
+    void setBacklog(std::map<std::string, std::size_t> backlog);
 
     /// The next keep waits until release().
     void holdNext();
@@ -51,6 +55,7 @@ class TestStorage final : public PhotoStorage
 
     bool hold_next_{false};
     bool fail_writes_{false};
+    std::map<std::string, std::size_t> backlog_;
     std::optional<std::string> fail_part_;
     Detail::HeldKeep *held_{nullptr};
 };

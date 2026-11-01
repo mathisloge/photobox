@@ -91,6 +91,14 @@ void TestPrinter::setHealthObserver(HealthObserver observer)
     }
 }
 
+void TestPrinter::setHealth(DeviceHealth health)
+{
+    if (health_observer_)
+    {
+        health_observer_(health);
+    }
+}
+
 ShutdownSender TestPrinter::shutdown()
 {
     return stdexec::just();

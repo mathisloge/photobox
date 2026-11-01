@@ -9,6 +9,8 @@
 #include <quill/Backend.h>
 #include <quill/Frontend.h>
 #include <quill/sinks/ConsoleSink.h>
+#include "Pbox/Logging/LogBuffer.hpp"
+#include "RecentLogSink.hpp"
 
 namespace Pbox
 {
@@ -30,7 +32,10 @@ quill::Logger *createLogger(std::string_view name)
         return existing;
     }
     auto console_sink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("console_sink");
-    auto *logger = quill::Frontend::create_or_get_logger(logger_name, std::move(console_sink));
+    // The admin's log page reads the newest lines from here.
+    auto recent_sink = quill::Frontend::create_or_get_sink<RecentLogSink>("recent_sink", kRecentLogLines);
+    auto *logger =
+        quill::Frontend::create_or_get_logger(logger_name, {std::move(console_sink), std::move(recent_sink)});
     logger->set_log_level(quill::LogLevel::Debug);
     return logger;
 }

@@ -5,6 +5,7 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -94,6 +95,15 @@ class BoxController
     /// The settings as last saved. Safe from any thread.
     SettingsSnapshot snapshot() const;
 
+    /// One row per device, the camera first, then the devices in use, then the ones left out. Safe from any thread.
+    std::vector<DeviceStatus> status() const;
+    /**
+     * Called on any thread when a row changed, so the admin reads status() again.
+     *
+     * Set it once, before the admin shows the page. It must not call back into the controller.
+     */
+    void setStatusObserver(std::move_only_function<void()> changed);
+
     /**
      * Saves the event and applies it once the box is idle.
      *
@@ -144,6 +154,12 @@ class BoxController
     void warnUnknownTriggers(const PhotoboxConfig &config, const BuiltDevices &devices) const;
     void giveCameraItsValues();
     void publishSnapshot(std::vector<SettingsProblem> problems);
+    /// Lists the rows of these devices and follows their health. Runs where the devices are built.
+    void followStatusOf(BuiltDevices &devices);
+    /// Drops the rows of devices that are about to stop, so their last reports change nothing.
+    void forgetDeviceRows();
+    void setHealth(std::uint64_t generation, const std::string &name, DeviceKind kind, DeviceHealth health);
+    void statusChanged();
 
     BoxControllerOptions options_;
     // Only touched on the settings thread once the constructor is done.
@@ -154,6 +170,14 @@ class BoxController
     std::optional<Photobox> photobox_;
     mutable std::mutex snapshot_mutex_;
     SettingsSnapshot snapshot_;
+    mutable std::mutex status_mutex_;
+    std::vector<DeviceStatus> rows_;
+    // Each set of devices gets its own number, so a late report from an old set is ignored.
+    std::uint64_t rows_generation_{0};
+    // Only read for the waiting photos. Empty while the devices change.
+    PhotoStorage *storage_for_status_{nullptr};
+    std::mutex status_observer_mutex_;
+    std::move_only_function<void()> status_observer_;
     std::atomic_bool stopping_{false};
     std::atomic_bool shut_down_{false};
     exec::async_scope scope_;
