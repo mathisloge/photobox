@@ -155,12 +155,25 @@ bool AdminSessionModel::setData(const QModelIndex &index, const QVariant &value,
     case NameRole:
         session.name = value.toString().toStdString();
         break;
-    case ColorRole:
-        session.color.rgb = value.value<QColor>().rgb() & 0xFFFFFFu;
+    case ColorRole: {
+        const auto color = value.value<QColor>();
+        if (not color.isValid())
+        {
+            return false;
+        }
+        session.color.rgb = color.rgb() & 0xFFFFFFu;
         break;
-    case PrintModeRole:
-        session.print = printModeFrom(value.toInt());
+    }
+    case PrintModeRole: {
+        bool number{false};
+        const int mode = value.toInt(&number);
+        if (not number or mode < 0 or mode > 2)
+        {
+            return false;
+        }
+        session.print = printModeFrom(mode);
         break;
+    }
     case MaxCopiesRole:
         session.max_copies = value.toInt();
         break;
@@ -180,6 +193,10 @@ bool AdminSessionModel::setData(const QModelIndex &index, const QVariant &value,
 
 Qt::ItemFlags AdminSessionModel::flags(const QModelIndex &index) const
 {
+    if (not index.isValid())
+    {
+        return Qt::NoItemFlags;
+    }
     return QAbstractListModel::flags(index) | Qt::ItemIsEditable;
 }
 

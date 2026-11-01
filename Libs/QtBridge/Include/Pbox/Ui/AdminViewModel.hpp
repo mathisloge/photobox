@@ -9,6 +9,7 @@
 #include <QVariantList>
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <vector>
 #include <Pbox/Box/BoxController.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -38,7 +39,7 @@ class AdminViewModel : public QObject
     Q_PROPERTY(int lockedSeconds READ lockedSeconds NOTIFY lockedSecondsChanged FINAL)
     /// True while a change is being applied.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
-    /// True while a change waits for the guests to finish.
+    /// True while a change waits for the guests to finish, and while the devices are set up again after that.
     Q_PROPERTY(bool waitingForGuests READ waitingForGuests NOTIFY waitingForGuestsChanged FINAL)
     /// True while box.json could not be read and is kept until the admin replaces it.
     Q_PROPERTY(bool boxBroken READ boxBroken NOTIFY settingsChanged FINAL)
@@ -63,6 +64,7 @@ class AdminViewModel : public QObject
     explicit AdminViewModel(
         BoxController &controller,
         Clock clock = [] { return std::chrono::steady_clock::now(); },
+        std::chrono::milliseconds idle_timeout = std::chrono::minutes{5},
         QObject *parent = nullptr);
     AdminViewModel(const AdminViewModel &) = delete;
     AdminViewModel &operator=(const AdminViewModel &) = delete;
@@ -102,7 +104,10 @@ class AdminViewModel : public QObject
     Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);
     Q_INVOKABLE void createEvent(const QString &name, const QString &date, bool replace_broken);
     Q_INVOKABLE void setPin(const QString &pin, bool replace_broken);
+    /// Reads the log and the devices' rows again, such as the photos waiting for a storage target.
     Q_INVOKABLE void refreshLog();
+    /// Any touch in the menu keeps it open. It locks after the idle timeout without one.
+    Q_INVOKABLE void touch();
     /// The message for one field, such as "sessions[0].name", or empty.
     Q_INVOKABLE QString problemFor(const QString &field) const;
 
@@ -117,11 +122,20 @@ class AdminViewModel : public QObject
     void problemsChanged();
 
   private:
-    /// Every call counts as the admin being there, so the menu stays open.
-    void touch();
+    /// What a change replaces once it completed.
+    enum class Change
+    {
+        /// The event the admin edited.
+        Event,
+        /// Only the box layer, so unsaved edits of the event stay.
+        Box,
+        /// Another event, so the edits of the old one go.
+        OtherEvent,
+    };
+
     void reload();
-    void run(ApplySender change);
-    void finished(std::vector<SettingsProblem> problems);
+    void run(Change change, ApplySender sender);
+    void finished(Change change, std::vector<SettingsProblem> problems);
     void setProblems(std::vector<SettingsProblem> problems);
     void setBusy(bool busy);
     void setPaused(bool paused);
@@ -135,6 +149,8 @@ class AdminViewModel : public QObject
     DeviceStatusModel status_;
     QStringList log_lines_;
     std::vector<SettingsProblem> problems_;
+    // A date that does not parse. Kept apart, so nothing is applied while it stands.
+    std::optional<SettingsProblem> date_problem_;
     bool unlocked_{false};
     bool busy_{false};
     bool paused_{false};

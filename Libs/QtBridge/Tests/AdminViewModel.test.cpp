@@ -3,10 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QThread>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <Pbox/Logging/LogBuffer.hpp>
+#include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
@@ -30,8 +34,10 @@ void writeText(const fs::path &file, std::string_view text)
 // The admin on a real controller, with a clock the test moves by hand.
 struct AdminRig
 {
-    explicit AdminRig(std::function<void(const fs::path &)> prepare_folder = {})
+    explicit AdminRig(std::function<void(const fs::path &)> prepare_folder = {},
+                      std::chrono::milliseconds idle_timeout = std::chrono::minutes{5})
         : rig{std::move(prepare_folder)}
+        , admin{rig.controller, [this] { return now; }, idle_timeout}
     {
         settle();
     }
@@ -57,7 +63,7 @@ struct AdminRig
 
     ControllerRig rig;
     std::chrono::steady_clock::time_point now{};
-    AdminViewModel admin{rig.controller, [this] { return now; }};
+    AdminViewModel admin;
 };
 
 void withPin(const fs::path &root)
@@ -133,9 +139,100 @@ TEST_CASE("discard brings back the saved values", "[admin]")
     AdminRig f;
     f.admin.setCountdown(9);
     f.admin.setEventName(QStringLiteral("Anders"));
+    f.admin.sessions()->add();
+    f.admin.setEventDate(QStringLiteral("2026-13-01"));
+    REQUIRE_FALSE(f.admin.problems().isEmpty());
     f.admin.discard();
     REQUIRE(f.admin.countdown() == 3);
     REQUIRE(f.admin.eventName() == QStringLiteral("Mein Event"));
+    REQUIRE(f.admin.sessions()->rowCount() == 1);
+    REQUIRE(f.admin.problems().isEmpty());
+}
+
+TEST_CASE("every problem comes back to its field", "[admin]")
+{
+    AdminRig f;
+    f.admin.setCountdown(99);
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QString{}, AdminSessionModel::NameRole));
+    const auto saved = f.rig.controller.snapshot().event.sessions;
+    f.admin.applyEvent();
+    f.settle();
+    // Each field shows its own problem, and nothing was saved.
+    REQUIRE(f.admin.problemFor(QStringLiteral("countdown")) == QStringLiteral("must be at most 60 seconds"));
+    REQUIRE(f.admin.problemFor(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
+    REQUIRE(f.rig.controller.snapshot().event.sessions == saved);
+}
+
+TEST_CASE("a date that does not parse is never applied", "[admin]")
+{
+    AdminRig f;
+    f.admin.setEventDate(QStringLiteral("2026-11-14"));
+    f.admin.setEventDate(QStringLiteral("2026-13-01"));
+    REQUIRE(f.admin.problemFor(QStringLiteral("date")) == QStringLiteral("must be a date like 2026-11-14"));
+    f.admin.applyEvent();
+    f.settle();
+    REQUIRE_FALSE(f.rig.controller.snapshot().event.date.has_value());
+    // A good date clears the problem again.
+    f.admin.setEventDate(QStringLiteral("2026-11-14"));
+    REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+}
+
+TEST_CASE("a new PIN keeps the event's unsaved edits", "[admin]")
+{
+    AdminRig f;
+    f.admin.setCountdown(7);
+    f.admin.setPin(QStringLiteral("1357"), false);
+    f.settle();
+    REQUIRE(f.admin.pinSet());
+    REQUIRE(f.admin.countdown() == 7);
+}
+
+TEST_CASE("a second change waits its turn in the admin", "[admin]")
+{
+    AdminRig f;
+    f.rig.controller.photobox().startSession("single");
+    f.settle();
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    REQUIRE(f.admin.busy());
+    f.admin.applyEvent();
+    f.settle();
+    // The first change is still running, and the admin says so.
+    REQUIRE(f.admin.busy());
+    REQUIRE(f.admin.problems().size() == 1);
+}
+
+TEST_CASE("the menu locks after a while without a touch", "[admin]")
+{
+    AdminRig f{{}, 50ms};
+    REQUIRE(f.admin.unlock(QString{}));
+    QElapsedTimer waited;
+    waited.start();
+    while (f.admin.unlocked() and waited.elapsed() < 2000)
+    {
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+    REQUIRE_FALSE(f.admin.unlocked());
+}
+
+TEST_CASE("the PIN never reaches the log", "[admin]")
+{
+    Pbox::setupLogging();
+    AdminRig f{withPin};
+    REQUIRE_FALSE(f.admin.unlock(QStringLiteral("1111")));
+    REQUIRE(f.admin.unlock(QStringLiteral("2468")));
+    f.admin.setPin(QStringLiteral("1357"), false);
+    f.settle();
+    Pbox::createLogger("admin-test")->flush_log();
+    for (const auto &line : Pbox::recentLogLines())
+    {
+        REQUIRE_FALSE(line.contains("2468"));
+        REQUIRE_FALSE(line.contains("1357"));
+        REQUIRE_FALSE(line.contains("1111"));
+    }
 }
 
 TEST_CASE("sessions can be added, moved and removed", "[admin]")

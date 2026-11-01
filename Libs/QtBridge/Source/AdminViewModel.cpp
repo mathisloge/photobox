@@ -15,8 +15,6 @@ namespace
 {
 using namespace std::chrono_literals;
 
-// The menu closes on its own after this, so a box left open does not stay open to guests.
-constexpr auto kIdleTimeout = 5min;
 constexpr int kWrongPinsBeforeLock = 5;
 constexpr auto kPinLock = 30s;
 
@@ -32,6 +30,24 @@ bool samePin(const std::string &typed, const std::string &expected)
     return difference == 0;
 }
 
+SettingsProblem busyProblem()
+{
+    return {.file = {},
+            .line = std::nullopt,
+            .field = {},
+            .message = "another change is still being applied, try again once it is done"};
+}
+
+SettingsProblem dateProblem()
+{
+    return {.file = {}, .line = std::nullopt, .field = "date", .message = "must be a date like 2026-11-14"};
+}
+
+std::optional<std::chrono::year_month_day> dateFrom(const QDate &date)
+{
+    return std::chrono::year{date.year()} / static_cast<unsigned>(date.month()) / static_cast<unsigned>(date.day());
+}
+
 QString dateText(const std::optional<std::chrono::year_month_day> &date)
 {
     if (not date.has_value())
@@ -43,9 +59,21 @@ QString dateText(const std::optional<std::chrono::year_month_day> &date)
                  static_cast<int>(static_cast<unsigned>(date->day()))}
         .toString(Qt::ISODate);
 }
+
+BrokenFile brokenFile(bool replace)
+{
+    if (replace)
+    {
+        return BrokenFile::Replace;
+    }
+    return BrokenFile::Keep;
+}
 } // namespace
 
-AdminViewModel::AdminViewModel(BoxController &controller, Clock clock, QObject *parent)
+AdminViewModel::AdminViewModel(BoxController &controller,
+                               Clock clock,
+                               std::chrono::milliseconds idle_timeout,
+                               QObject *parent)
     : QObject{parent}
     , controller_{controller}
     , clock_{std::move(clock)}
@@ -61,8 +89,9 @@ AdminViewModel::AdminViewModel(BoxController &controller, Clock clock, QObject *
         }
         Q_EMIT lockedSecondsChanged();
     });
+    // The menu closes on its own after this, so a box left open does not stay open to guests.
     idle_.setSingleShot(true);
-    idle_.setInterval(std::chrono::duration_cast<std::chrono::milliseconds>(kIdleTimeout));
+    idle_.setInterval(idle_timeout);
     connect(&idle_, &QTimer::timeout, this, &AdminViewModel::lock);
     // Late reports after this view model is gone are dropped by the dispatcher.
     controller_.setStatusObserver(
@@ -70,12 +99,24 @@ AdminViewModel::AdminViewModel(BoxController &controller, Clock clock, QObject *
     controller_.photobox().addObserver([dispatcher = dispatcher_, this](const GuestState &state) {
         dispatcher.post([this, paused = state.paused] { setPaused(paused); });
     });
+    // Problems point at rows by their place, so moving or removing a session makes them wrong.
+    const auto forget_session_problems = [this] {
+        auto kept = problems_;
+        std::erase_if(kept, [](const SettingsProblem &problem) { return problem.field.starts_with("sessions["); });
+        setProblems(std::move(kept));
+    };
+    connect(&sessions_, &QAbstractItemModel::rowsInserted, this, forget_session_problems);
+    connect(&sessions_, &QAbstractItemModel::rowsRemoved, this, forget_session_problems);
+    connect(&sessions_, &QAbstractItemModel::rowsMoved, this, forget_session_problems);
     status_.setRows(controller_.status());
     reload();
+    // Mistakes in the files at start show next to their fields from the first look on.
+    setProblems(saved_.problems);
 }
 
 AdminViewModel::~AdminViewModel()
 {
+    controller_.setStatusObserver({});
     // The controller completes every change it still had once it shut down.
     stdexec::sync_wait(scope_.on_empty());
 }
@@ -142,15 +183,18 @@ void AdminViewModel::setEventDate(const QString &date)
     else
     {
         const auto parsed = QDate::fromString(date, Qt::ISODate);
-        // A half typed date keeps the last good one, and the field says what is wrong.
+        // A half typed date keeps the last good one, the field says what is wrong, and nothing applies meanwhile.
         if (not parsed.isValid())
         {
-            setProblems(
-                {{.file = {}, .line = std::nullopt, .field = "date", .message = "must be a date like 2026-11-14"}});
+            date_problem_ = dateProblem();
+            Q_EMIT problemsChanged();
             return;
         }
-        draft_.date = std::chrono::year{parsed.year()} / static_cast<unsigned>(parsed.month()) /
-                      static_cast<unsigned>(parsed.day());
+        draft_.date = dateFrom(parsed);
+    }
+    if (std::exchange(date_problem_, std::nullopt).has_value())
+    {
+        Q_EMIT problemsChanged();
     }
     Q_EMIT draftChanged();
 }
@@ -225,8 +269,13 @@ QStringList AdminViewModel::logLines() const
 
 QVariantList AdminViewModel::problems() const
 {
+    auto all = problems_;
+    if (date_problem_.has_value())
+    {
+        all.push_back(*date_problem_);
+    }
     QVariantList problems;
-    for (const auto &problem : problems_)
+    for (const auto &problem : all)
     {
         problems.append(QVariantMap{{QStringLiteral("field"), QString::fromStdString(problem.field)},
                                     {QStringLiteral("message"), QString::fromStdString(problem.message)}});
@@ -250,6 +299,8 @@ bool AdminViewModel::unlock(const QString &pin)
         {
             Q_EMIT unlockedChanged();
         }
+        // Now the admin is in, so the idle lock starts counting.
+        touch();
         return true;
     }
     if (++wrong_pins_ >= kWrongPinsBeforeLock)
@@ -274,22 +325,29 @@ void AdminViewModel::lock()
 void AdminViewModel::applyEvent()
 {
     touch();
+    // A date that does not parse would be saved as the old one, so nothing is applied while it stands.
+    if (date_problem_.has_value())
+    {
+        return;
+    }
     auto event = draft_;
     event.sessions = sessions_.sessions();
-    run(controller_.applyEvent(std::move(event)));
+    run(Change::Event, controller_.applyEvent(std::move(event)));
 }
 
 void AdminViewModel::discard()
 {
     touch();
     reload();
+    date_problem_.reset();
     setProblems({});
+    Q_EMIT problemsChanged();
 }
 
 void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
 {
     touch();
-    run(controller_.switchEvent(id.toStdString(), replace_broken ? BrokenFile::Replace : BrokenFile::Keep));
+    run(Change::OtherEvent, controller_.switchEvent(id.toStdString(), brokenFile(replace_broken)));
 }
 
 void AdminViewModel::createEvent(const QString &name, const QString &date, bool replace_broken)
@@ -301,14 +359,12 @@ void AdminViewModel::createEvent(const QString &name, const QString &date, bool 
         const auto parsed = QDate::fromString(date, Qt::ISODate);
         if (not parsed.isValid())
         {
-            setProblems(
-                {{.file = {}, .line = std::nullopt, .field = "date", .message = "must be a date like 2026-11-14"}});
+            setProblems({dateProblem()});
             return;
         }
-        day = std::chrono::year{parsed.year()} / static_cast<unsigned>(parsed.month()) /
-              static_cast<unsigned>(parsed.day());
+        day = dateFrom(parsed);
     }
-    run(controller_.createEvent(name.toStdString(), day, replace_broken ? BrokenFile::Replace : BrokenFile::Keep));
+    run(Change::OtherEvent, controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken)));
 }
 
 void AdminViewModel::setPin(const QString &pin, bool replace_broken)
@@ -316,11 +372,13 @@ void AdminViewModel::setPin(const QString &pin, bool replace_broken)
     touch();
     auto box = saved_.box;
     box.admin_pin = pin.toStdString();
-    run(controller_.applyBox(std::move(box), replace_broken ? BrokenFile::Replace : BrokenFile::Keep));
+    run(Change::Box, controller_.applyBox(std::move(box), brokenFile(replace_broken)));
 }
 
 void AdminViewModel::refreshLog()
 {
+    // The waiting photos change without a report, so their rows are read again with the log.
+    status_.setRows(controller_.status());
     QStringList lines;
     for (const auto &line : recentLogLines())
     {
@@ -336,6 +394,10 @@ void AdminViewModel::refreshLog()
 QString AdminViewModel::problemFor(const QString &field) const
 {
     const auto wanted = field.toStdString();
+    if (date_problem_.has_value() and date_problem_->field == wanted)
+    {
+        return QString::fromStdString(date_problem_->message);
+    }
     for (const auto &problem : problems_)
     {
         if (problem.field == wanted)
@@ -359,21 +421,31 @@ void AdminViewModel::reload()
     saved_ = controller_.snapshot();
     draft_ = saved_.event;
     sessions_.setSessions(saved_.event.sessions);
+    // The sessions model holds the edited list, so the draft keeps none that could be read by mistake.
+    draft_.sessions.clear();
     Q_EMIT settingsChanged();
     Q_EMIT draftChanged();
 }
 
-void AdminViewModel::run(ApplySender change)
+void AdminViewModel::run(Change change, ApplySender sender)
 {
+    // One change at a time, so a second one never clears the first one's busy state.
+    if (busy_)
+    {
+        setProblems({busyProblem()});
+        return;
+    }
     setBusy(true);
     scope_.spawn(
-        std::move(change) |
-        stdexec::then([dispatcher = dispatcher_, this](std::vector<SettingsProblem> problems) noexcept {
-            dispatcher.post([this, problems = std::move(problems)]() mutable { finished(std::move(problems)); });
+        std::move(sender) |
+        stdexec::then([dispatcher = dispatcher_, this, change](std::vector<SettingsProblem> problems) noexcept {
+            dispatcher.post(
+                [this, change, problems = std::move(problems)]() mutable { finished(change, std::move(problems)); });
         }) |
-        stdexec::upon_error([dispatcher = dispatcher_, this](std::exception_ptr) noexcept {
-            dispatcher.post([this] {
+        stdexec::upon_error([dispatcher = dispatcher_, this, change](std::exception_ptr) noexcept {
+            dispatcher.post([this, change] {
                 finished(
+                    change,
                     {{.file = {}, .line = std::nullopt, .field = {}, .message = "the change failed, see the log"}});
             });
         }) |
@@ -381,16 +453,22 @@ void AdminViewModel::run(ApplySender change)
             [dispatcher = dispatcher_, this]() noexcept { dispatcher.post([this] { setBusy(false); }); }));
 }
 
-void AdminViewModel::finished(std::vector<SettingsProblem> problems)
+void AdminViewModel::finished(Change change, std::vector<SettingsProblem> problems)
 {
     setBusy(false);
-    // Saved values come back, so the admin shows what the box runs. Problems keep the edits for fixing.
     const auto snapshot = controller_.snapshot();
-    const bool saved = problems.empty() or snapshot.event != saved_.event or snapshot.box != saved_.box or
-                       snapshot.event_id != saved_.event_id;
-    if (saved)
+    // Saved means the files changed. Problems without a change keep the edits for fixing.
+    const bool saved =
+        snapshot.event != saved_.event or snapshot.box != saved_.box or snapshot.event_id != saved_.event_id;
+    if (saved and change != Change::Box)
     {
         reload();
+    }
+    else if (saved)
+    {
+        // Only the box layer changed, so the event's unsaved edits stay.
+        saved_ = snapshot;
+        Q_EMIT settingsChanged();
     }
     setProblems(std::move(problems));
 }

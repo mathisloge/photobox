@@ -57,7 +57,7 @@ photobox_add_tests(
         Tests/LiveViewBridge.test.cpp
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
-    LIBS Photobox::QtBridge Photobox::TestSupport Qt6::Test
+    LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging2 Qt6::Test
 )
 if(TARGET QtBridgeTests)
     # The admin's tests run a real controller on the fake devices of the Box tests.
