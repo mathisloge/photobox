@@ -181,9 +181,15 @@ int run(int argc, char *argv[])
     LOG_INFO(logger_app(), "Running the event '{}'", settings.currentEventId());
 
     // Developer mode runs the fake camera, so the box can be tried without one.
-    const auto camera_name = parser.isSet(camera_option)     ? parser.value(camera_option).toStdString()
-                             : settings.box().developer_mode ? std::string{"fake"}
-                                                             : std::string{"gphoto2"};
+    std::string camera_name{"gphoto2"};
+    if (parser.isSet(camera_option))
+    {
+        camera_name = parser.value(camera_option).toStdString();
+    }
+    else if (settings.box().developer_mode)
+    {
+        camera_name = "fake";
+    }
     const auto *camera_backend = findCameraBackend(camera_name);
     if (camera_backend == nullptr)
     {
@@ -222,6 +228,11 @@ int run(int argc, char *argv[])
         {
             return;
         }
+        // A press must not reach a box that is shutting down, so the buzzers are cut off first.
+        for (auto &[id, buzzer] : peripherals.buzzers)
+        {
+            buzzer->setPressObserver({});
+        }
         if (photobox.has_value())
         {
             stdexec::sync_wait(photobox->shutdown());
@@ -236,7 +247,7 @@ int run(int argc, char *argv[])
         {
             stdexec::sync_wait(storage->shutdown());
         }
-        // The box presses through the buzzers and lights them, so they go after the box too.
+        // The box lights the buzzers and the ring until it stops, so they go after it.
         for (auto &[id, buzzer] : peripherals.buzzers)
         {
             stdexec::sync_wait(buzzer->shutdown());
@@ -288,7 +299,7 @@ int run(int argc, char *argv[])
         if (std::ranges::none_of(peripherals.buzzers, [&](const auto &entry) { return entry.first == buzzer_id; }))
         {
             LOG_WARNING(logger_app(),
-                        "Settings: the session {} lists the buzzer {}, which box.json does not know",
+                        "Settings: the session {} lists the buzzer {}, which is not a working buzzer",
                         session_id,
                         buzzer_id);
         }

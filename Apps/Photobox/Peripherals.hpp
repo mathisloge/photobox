@@ -18,6 +18,7 @@ struct Peripherals
 {
     /// Each with the id that sessions name it by.
     std::vector<std::pair<std::string, std::unique_ptr<Buzzer>>> buzzers;
+    /// Null when box.json lists none, or when it could not be built.
     std::unique_ptr<CameraLight> camera_light;
 };
 

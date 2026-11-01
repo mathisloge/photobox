@@ -18,7 +18,10 @@ namespace
 {
 void buzzer(Peripherals &peripherals, const EspHomeSettings &settings)
 {
-    peripherals.buzzers.emplace_back(settings.id, std::make_unique<EspHomeBuzzer>(EspHomeOptions{.url = settings.url}));
+    // A running device must never be dropped without its shutdown, so nothing that can throw comes after it.
+    auto id = settings.id;
+    auto device = std::make_unique<EspHomeBuzzer>(EspHomeOptions{.url = settings.url});
+    peripherals.buzzers.emplace_back(std::move(id), std::move(device));
     LOG_INFO(logger_peripherals(), "Buzzer {} at {}", settings.id, settings.url);
 }
 
@@ -47,11 +50,14 @@ constexpr std::array kDeviceKinds{DeviceKind{EspHomeKind::Buzzer, &buzzer},
 Peripherals makePeripherals(const std::vector<EspHomeSettings> &settings)
 {
     Peripherals peripherals;
+    // With room for every device, adding a buzzer never throws.
+    peripherals.buzzers.reserve(settings.size());
     for (const auto &entry : settings)
     {
         const auto kind = std::ranges::find(kDeviceKinds, entry.kind, &DeviceKind::kind);
         if (kind == kDeviceKinds.end())
         {
+            LOG_WARNING(logger_peripherals(), "Settings: the device {} has a kind the box cannot build", entry.id);
             continue;
         }
         try

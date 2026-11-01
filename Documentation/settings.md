@@ -127,7 +127,8 @@ A buzzer that is offline never stops the box. It reconnects on its own.
 What guests see on a buzzer's light:
 
 - **Twinkling:** pressing it starts its session.
-- **Rainbow:** its session is taking photos.
+- **Rainbow:** its session is taking photos. In a collage that waits for
+  the next press, pressing it takes the next photo.
 - **Slow pulse:** pressing it adds a copy to the print.
 - **Off:** pressing it does nothing right now, for example while another
   session takes photos or after the copies were sent.

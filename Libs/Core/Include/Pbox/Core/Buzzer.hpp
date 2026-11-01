@@ -41,7 +41,12 @@ class Buzzer
     Buzzer &operator=(Buzzer &&) = delete;
     virtual ~Buzzer() = default;
 
-    /// Call it once, before use. The observer is called on any thread, once per press.
+    /**
+     * The observer is called on any thread, once per press.
+     *
+     * Thread-safe. An empty observer stops the presses. Once that call
+     * returns, no press is running and none follows.
+     */
     virtual void setPressObserver(PressObserver observer) = 0;
     /// Follows the rules of Camera::setHealthObserver().
     virtual void setHealthObserver(HealthObserver observer) = 0;

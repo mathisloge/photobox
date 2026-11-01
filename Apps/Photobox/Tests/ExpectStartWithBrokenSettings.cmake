@@ -143,6 +143,10 @@ elseif(MODE STREQUAL "buzzers")
             "The unreachable buzzer was not reported.\n${output}"
         )
     endif()
+    # A settings line means the trigger or the device did not reach the box as written.
+    if(output MATCHES "Settings:")
+        message(FATAL_ERROR "The buzzer settings were not taken.\n${output}")
+    endif()
 elseif(MODE STREQUAL "first")
     if(NOT EXISTS "${DATA}/events/mein-event/event.json")
         message(FATAL_ERROR "The first start created no event.\n${output}")

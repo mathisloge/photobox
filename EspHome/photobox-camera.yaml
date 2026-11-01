@@ -19,6 +19,8 @@ wifi:
 
 web_server:
   port: 80
+  # The device's own page loads its script from the device, because the box's network may have no internet.
+  local: true
 
 light:
   - platform: esp32_rmt_led_strip
