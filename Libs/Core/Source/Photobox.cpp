@@ -265,13 +265,29 @@ void Photobox::press()
 
 void Photobox::trigger(std::string session_id)
 {
-    onCore([this, id = std::move(session_id)] {
-        if (current_ != nullptr and state_.active_session == id and current_->session->press())
+    onCore([this, id = std::move(session_id)] { handleTrigger(id); });
+}
+
+void Photobox::pressBuzzer(std::string buzzer_id)
+{
+    onCore([this, id = std::move(buzzer_id)] {
+        const auto it = config_.buzzers.find(id);
+        if (it == config_.buzzers.end())
         {
+            LOG_INFO(logger_photobox(), "The buzzer '{}' starts no session, so its press is ignored", id);
             return;
         }
-        startOrHandOver(id);
+        handleTrigger(it->second);
     });
+}
+
+void Photobox::handleTrigger(const std::string &session_id)
+{
+    if (current_ != nullptr and state_.active_session == session_id and current_->session->press())
+    {
+        return;
+    }
+    startOrHandOver(session_id);
 }
 
 void Photobox::configure(PhotoboxConfig config)
@@ -295,13 +311,13 @@ void Photobox::applyConfig(PhotoboxConfig config)
     state_.sessions = config_.sessions;
 }
 
-void Photobox::setObserver(StateObserver observer)
+void Photobox::addObserver(StateObserver observer)
 {
     onCore([this, observer = std::move(observer)]() mutable {
-        observer_ = std::move(observer);
-        if (observer_)
+        if (observer)
         {
-            observer_(state_);
+            observer(state_);
+            observers_.push_back(std::move(observer));
         }
     });
 }
@@ -522,9 +538,9 @@ void Photobox::returnToIdle()
 void Photobox::publish()
 {
     ++state_.revision;
-    if (observer_)
+    for (const auto &observer : observers_)
     {
-        observer_(state_);
+        observer(state_);
     }
 }
 

@@ -35,6 +35,8 @@ struct PhotoboxConfig
     Size preview_size{1920, 1080};
     /// What each session id runs. A session without an entry cannot start.
     std::map<std::string, SessionFactory> session_types{};
+    /// The session each buzzer starts, by buzzer id. A buzzer that is not listed does nothing.
+    std::map<std::string, std::string> buzzers{};
 };
 
 /// The devices the box works with. Only the camera is required.
@@ -98,6 +100,9 @@ class Photobox
      */
     void trigger(std::string session_id);
 
+    /// A press of a buzzer device. It is a trigger() of the session the buzzer belongs to.
+    void pressBuzzer(std::string buzzer_id);
+
     /**
      * Takes new settings, for example after the admin changed them.
      *
@@ -106,8 +111,8 @@ class Photobox
      */
     void configure(PhotoboxConfig config);
 
-    /// The observer gets the current state right away and every change after it.
-    void setObserver(StateObserver observer);
+    /// Every observer gets the current state right away and every change after it.
+    void addObserver(StateObserver observer);
 
     /// Each preview reaches this observer before the state that refers to it.
     void setPreviewObserver(PreviewObserver observer);
@@ -132,6 +137,7 @@ class Photobox
     void onCore(Function function);
 
     void handleStart(const std::string &session_id);
+    void handleTrigger(const std::string &session_id);
     /// Starts the session while idle. Otherwise the running session is asked to make way first.
     void startOrHandOver(const std::string &session_id);
     /// Asks the running session to make way, then starts the new one without showing Idle in between.
@@ -170,7 +176,7 @@ class Photobox
     // Set while a session makes way for the next, so the box does not flash Idle in between.
     bool handing_over_{false};
     std::atomic_bool stopping_{false};
-    StateObserver observer_;
+    std::vector<StateObserver> observers_;
     PreviewObserver preview_observer_;
     std::atomic_bool shut_down_{false};
     exec::async_scope scope_;

@@ -19,6 +19,7 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Testing/Drive.hpp
+                Include/Pbox/Testing/TestBuzzer.hpp
                 Include/Pbox/Testing/ManualExecutor.hpp
                 Include/Pbox/Testing/Sessions.hpp
                 Include/Pbox/Testing/TempDir.hpp
@@ -28,6 +29,7 @@ target_sources(
                 Include/Pbox/Testing/TestTarget.hpp
     PRIVATE
         Source/ManualExecutor.cpp
+        Source/TestBuzzer.cpp
         Source/PendingOperation.hpp
         Source/TempDir.cpp
         Source/TestCamera.cpp

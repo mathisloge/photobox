@@ -30,7 +30,7 @@ struct Box
                  manual.runtime(),
                  std::make_unique<FakeFactory>(script, std::move(plan))}
     {
-        photobox.setObserver([this](const Pbox::GuestState &state) { screens.push_back(state.screen); });
+        photobox.addObserver([this](const Pbox::GuestState &state) { screens.push_back(state.screen); });
         photobox.setPreviewObserver([this](Pbox::Preview) { ++previews; });
         manual.executor.runReady();
     }

@@ -54,7 +54,7 @@ GuestViewModel::GuestViewModel(Photobox &photobox, PreviewImageProvider &preview
             }
         });
     });
-    photobox_.setObserver([this, dispatcher = dispatcher_](const GuestState &state) {
+    photobox_.addObserver([this, dispatcher = dispatcher_](const GuestState &state) {
         dispatcher.post([this, state] { apply(state); });
     });
 }

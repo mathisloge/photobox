@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
@@ -105,7 +106,7 @@ TEST_CASE("a session with printing off offers no prints", "[settings][config][pr
     Pbox::Testing::TestPrinter printer;
     Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .printer = &printer}, std::move(prepared.config)};
     std::optional<Pbox::GuestState> last;
-    photobox.setObserver([&](const Pbox::GuestState &state) { last = state; });
+    photobox.addObserver([&](const Pbox::GuestState &state) { last = state; });
     photobox.startSession("single");
     manual.executor.runReady();
     manual.executor.advanceBy(event.countdown);
@@ -168,4 +169,15 @@ TEST_CASE("a renamed slot leaves the session out", "[settings][config][collage]"
     REQUIRE(prepared.problems.size() == 1);
     REQUIRE(prepared.problems.front().field == "sessions[0].collage.slots");
     REQUIRE(prepared.problems.front().message == "the template has no photo slot 'photo9'");
+}
+
+TEST_CASE("buzzers point at their sessions", "[settings][config][esphome]")
+{
+    const EventFolder folder;
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "single", .name = "Einzelfoto", .triggers = {"button-1"}},
+                      {.id = "duo", .name = "Zu zweit", .triggers = {"button-2", "button-3"}}};
+    const auto prepared = Pbox::toPhotoboxConfig(event, folder.path, {320, 240});
+    REQUIRE(prepared.config.buzzers ==
+            std::map<std::string, std::string>{{"button-1", "single"}, {"button-2", "duo"}, {"button-3", "duo"}});
 }

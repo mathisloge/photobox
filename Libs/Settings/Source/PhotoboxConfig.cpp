@@ -68,6 +68,10 @@ PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem
             type = singleSession(printRules(session, event));
         }
         config.sessions.push_back({.id = session.id, .name = session.name, .color_rgb = session.color.rgb});
+        for (const auto &buzzer : session.triggers)
+        {
+            config.buzzers.emplace(buzzer, session.id);
+        }
         config.session_types.emplace(session.id, std::move(type));
     }
     config.countdown = event.countdown;

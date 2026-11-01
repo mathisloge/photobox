@@ -14,13 +14,16 @@ target_sources(
             BASE_DIRS Include
             FILES
                 Include/Pbox/Core/AsioExecutor.hpp
+                Include/Pbox/Core/Buzzer.hpp
                 Include/Pbox/Core/Camera.hpp
+                Include/Pbox/Core/CameraLight.hpp
                 Include/Pbox/Core/CameraSettings.hpp
                 Include/Pbox/Core/CaptureMode.hpp
                 Include/Pbox/Core/DeviceHealth.hpp
                 Include/Pbox/Core/DeviceSenders.hpp
                 Include/Pbox/Core/Executor.hpp
                 Include/Pbox/Core/GuestState.hpp
+                Include/Pbox/Core/Lights.hpp
                 Include/Pbox/Core/Photobox.hpp
                 Include/Pbox/Core/PhotoStorage.hpp
                 Include/Pbox/Core/Printer.hpp
@@ -29,7 +32,7 @@ target_sources(
                 Include/Pbox/Core/Scheduler.hpp
                 Include/Pbox/Core/Session.hpp
                 Include/Pbox/Core/StorageTarget.hpp
-    PRIVATE Source/AsioExecutor.cpp Source/Photobox.cpp
+    PRIVATE Source/AsioExecutor.cpp Source/Lights.cpp Source/Photobox.cpp
 )
 target_link_libraries(
     PhotoboxCore2
@@ -41,6 +44,7 @@ photobox_add_tests(
     CoreTests
     SOURCES
         Tests/AsioExecutor.test.cpp
+        Tests/Lights.test.cpp
         Tests/Photobox.test.cpp
         Tests/Scheduler.test.cpp
     LIBS Photobox::Core2 Photobox::TestSupport

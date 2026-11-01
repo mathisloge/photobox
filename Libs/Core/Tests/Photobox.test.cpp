@@ -41,7 +41,7 @@ struct Fixture
 
     Fixture()
     {
-        photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         photobox.setPreviewObserver([this](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
         manual.executor.runReady();
     }
@@ -140,7 +140,7 @@ TEST_CASE("the preview arrives before the state that names it", "[photobox]")
 {
     Fixture f;
     std::vector<bool> preview_known_when_named;
-    f.photobox.setObserver([&](const Pbox::GuestState &state) {
+    f.photobox.addObserver([&](const Pbox::GuestState &state) {
         if (state.session.preview_id.has_value())
         {
             preview_known_when_named.push_back(not f.previews.empty() and
@@ -222,7 +222,7 @@ TEST_CASE("shutting down mid-countdown is clean", "[photobox]")
             manual.runtime(),
             {.camera = camera},
             Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
-        photobox.setObserver([&](const Pbox::GuestState &) {
+        photobox.addObserver([&](const Pbox::GuestState &) {
             if (shut_down)
             {
                 ++calls_after_shutdown;
@@ -510,7 +510,7 @@ TEST_CASE("a photo that arrived before the camera was lost is kept", "[photobox]
     std::vector<Pbox::Preview> previews;
     std::optional<GuestScreen> screen;
     photobox.setPreviewObserver([&](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
-    photobox.setObserver([&](const Pbox::GuestState &state) { screen = state.screen; });
+    photobox.addObserver([&](const Pbox::GuestState &state) { screen = state.screen; });
     photobox.startSession("single");
     core.advanceBy(3s);
     camera.completeCapture(cameraPhoto());
@@ -531,7 +531,7 @@ TEST_CASE("a stale attempt does not touch the camera", "[photobox][recovery]")
     Fixture f;
     // The camera is lost while the countdown's last tick starts the capture,
     // before the attempt itself runs. A refusing camera must not end the wait.
-    f.photobox.setObserver([&](const Pbox::GuestState &state) {
+    f.photobox.addObserver([&](const Pbox::GuestState &state) {
         f.states.push_back(state);
         if (state.screen == GuestScreen::Capturing)
         {
@@ -806,7 +806,7 @@ struct ProbeBox
                     .wall_clock = [] { return kSessionStart; }},
                    probeConfig(log, {"a", "b"})}
     {
-        photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         manual.executor.runReady();
     }
     ProbeBox(const ProbeBox &) = delete;
@@ -856,7 +856,7 @@ TEST_CASE("presses and camera health reach the running session", "[photobox][ses
     Pbox::Testing::TestCamera camera;
     Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, probeConfig(log)};
     std::vector<Pbox::GuestState> states;
-    photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     manual.executor.runReady();
     photobox.press();
     manual.executor.runReady();
@@ -916,7 +916,7 @@ TEST_CASE("a session that cannot start leaves the box idle", "[photobox][session
     });
     Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, std::move(config)};
     std::vector<Pbox::GuestState> states;
-    photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     manual.executor.runReady();
     photobox.startSession("broken");
     manual.executor.runReady();
@@ -933,7 +933,7 @@ TEST_CASE("a session without a type cannot start", "[photobox][session]")
     Pbox::Testing::TestCamera camera;
     Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, {.sessions = {{.id = "nothing", .name = "Nothing"}}}};
     std::vector<Pbox::GuestState> states;
-    photobox.setObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
     manual.executor.runReady();
     photobox.startSession("nothing");
     manual.executor.runReady();
@@ -1185,5 +1185,66 @@ TEST_CASE("a photo kept on another thread is handed back on the core", "[photobo
     REQUIRE_FALSE(log.kept_back.has_value());
     manual.executor.runReady();
     REQUIRE(log.kept_back == std::vector<std::byte>(5, std::byte{0x17}));
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("a buzzer starts its session", "[photobox][buzzer]")
+{
+    ProbeLog log;
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    auto config = probeConfig(log, {"a", "b"});
+    config.buzzers = {{"button-1", "a"}, {"button-2", "b"}};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, std::move(config)};
+    std::vector<Pbox::GuestState> states;
+    photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    manual.executor.runReady();
+
+    photobox.pressBuzzer("nope");
+    manual.executor.runReady();
+    REQUIRE(states.back().screen == GuestScreen::Idle);
+    REQUIRE(log.calls.empty());
+
+    photobox.pressBuzzer("button-1");
+    manual.executor.runReady();
+    REQUIRE(states.back().active_session == "a");
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("a buzzer press is a trigger", "[photobox][buzzer]")
+{
+    ProbeLog log;
+    log.presenting = true;
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    auto config = probeConfig(log, {"a", "b"});
+    config.buzzers = {{"button-2", "b"}};
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, std::move(config)};
+    manual.executor.runReady();
+    photobox.startSession("a");
+    manual.executor.runReady();
+    photobox.pressBuzzer("button-2");
+    manual.executor.runReady();
+    REQUIRE(log.calls == std::vector<std::string>{"a:start", "a:makeWay", "b:start"});
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("every observer hears every state", "[photobox]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Photobox photobox{manual.runtime(),
+                            {.camera = camera},
+                            Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
+    std::vector<std::uint64_t> first;
+    std::vector<std::uint64_t> second;
+    photobox.addObserver([&](const Pbox::GuestState &state) { first.push_back(state.revision); });
+    photobox.addObserver([&](const Pbox::GuestState &state) { second.push_back(state.revision); });
+    manual.executor.runReady();
+    photobox.startSession("single");
+    manual.executor.runReady();
+    manual.executor.advanceBy(std::chrono::seconds{1});
+    REQUIRE(first.size() > 1);
+    REQUIRE(first == second);
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }

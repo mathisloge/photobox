@@ -79,7 +79,7 @@ struct Fixture
                    {.camera = camera, .printer = &printer, .storage = &storage},
                    std::move(config)}
     {
-        photobox.setObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         photobox.setPreviewObserver([this](Pbox::Preview preview) { previews.push_back(std::move(preview)); });
         settle();
     }
