@@ -49,7 +49,11 @@
           system = pkgs.stdenv.hostPlatform.system;
         in
         {
-          photobox = self.packages.${system}.default;
+          # The check builds and tests only the rewrite. The old tree goes at parity, and building it here doubled the
+          # time of every check. The package itself still ships the old app until then.
+          photobox = self.packages.${system}.default.overrideAttrs (old: {
+            cmakeFlags = old.cmakeFlags ++ [ (pkgs.lib.cmakeBool "PHOTOBOX_BUILD_LEGACY" false) ];
+          });
           devShell = self.devShells.${system}.default;
         }
       );
