@@ -380,7 +380,8 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveBox(BoxSett
         }
         return std::unexpected(std::move(problems));
     }
-    // The problem names the file that failed, so the admin can point at it.
+    // The message names the file that failed, so the admin can point at it. The problem is always box.json's,
+    // because that is what tells a caller that the box was not saved.
     auto failed = kBoxFile;
     try
     {
@@ -408,7 +409,9 @@ std::expected<void, std::vector<SettingsProblem>> SettingsStore::saveBox(BoxSett
     }
     catch (const fs::filesystem_error &error)
     {
-        return std::unexpected(std::vector{problemIn(failed, error.code().message())});
+        const auto reason = error.code().message();
+        return std::unexpected(std::vector{
+            problemIn(kBoxFile, failed == kBoxFile ? reason : std::format("{}: {}", failed.generic_string(), reason))});
     }
     box_ = std::move(box);
     box_broken_ = false;

@@ -374,3 +374,38 @@ TEST_CASE("the download address follows its port", "[admin][box]")
     box.setDownloadPort(9002);
     REQUIRE(box.downloadAddress() == QStringLiteral("http://192.168.4.1:80"));
 }
+
+TEST_CASE("a box that could not be saved stops the event too", "[admin][box]")
+{
+    AdminRig f;
+    // The folder stays, so the event's file cannot be made anew, which the box needs before it can name it.
+    std::filesystem::remove(f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id / "event.json");
+    auto &box = *f.admin.box();
+    box.setWifiEnabled(true);
+    box.setWifiSsid(QStringLiteral("Photobox"));
+    f.admin.setCountdown(5);
+    f.admin.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE_FALSE(saved.box.wifi.has_value());
+    REQUIRE(saved.event.countdown == std::chrono::seconds{3});
+    // Both drafts stay and the admin is told.
+    REQUIRE_FALSE(f.admin.problems().isEmpty());
+    REQUIRE(box.wifiSsid() == QStringLiteral("Photobox"));
+    REQUIRE(f.admin.countdown() == 5);
+}
+
+TEST_CASE("the tick replaces a broken event together with a box edit", "[admin][box]")
+{
+    AdminRig f{[](const std::filesystem::path &root) {
+        Pbox::Testing::writeText(root / "box.json", R"({"current_event": "fest"})");
+        Pbox::Testing::writeText(root / "events" / "fest" / "event.json", "{");
+    }};
+    REQUIRE(f.admin.eventBroken());
+    f.admin.box()->setWifiEnabled(true);
+    f.admin.box()->setWifiSsid(QStringLiteral("Photobox"));
+    f.admin.apply(true);
+    f.settle();
+    REQUIRE_FALSE(f.admin.eventBroken());
+    REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
+}

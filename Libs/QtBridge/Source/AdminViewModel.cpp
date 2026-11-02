@@ -462,7 +462,8 @@ void AdminViewModel::apply(bool replace_broken)
     auto box = box_.draft();
     // The PIN has its own way in, so the box keeps the one it has.
     box.admin_pin = saved_.box.admin_pin;
-    const bool event_changed = event != saved_.event;
+    // A broken event the admin allows to replace is written even without an edit.
+    const bool event_changed = event != saved_.event or (replace_broken and saved_.event_broken);
     run(Change::BoxThenEvent,
         controller_.applyBox(std::move(box), broken) |
             stdexec::let_value([&controller = controller_, event = std::move(event), broken, event_changed](
