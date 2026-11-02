@@ -298,6 +298,14 @@ TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")
                                      {"sessions[1].triggers[1]", "must not be empty"}});
 }
 
+TEST_CASE("a trigger listed twice says so", "[settings][validation][esphome]")
+{
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "a", .name = "A", .triggers = {"button-1", "button-1"}}};
+    REQUIRE(problemsOf(event) == std::vector<std::pair<std::string, std::string>>{
+                                     {"sessions[0].triggers[1]", "'button-1' is listed twice"}});
+}
+
 namespace
 {
 Pbox::BoxSettings withWifi(std::string ssid, std::string password)

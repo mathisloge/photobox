@@ -191,6 +191,8 @@ class AdminViewModel : public QObject
     };
 
     void reload();
+    /// Problems point at rows by their place, so a change to the rows makes them wrong.
+    void forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong);
     void run(Change change, ApplySender sender);
     void finished(Change change, std::vector<SettingsProblem> problems);
     void setProblems(std::vector<SettingsProblem> problems);

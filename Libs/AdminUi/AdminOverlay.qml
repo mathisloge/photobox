@@ -179,9 +179,14 @@ Popup {
                     enabled: !overlay.admin.busy
                     admin: overlay.admin
                 }
-                // The ESPHome, storage and camera pages, until they are there.
+                EspHomePage {
+                    objectName: "espHomePage"
+                    enabled: !overlay.admin.busy
+                    admin: overlay.admin
+                }
+                // The storage and camera pages, until they are there.
                 Repeater {
-                    model: 3
+                    model: 2
                     delegate: Label {
                         text: qsTr("Kommt bald")
                     }

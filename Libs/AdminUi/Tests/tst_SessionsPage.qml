@@ -19,6 +19,9 @@ TestCase {
         id: stubAdmin
         property var problems: []
         property var fieldProblems: ({})
+        property QtObject box: QtObject {
+            property var buzzerIds: ["buzzer-1", "buzzer-2"]
+        }
         property ListModel sessions: ListModel {
             function session(id, name) {
                 return { sessionId: id, name: name, color: "#c2185b", printMode: 1, maxCopies: 3, isCollage: false, templateFile: "" };
@@ -89,6 +92,29 @@ TestCase {
         tryCompare(list, "count", 1);
         compare(stubAdmin.sessions.get(0).sessionId, "collage");
         compare(rowButton(list, 0, "removeSession").enabled, false);
+    }
+
+    function test_a_sessions_buzzers_are_picked_from_the_boxs() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = findChild(page, "sessionList");
+        tryCompare(list, "count", 2);
+        const picks = rowButton(list, 1, "buzzerPicks");
+        verify(!!findChild(picks, "buzzer-buzzer-1"), "Object exists");
+        verify(!!findChild(picks, "buzzer-buzzer-2"), "Object exists");
+        compare(findChild(picks, "buzzer-buzzer-3"), null);
+    }
+
+    // The stub's list model keeps a list as rows, which is enough for a line per trigger.
+    function test_a_trigger_shows_its_problem() {
+        stubAdmin.sessions.clear();
+        const session = stubAdmin.sessions.session("single", "Einzelfoto");
+        session.triggers = [{ trigger: "buzzer-1" }];
+        stubAdmin.sessions.append(session);
+        stubAdmin.fieldProblems = { "sessions[0].triggers[0]": "'buzzer-1' already starts another session" };
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = findChild(page, "sessionList");
+        tryCompare(list, "count", 1);
+        compare(rowButton(list, 0, "triggerProblem").text, "'buzzer-1' already starts another session");
     }
 
     // A long template name gives way, so the buttons after it stay on the page.

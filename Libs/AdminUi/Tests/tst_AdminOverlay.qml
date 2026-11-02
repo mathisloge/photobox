@@ -42,6 +42,8 @@ TestCase {
             property var paperSizes: []
             property string paperSize: ""
             property string printerProblem: ""
+            property var buzzerIds: []
+            property ListModel esphome: ListModel {}
             function refreshAddresses() {}
             function refreshPrinters() {}
             function choosePaper(media) {}
@@ -55,7 +57,9 @@ TestCase {
         property var events: []
         property string currentEvent: ""
         property ListModel sessions: ListModel {}
-        property ListModel status: ListModel {}
+        property ListModel status: ListModel {
+            property var peripheralHealth: ({})
+        }
         property var logLines: []
         property int touches: 0
         property int applies: 0

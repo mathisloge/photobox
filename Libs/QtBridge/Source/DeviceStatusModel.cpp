@@ -44,6 +44,29 @@ bool sameDevices(const std::vector<DeviceStatus> &a, const std::vector<DeviceSta
 
 void DeviceStatusModel::setRows(std::vector<DeviceStatus> rows)
 {
+    replaceRows(std::move(rows));
+    QVariantMap health;
+    for (const auto &row : rows_)
+    {
+        if (row.kind == DeviceKind::Buzzer or row.kind == DeviceKind::CameraLight)
+        {
+            health.insert(QString::fromStdString(row.name), healthOf(row.health));
+        }
+    }
+    if (health != peripheral_health_)
+    {
+        peripheral_health_ = std::move(health);
+        Q_EMIT peripheralHealthChanged();
+    }
+}
+
+QVariantMap DeviceStatusModel::peripheralHealth() const
+{
+    return peripheral_health_;
+}
+
+void DeviceStatusModel::replaceRows(std::vector<DeviceStatus> rows)
+{
     if (not sameDevices(rows, rows_))
     {
         beginResetModel();

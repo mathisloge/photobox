@@ -101,6 +101,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
 {
     // Editing a device page counts as a touch, like editing the event.
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
+    // Sessions name their buzzers, so they follow what the ESPHome page does to them.
+    connect(box_.esphome(), &EspHomeModel::removed, &sessions_, &AdminSessionModel::dropTrigger);
+    connect(box_.esphome(), &EspHomeModel::renamed, &sessions_, &AdminSessionModel::renameTrigger);
     lock_tick_.setInterval(1s);
     connect(&lock_tick_, &QTimer::timeout, this, [this] {
         if (lockedSeconds() == 0)
@@ -121,15 +124,29 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     });
     // Problems point at rows by their place, so moving or removing a session makes them wrong.
     const auto forget_session_problems = [this] {
-        const auto at_a_row = [](const SettingsProblem &problem) { return problem.field.starts_with("sessions["); };
-        if (std::erase_if(saved_.problems, at_a_row) + std::erase_if(problems_, at_a_row) > 0)
-        {
-            problemsUpdated();
-        }
+        forgetProblemsWhere([](const SettingsProblem &problem) { return problem.field.starts_with("sessions["); });
     };
     connect(&sessions_, &QAbstractItemModel::rowsInserted, this, forget_session_problems);
     connect(&sessions_, &QAbstractItemModel::rowsRemoved, this, forget_session_problems);
     connect(&sessions_, &QAbstractItemModel::rowsMoved, this, forget_session_problems);
+    // A session's buzzers are told apart by their place too, so a new pick makes their problems wrong.
+    connect(&sessions_,
+            &QAbstractItemModel::dataChanged,
+            this,
+            [this](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
+                if (roles.contains(AdminSessionModel::TriggersRole))
+                {
+                    forgetProblemsWhere([](const SettingsProblem &problem) {
+                        return problem.field.starts_with("sessions[") and problem.field.contains(".triggers[");
+                    });
+                }
+            });
+    // The same goes for the ESPHome rows.
+    const auto forget_device_problems = [this] {
+        forgetProblemsWhere([](const SettingsProblem &problem) { return problem.field.starts_with("esphome["); });
+    };
+    connect(box_.esphome(), &QAbstractItemModel::rowsInserted, this, forget_device_problems);
+    connect(box_.esphome(), &QAbstractItemModel::rowsRemoved, this, forget_device_problems);
     status_.setRows(controller_.status());
     reload();
 }
@@ -557,6 +574,14 @@ void AdminViewModel::touch()
     if (unlocked_)
     {
         idle_.start();
+    }
+}
+
+void AdminViewModel::forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong)
+{
+    if (std::erase_if(saved_.problems, wrong) + std::erase_if(problems_, wrong) > 0)
+    {
+        problemsUpdated();
     }
 }
 

@@ -273,6 +273,7 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
     for (std::size_t i = 0; i < event.sessions.size(); ++i)
     {
         const auto &session = event.sessions[i];
+        std::set<std::string_view> own_triggers;
         if (session.id.empty())
         {
             add(problems, std::format("sessions[{}].id", i), "must not be empty");
@@ -305,6 +306,10 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
             else if (not isSafeId(trigger))
             {
                 add(problems, field, "may only use a-z, 0-9, - and _");
+            }
+            else if (not own_triggers.insert(trigger).second)
+            {
+                add(problems, field, std::format("'{}' is listed twice", trigger));
             }
             // A press must say which session to start, so a buzzer belongs to one session.
             else if (not triggers.insert(trigger).second)

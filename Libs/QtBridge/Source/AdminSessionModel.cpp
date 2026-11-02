@@ -97,6 +97,32 @@ void AdminSessionModel::move(int from, int to)
     endMoveRows();
 }
 
+void AdminSessionModel::dropTrigger(const std::string &buzzer_id)
+{
+    for (std::size_t row = 0; row < sessions_.size(); ++row)
+    {
+        if (std::erase(sessions_[row].triggers, buzzer_id) > 0)
+        {
+            const auto changed = index(static_cast<int>(row));
+            Q_EMIT dataChanged(changed, changed, {TriggersRole});
+        }
+    }
+}
+
+void AdminSessionModel::renameTrigger(const std::string &from, const std::string &to)
+{
+    for (std::size_t row = 0; row < sessions_.size(); ++row)
+    {
+        auto &triggers = sessions_[row].triggers;
+        if (std::ranges::contains(triggers, from))
+        {
+            std::ranges::replace(triggers, from, to);
+            const auto changed = index(static_cast<int>(row));
+            Q_EMIT dataChanged(changed, changed, {TriggersRole});
+        }
+    }
+}
+
 int AdminSessionModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : static_cast<int>(sessions_.size());

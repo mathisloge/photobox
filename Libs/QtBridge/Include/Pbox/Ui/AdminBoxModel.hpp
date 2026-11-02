@@ -5,12 +5,14 @@
 #pragma once
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <optional>
 #include <Pbox/Box/BoxController.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <exec/async_scope.hpp>
+#include "EspHomeModel.hpp"
 #include "GuiDispatcher.hpp"
 
 namespace Pbox::Ui
@@ -51,6 +53,10 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(QString paperSize READ paperSize NOTIFY paperSizeChanged FINAL)
     /// Why the paper sizes could not be read, or empty.
     Q_PROPERTY(QString printerProblem READ printerProblem NOTIFY printersChanged FINAL)
+    /// The buzzers and the light ring as edited.
+    Q_PROPERTY(Pbox::Ui::EspHomeModel *esphome READ esphome CONSTANT FINAL)
+    /// The ids of the buzzers as edited, which sessions pick from.
+    Q_PROPERTY(QStringList buzzerIds READ buzzerIds NOTIFY buzzerIdsChanged FINAL)
 
   public:
     explicit AdminBoxModel(BoxController &controller, QObject *parent = nullptr);
@@ -82,6 +88,8 @@ class AdminBoxModel : public QObject
     QVariantList paperSizes() const;
     QString paperSize() const;
     QString printerProblem() const;
+    EspHomeModel *esphome();
+    QStringList buzzerIds() const;
 
     /// Reads the box's addresses again, such as after a cable was plugged in.
     Q_INVOKABLE void refreshAddresses();
@@ -106,14 +114,19 @@ class AdminBoxModel : public QObject
     void addressesChanged();
     void printersChanged();
     void paperSizeChanged();
+    void buzzerIdsChanged();
 
   private:
+    void followBuzzers();
     void refreshPaper();
     void setQueues(std::vector<PrinterQueue> queues);
     void setPaper(std::vector<PaperSize> paper, QString problem);
 
     BoxController &controller_;
     GuiDispatcher dispatcher_;
+    EspHomeModel esphome_;
+    // Compared on every edit, so an edited address does not rebuild the buttons that pick buzzers.
+    QStringList buzzer_ids_;
     BoxSettings draft_;
     // Kept apart from the draft, so a switched off block keeps its fields.
     bool wifi_enabled_{false};

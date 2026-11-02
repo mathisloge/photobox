@@ -78,9 +78,15 @@ CameraLightEffect cameraLight(const GuestState &state)
         return CameraLightEffect::Countdown;
     case GuestScreen::Capturing:
         return CameraLightEffect::Capture;
-    default:
+    case GuestScreen::Idle:
+    case GuestScreen::Presentation:
+    case GuestScreen::WaitingForCamera:
+    case GuestScreen::ShotPreview:
+    case GuestScreen::WaitingForPress:
+    case GuestScreen::Processing:
         return CameraLightEffect::Off;
     }
+    return CameraLightEffect::Off;
 }
 
 LightDriver::LightDriver(std::vector<BuzzerLink> buzzers, CameraLight *camera_light)

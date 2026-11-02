@@ -16,7 +16,17 @@ AdminBoxModel::AdminBoxModel(BoxController &controller, QObject *parent)
     : QObject{parent}
     , controller_{controller}
     , dispatcher_{this}
-{}
+    , esphome_{this}
+{
+    const auto edited = [this] {
+        followBuzzers();
+        Q_EMIT draftChanged();
+    };
+    connect(&esphome_, &QAbstractItemModel::rowsInserted, this, edited);
+    connect(&esphome_, &QAbstractItemModel::rowsRemoved, this, edited);
+    connect(&esphome_, &QAbstractItemModel::dataChanged, this, edited);
+    connect(&esphome_, &QAbstractItemModel::modelReset, this, &AdminBoxModel::followBuzzers);
+}
 
 AdminBoxModel::~AdminBoxModel()
 {
@@ -331,9 +341,30 @@ void AdminBoxModel::choosePaper(const QString &media)
     Q_EMIT paperSizeChanged();
 }
 
+EspHomeModel *AdminBoxModel::esphome()
+{
+    return &esphome_;
+}
+
+QStringList AdminBoxModel::buzzerIds() const
+{
+    return buzzer_ids_;
+}
+
+void AdminBoxModel::followBuzzers()
+{
+    auto ids = esphome_.buzzerIds();
+    if (ids != buzzer_ids_)
+    {
+        buzzer_ids_ = std::move(ids);
+        Q_EMIT buzzerIdsChanged();
+    }
+}
+
 BoxSettings AdminBoxModel::draft() const
 {
     auto box = draft_;
+    box.esphome = esphome_.devices();
     box.wifi = wifi_enabled_ ? std::optional{wifi_} : std::nullopt;
     box.phone_download = download_enabled_ ? std::optional{download_} : std::nullopt;
     box.printer = printer_enabled_ ? std::optional{printer_} : std::nullopt;
@@ -349,6 +380,7 @@ void AdminBoxModel::reset(const BoxSettings &saved)
     download_ = saved.phone_download.value_or(PhoneDownloadSettings{});
     printer_enabled_ = saved.printer.has_value();
     printer_ = saved.printer.value_or(PrinterSettings{});
+    esphome_.setDevices(saved.esphome);
     // A paper size that was saved names its media, and the lists are read again when the page shows.
     const auto media = printer_.options.find("media");
     paper_media_ = media != printer_.options.end() ? media->second : std::string{};

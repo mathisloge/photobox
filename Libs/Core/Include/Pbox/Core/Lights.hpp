@@ -42,8 +42,13 @@ struct BuzzerLink
 class LightDriver
 {
   public:
+    /**
+     * @param buzzers The buzzers to light, each with the session it starts.
+     * @param camera_light The light ring, or null for a box without one.
+     */
     LightDriver(std::vector<BuzzerLink> buzzers, CameraLight *camera_light);
 
+    /// Shows what the new state means on every light whose effect changed. The first call lights them all.
     void apply(const GuestState &state);
 
   private:

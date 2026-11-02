@@ -130,6 +130,23 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: page.problem("sessions[" + row.index + "].max_copies")
             }
+            BuzzerPicks {
+                objectName: "buzzerPicks"
+                Layout.fillWidth: true
+                session: row.model
+                buzzerIds: page.admin.box.buzzerIds
+            }
+            // A problem points at a trigger by its place in the session's list.
+            Repeater {
+                model: row.model.triggers
+                delegate: FieldProblem {
+                    required property int index
+
+                    objectName: "triggerProblem"
+                    Layout.fillWidth: true
+                    text: page.problem("sessions[" + row.index + "].triggers[" + index + "]")
+                }
+            }
         }
     }
 

@@ -12,6 +12,8 @@ qt_add_qml_module(
     URI Photobox.Admin
     QML_FILES
         AdminOverlay.qml
+        BuzzerPicks.qml
+        EspHomePage.qml
         EventPage.qml
         FieldProblem.qml
         FilePickButton.qml

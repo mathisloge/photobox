@@ -32,6 +32,7 @@ class AdminSessionModel : public QAbstractListModel
         PrintModeRole,
         MaxCopiesRole,
         IsCollageRole,
+        /// The ids of the buzzers that start the session, as a QStringList.
         TriggersRole,
         /// The collage's template file, read-only here.
         TemplateRole,
@@ -46,6 +47,10 @@ class AdminSessionModel : public QAbstractListModel
     Q_INVOKABLE void add();
     Q_INVOKABLE void remove(int row);
     Q_INVOKABLE void move(int from, int to);
+    /// Takes a buzzer out of every session, such as when the buzzer goes from the box.
+    void dropTrigger(const std::string &buzzer_id);
+    /// Follows a buzzer whose id the admin changed before it was saved.
+    void renameTrigger(const std::string &from, const std::string &to);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;

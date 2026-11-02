@@ -4,6 +4,7 @@
 
 #pragma once
 #include <QAbstractListModel>
+#include <QVariantMap>
 #include <vector>
 #include <Pbox/Box/DeviceStatus.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -16,6 +17,8 @@ class DeviceStatusModel : public QAbstractListModel
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Provided by AdminViewModel")
+    /// The health of the buzzers and the light ring by id, as HealthRole gives it. Their ids are unique among them.
+    Q_PROPERTY(QVariantMap peripheralHealth READ peripheralHealth NOTIFY peripheralHealthChanged FINAL)
 
   public:
     enum Role
@@ -32,12 +35,19 @@ class DeviceStatusModel : public QAbstractListModel
 
     /// Changes only what changed, so the page does not flicker on every report.
     void setRows(std::vector<DeviceStatus> rows);
+    QVariantMap peripheralHealth() const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+  Q_SIGNALS:
+    void peripheralHealthChanged();
+
   private:
+    void replaceRows(std::vector<DeviceStatus> rows);
+
     std::vector<DeviceStatus> rows_;
+    QVariantMap peripheral_health_;
 };
 } // namespace Pbox::Ui
