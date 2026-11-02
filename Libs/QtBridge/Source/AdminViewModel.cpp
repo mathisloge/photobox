@@ -125,7 +125,10 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     controller_.setStatusObserver(
         [dispatcher = dispatcher_, this] { dispatcher.post([this] { status_.setRows(controller_.status()); }); });
     controller_.photobox().addObserver([dispatcher = dispatcher_, this](const GuestState &state) {
-        dispatcher.post([this, paused = state.paused] { setPaused(paused); });
+        dispatcher.post([this, paused = state.paused, health = state.camera_health] {
+            setPaused(paused);
+            followCamera(health);
+        });
     });
     // Problems point at rows by their place, so moving or removing a session makes them wrong.
     const auto forget_session_problems = [this] {
@@ -446,7 +449,8 @@ void AdminViewModel::apply(bool replace_broken)
     auto event = draft_;
     event.sessions = sessions_.sessions();
     const auto broken = brokenFile(replace_broken);
-    if (not box_.changed(saved_.box))
+    // A broken box.json the admin allows to replace is written even without an edit.
+    if (not box_.changed(saved_.box) and not(replace_broken and saved_.box_broken))
     {
         run(Change::Event, controller_.applyEvent(std::move(event), broken));
         return;
@@ -459,8 +463,11 @@ void AdminViewModel::apply(bool replace_broken)
         controller_.applyBox(std::move(box), broken) |
             stdexec::let_value([&controller = controller_, event = std::move(event), broken, event_changed](
                                    std::vector<SettingsProblem> problems) mutable -> ApplySender {
-                // A refused box stops here, so the event is not applied on top of it.
-                if (not problems.empty() or not event_changed)
+                // A refused box stops here, so the event is not applied on top of it. A saved box also reports
+                // what is wrong with the saved event, which this new event may just be fixing.
+                const bool refused = std::ranges::any_of(
+                    problems, [](const SettingsProblem &problem) { return problem.file == kBoxFile; });
+                if (refused or not event_changed)
                 {
                     return stdexec::just(std::move(problems));
                 }
@@ -814,7 +821,7 @@ void AdminViewModel::forgetProblemsWhere(const std::function<bool(const Settings
     }
 }
 
-void AdminViewModel::reload()
+void AdminViewModel::reload(BoxDraft box_draft)
 {
     // What the camera was given until now is saved or taken back.
     camera_.forgetChanges();
@@ -827,7 +834,14 @@ void AdminViewModel::reload()
     sessions_.setSessions(saved_.event.sessions);
     // The sessions model holds the edited list, so the draft keeps none that could be read by mistake.
     draft_.sessions.clear();
-    box_.reset(saved_.box);
+    if (box_draft == BoxDraft::Reset)
+    {
+        box_.reset(saved_.box);
+    }
+    else
+    {
+        box_.adoptSavedEvent(saved_.box);
+    }
     // The date field shows the saved date again, so its old mistake is gone.
     date_problem_.reset();
     Q_EMIT settingsChanged();
@@ -915,7 +929,9 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         {
             camera_.restore(snapshot.event.camera);
         }
-        reload();
+        // The box does not belong to an event, so what was typed for it stays when the event changes.
+        const bool keeps_box_draft = change == Change::OtherEvent and box_.changed(saved_.box);
+        reload(keeps_box_draft ? BoxDraft::Keep : BoxDraft::Reset);
     }
     else if (saved)
     {
@@ -963,6 +979,15 @@ void AdminViewModel::setBusy(bool busy)
         updateCameraHold();
         Q_EMIT busyChanged();
         Q_EMIT waitingForGuestsChanged();
+    }
+}
+
+void AdminViewModel::followCamera(DeviceHealth health)
+{
+    // Only the open menu shows the settings, and asking a camera during a session would take its time from the guests.
+    if (std::exchange(camera_health_, health) != health and unlocked_)
+    {
+        camera_.refresh();
     }
 }
 

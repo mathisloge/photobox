@@ -33,13 +33,22 @@ LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
     return readUploadQueue(in, event_folder, targets, forget);
 }
 
+bool photoIsGone(const std::filesystem::path &file)
+{
+    std::error_code error;
+    if (std::filesystem::is_regular_file(file, error))
+    {
+        return false;
+    }
+    return not error or error == std::errc::no_such_file_or_directory or error == std::errc::not_a_directory;
+}
+
 LoadedQueue readUploadQueue(std::istream &in,
                             const std::filesystem::path &event_folder,
                             const std::set<std::string> &targets,
                             const std::set<std::string> &forget)
 {
     LoadedQueue queue;
-    std::error_code error;
     std::string line;
     while (std::getline(in, line))
     {
@@ -59,7 +68,7 @@ LoadedQueue readUploadQueue(std::istream &in,
             ++queue.forgotten;
             continue;
         }
-        if (not std::filesystem::is_regular_file(event_folder / upload.file, error))
+        if (photoIsGone(event_folder / upload.file))
         {
             queue.notes.push_back(std::format(
                 "An upload of '{}' to '{}' was dropped, because the file is gone", upload.file, upload.target));

@@ -110,3 +110,23 @@ TEST_CASE("lines of a removed target are dropped", "[storage][queue]")
     REQUIRE(loaded.readable);
     REQUIRE(loaded.forgotten == 1);
 }
+
+TEST_CASE("a photo that cannot be looked at right now is not gone", "[storage][queue]")
+{
+    const Pbox::Testing::TempDir dir;
+    touch(dir.path() / "photos" / "a.jpg");
+    Pbox::saveUploadQueue(dir.path() / "uploads.txt", {{.target = "cloud", .file = "photos/a.jpg"}});
+    std::filesystem::permissions(dir.path() / "photos", std::filesystem::perms::none);
+    // Root may look anywhere, so nothing is hidden from it.
+    std::error_code hidden;
+    if (std::filesystem::exists(dir.path() / "photos" / "a.jpg", hidden))
+    {
+        std::filesystem::permissions(dir.path() / "photos", std::filesystem::perms::owner_all);
+        SKIP("The tests run as root, so nothing is hidden");
+    }
+    const auto loaded = Pbox::loadUploadQueue(dir.path() / "uploads.txt", dir.path(), {"cloud"});
+    std::filesystem::permissions(dir.path() / "photos", std::filesystem::perms::owner_all);
+    REQUIRE(loaded.uploads.size() == 1);
+    REQUIRE(Pbox::photoIsGone(dir.path() / "photos" / "b.jpg"));
+    REQUIRE_FALSE(Pbox::photoIsGone(dir.path() / "photos" / "a.jpg"));
+}

@@ -281,3 +281,96 @@ TEST_CASE("a discard reads the saved printer's sizes again", "[admin][box][print
     REQUIRE(box.printerDestination() == QStringLiteral("selphy"));
     REQUIRE(box.paperSizes().size() == 2);
 }
+
+TEST_CASE("a saved box with an old problem in the event still applies the new event", "[admin][box]")
+{
+    AdminRig f;
+    // The saved event names a template that cannot be read, which every save of the box reports again.
+    auto &sessions = *f.admin.sessions();
+    using Role = Pbox::Ui::AdminSessionModel::Role;
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("templates/gone.svg"), Role::TemplateRole));
+    REQUIRE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("a")}, Role::SlotsRole));
+    f.admin.apply();
+    f.settle();
+    REQUIRE_FALSE(f.admin.problems().isEmpty());
+    REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage.has_value());
+    REQUIRE(sessions.setData(sessions.index(0), QString{}, Role::TemplateRole));
+    f.admin.box()->setWifiEnabled(true);
+    f.admin.box()->setWifiSsid(QStringLiteral("Photobox"));
+    f.admin.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE(saved.box.wifi.has_value());
+    REQUIRE_FALSE(saved.event.sessions.front().collage.has_value());
+    REQUIRE(f.admin.problems().isEmpty());
+}
+
+TEST_CASE("another event keeps what was typed for the box", "[admin][box]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    box.setWifiEnabled(true);
+    box.setWifiSsid(QStringLiteral("Photobox"));
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    const auto moved = f.rig.controller.snapshot();
+    REQUIRE_FALSE(moved.box.wifi.has_value());
+    REQUIRE(box.wifiEnabled());
+    REQUIRE(box.wifiSsid() == QStringLiteral("Photobox"));
+    // Applying now saves it, and the box stays on the new event.
+    f.admin.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE(saved.box.wifi.has_value());
+    REQUIRE(saved.event_id == moved.event_id);
+    REQUIRE(saved.box.current_event == moved.box.current_event);
+}
+
+TEST_CASE("another event with no box edit rebuilds nothing more", "[admin][box]")
+{
+    AdminRig f;
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    const auto built = f.rig.fakes.built.size();
+    REQUIRE_FALSE(f.admin.box()->changed(f.rig.controller.snapshot().box));
+    f.admin.setCountdown(5);
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.rig.fakes.built.size() == built);
+}
+
+TEST_CASE("a broken box.json goes with the tick, even without an edit", "[admin][box]")
+{
+    AdminRig f{[](const std::filesystem::path &root) {
+        Pbox::Testing::writeText(root / "box.json",
+                                 R"({"admin_pin": "2468", "phone_download": {"address": "ftp://x"}})");
+    }};
+    REQUIRE(f.admin.unlock(QStringLiteral("2468")));
+    REQUIRE(f.admin.boxBroken());
+    f.admin.apply(false);
+    f.settle();
+    REQUIRE(f.admin.boxBroken());
+    f.admin.apply(true);
+    f.settle();
+    REQUIRE_FALSE(f.admin.boxBroken());
+    // The menu must still open with the PIN it had.
+    REQUIRE(f.rig.controller.snapshot().box.admin_pin == "2468");
+}
+
+TEST_CASE("the download address follows its port", "[admin][box]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    box.setDownloadPort(8080);
+    box.useAddress(QStringLiteral("192.168.4.1"));
+    REQUIRE(box.downloadAddress() == QStringLiteral("http://192.168.4.1:8080"));
+    box.setDownloadPort(9000);
+    REQUIRE(box.downloadAddress() == QStringLiteral("http://192.168.4.1:9000"));
+    // One typed by hand may lead through something that forwards, so it stays.
+    box.setDownloadAddress(QStringLiteral("http://fotos.local"));
+    box.setDownloadPort(9001);
+    REQUIRE(box.downloadAddress() == QStringLiteral("http://fotos.local"));
+    box.setDownloadAddress(QStringLiteral("http://192.168.4.1:80"));
+    box.setDownloadPort(9002);
+    REQUIRE(box.downloadAddress() == QStringLiteral("http://192.168.4.1:80"));
+}

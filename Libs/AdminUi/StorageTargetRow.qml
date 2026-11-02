@@ -19,7 +19,8 @@ ColumnLayout {
     required property string password
     required property string caFile
     required property bool saved
-    readonly property int waiting: row.admin.status.targetWaiting[row.targetId] ?? 0
+    // Empty for a target that does not run, such as one that is new or could not be built.
+    readonly property var waiting: row.admin.status.targetWaiting[row.targetId]
     property string copyProblem: ""
 
     signal removeAsked(int row, bool saved)
@@ -130,13 +131,14 @@ ColumnLayout {
         Label {
             objectName: "waiting"
             Layout.fillWidth: true
-            text: qsTr("%1 Fotos warten").arg(row.waiting)
+            text: row.waiting !== undefined ? qsTr("%1 Fotos warten").arg(row.waiting) : qsTr("Dieses Ziel arbeitet nicht, der Status sagt warum")
+            visible: row.saved
         }
         Button {
             objectName: "resend"
             text: qsTr("Erneut senden")
-            // A target that is not saved yet has no queue to add to.
-            enabled: row.saved
+            // A target that does not run has no queue to add to.
+            enabled: row.saved && row.waiting !== undefined
             onClicked: row.admin.box.storage.resend(row.index)
         }
     }

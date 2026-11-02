@@ -389,8 +389,7 @@ exec::task<void> EventStorage::runTarget(Target &target)
             co_return;
         }
         const auto file = next->second;
-        std::error_code missing;
-        if (not std::filesystem::is_regular_file(options_.event_folder / file, missing))
+        if (photoIsGone(options_.event_folder / file))
         {
             // A photo deleted by hand would otherwise hold up every photo behind it.
             LOG_WARNING(

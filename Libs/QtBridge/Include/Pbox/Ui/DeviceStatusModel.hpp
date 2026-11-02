@@ -19,7 +19,7 @@ class DeviceStatusModel : public QAbstractListModel
     QML_UNCREATABLE("Provided by AdminViewModel")
     /// The health of the buzzers and the light ring by id, as HealthRole gives it. Their ids are unique among them.
     Q_PROPERTY(QVariantMap peripheralHealth READ peripheralHealth NOTIFY peripheralHealthChanged FINAL)
-    /// How many photos wait for each storage target, by id.
+    /// How many photos wait for each storage target that runs, by id.
     Q_PROPERTY(QVariantMap targetWaiting READ targetWaiting NOTIFY targetWaitingChanged FINAL)
 
   public:

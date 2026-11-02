@@ -5,7 +5,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Asks before a storage target goes, because the photos waiting for it go too.
+// Asks before a storage target goes, because what still waits for it is not sent any more, in any event.
 Dialog {
     // The row to remove once the admin agrees.
     property int row: -1
@@ -20,6 +20,6 @@ Dialog {
 
     Label {
         wrapMode: Text.Wrap
-        text: qsTr("Wartende Fotos für dieses Ziel werden verworfen")
+        text: qsTr("Fotos, die in irgendeinem Event noch auf dieses Ziel warten, werden nicht mehr gesendet. Auf der Box bleiben sie.")
     }
 }

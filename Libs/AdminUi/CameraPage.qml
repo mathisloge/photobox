@@ -51,7 +51,7 @@ RowLayout {
             Layout.fillWidth: true
             text: page.camera.problem
         }
-        // A camera plugged in while the page shows says nothing, so the admin can ask again.
+        // The page follows the camera on its own. This is for a camera that answers differently without going away.
         Button {
             objectName: "refreshCamera"
             text: qsTr("Aktualisieren")

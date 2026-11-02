@@ -81,6 +81,12 @@ void CameraPageModel::endWrite()
 
 void CameraPageModel::refresh()
 {
+    setActionProblem({});
+    readSettings();
+}
+
+void CameraPageModel::readSettings()
+{
     if (camera_ == nullptr)
     {
         return;
@@ -102,7 +108,7 @@ void CameraPageModel::refresh()
             Q_EMIT stateChanged();
             if (std::exchange(read_again_, false))
             {
-                refresh();
+                readSettings();
             }
         },
         [this](Ended ended) {
@@ -111,7 +117,7 @@ void CameraPageModel::refresh()
             if (ended == Ended::Failed)
             {
                 connected_ = false;
-                read_problem_ = tr("Die Kamera antwortet nicht");
+                read_problem_ = tr("Keine Kamera verbunden");
                 setSettings({});
                 Q_EMIT stateChanged();
             }
@@ -142,7 +148,7 @@ void CameraPageModel::apply(const QString &id, const QString &value)
                 Q_EMIT applied(id, value);
             }
             endWrite();
-            refresh();
+            readSettings();
         },
         [this, id](Ended ended) {
             endWrite();
@@ -151,7 +157,7 @@ void CameraPageModel::apply(const QString &id, const QString &value)
                 setActionProblem(tr("Die Kamera hat den Wert für %1 nicht angenommen").arg(id));
                 // The page goes back to what the camera really has.
                 rows_outdated_ = true;
-                refresh();
+                readSettings();
             }
         });
 }
@@ -217,7 +223,7 @@ void CameraPageModel::applyNext(std::vector<std::pair<std::string, std::string>>
     {
         setActionProblem(failed ? tr("Die Kamera hat nicht alle Werte zurückgenommen") : QString{});
         endWrite();
-        refresh();
+        readSettings();
         return;
     }
     auto [id, value] = std::move(rest.back());

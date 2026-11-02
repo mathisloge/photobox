@@ -54,7 +54,7 @@ class CameraPageModel : public QObject
     /// Whether a value is on its way to the camera. Nothing else may change the draft until it has answered.
     bool writing() const;
 
-    /// Asks the camera for its settings again, such as when the page shows.
+    /// Asks the camera for its settings again, such as when the page shows. What went wrong before is forgotten.
     Q_INVOKABLE void refresh();
     /// Gives the camera a value. Says applied() once it took it. While held or writing it does nothing.
     Q_INVOKABLE void apply(const QString &id, const QString &value);
@@ -81,6 +81,7 @@ class CameraPageModel : public QObject
     void applied(const QString &id, const QString &value);
 
   private:
+    void readSettings();
     void setSettings(std::vector<CameraSetting> settings);
     void setActionProblem(QString problem);
     void applyNext(std::vector<std::pair<std::string, std::string>> rest, bool failed);

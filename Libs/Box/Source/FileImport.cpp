@@ -5,6 +5,7 @@
 #include "Pbox/Box/FileImport.hpp"
 #include <format>
 #include <system_error>
+#include <Pbox/Files/AtomicFile.hpp>
 
 namespace Pbox
 {
@@ -63,8 +64,11 @@ std::expected<fs::path, std::string> importFile(const fs::path &source, const fs
         // all. A folder that cannot keep rights, like a stick of its own, is no problem.
         std::error_code ignored;
         fs::permissions(temporary, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ignored);
+        // box.json may name this file right after, so it must not come back empty after a power cut.
+        syncFile(temporary);
         // Only the settings thread writes here, so nothing takes the free name between the check and the rename.
         fs::rename(temporary, into / name, error);
+        syncFolder(into);
     }
     if (error)
     {

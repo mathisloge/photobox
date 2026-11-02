@@ -33,6 +33,9 @@ void writeFileAtomically(const std::filesystem::path &file,
                          std::span<const std::byte> content,
                          std::filesystem::perms permissions = kSharedFile);
 
+/// Flushes a file's content to the disk, for one that is not written with writeFileAtomically(). Best effort.
+void syncFile(const std::filesystem::path &file) noexcept;
+
 /// Flushes a folder's entries to the disk, so a new file or folder in it survives a power cut. Best effort.
 void syncFolder(const std::filesystem::path &folder) noexcept;
 } // namespace Pbox

@@ -366,6 +366,60 @@ TEST_CASE("a camera that fails to answer gives an empty page and a problem", "[a
     REQUIRE(camera.problem().isEmpty());
 }
 
+TEST_CASE("the page follows a camera that goes and comes back", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    REQUIRE(camera.settings().size() == 2);
+
+    f.rig.camera_settings.fail_reads = true;
+    f.rig.camera.setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    REQUIRE(camera.settings().isEmpty());
+    REQUIRE_FALSE(camera.connected());
+    REQUIRE(camera.problem() == QStringLiteral("Keine Kamera verbunden"));
+
+    f.rig.camera_settings.fail_reads = false;
+    f.rig.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.settle();
+    REQUIRE(camera.settings().size() == 2);
+    REQUIRE(camera.connected());
+    REQUIRE(camera.problem().isEmpty());
+}
+
+TEST_CASE("a camera that comes back takes the old refusal with it", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    camera.apply(QStringLiteral("iso"), QStringLiteral("999"));
+    f.settle();
+    REQUIRE_FALSE(camera.problem().isEmpty());
+    f.rig.camera.setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    f.rig.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.settle();
+    REQUIRE(camera.problem().isEmpty());
+}
+
+TEST_CASE("a locked menu does not ask the camera when its health changes", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    f.admin.lock();
+    f.rig.camera.setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    f.rig.camera.setHealth(Pbox::DeviceHealth::Ok);
+    f.settle();
+    REQUIRE(camera.settings().isEmpty());
+}
+
 TEST_CASE("without camera settings the page says so", "[admin][camera]")
 {
     AdminRig f{{}, std::chrono::minutes{5}, false};

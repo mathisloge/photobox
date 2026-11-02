@@ -112,6 +112,8 @@ class AdminBoxModel : public QObject
     bool changed(const BoxSettings &saved) const;
     /// Takes the PIN that was just saved on its own, so the draft's other edits stay.
     void adoptSavedPin(const std::string &pin);
+    /// Takes the event the box now names and its PIN, so the draft's other edits stay and are not seen as a change.
+    void adoptSavedEvent(const BoxSettings &saved);
 
   Q_SIGNALS:
     void draftChanged();

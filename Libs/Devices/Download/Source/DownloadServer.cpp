@@ -139,9 +139,11 @@ exec::task<void> DownloadServer::Impl::acceptAll()
         if (connections >= options.max_connections)
         {
             boost::system::error_code ignored;
+            const auto peer = socket->remote_endpoint(ignored);
             LOG_TRACE_L1(logger_download(),
-                         "Turned away {} with {} connected",
-                         socket->remote_endpoint(ignored).address().to_string(),
+                         "Turned away {} port {} with {} connected",
+                         peer.address().to_string(),
+                         peer.port(),
                          connections);
             socket->close(ignored);
             continue;

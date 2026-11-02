@@ -117,10 +117,20 @@ int AdminBoxModel::downloadPort() const
 
 void AdminBoxModel::setDownloadPort(int port)
 {
-    if (std::exchange(download_.port, port) != port)
+    const int before = std::exchange(download_.port, port);
+    if (before == port)
     {
-        Q_EMIT draftChanged();
+        return;
     }
+    // An address on the old port would lead phones to nothing once the server moves. One on another port was typed
+    // on purpose, such as for something that forwards.
+    const auto old_suffix = std::format(":{}", before);
+    if (download_.address.ends_with(old_suffix))
+    {
+        download_.address.resize(download_.address.size() - old_suffix.size());
+        download_.address += std::format(":{}", port);
+    }
+    Q_EMIT draftChanged();
 }
 
 QVariantList AdminBoxModel::addresses() const
@@ -415,5 +425,11 @@ bool AdminBoxModel::changed(const BoxSettings &saved) const
 void AdminBoxModel::adoptSavedPin(const std::string &pin)
 {
     draft_.admin_pin = pin;
+}
+
+void AdminBoxModel::adoptSavedEvent(const BoxSettings &saved)
+{
+    draft_.current_event = saved.current_event;
+    draft_.admin_pin = saved.admin_pin;
 }
 } // namespace Pbox::Ui

@@ -140,4 +140,7 @@ TEST_CASE("the status gives each target's waiting photos by id", "[admin][storag
     status.setRows({{.name = "printer", .kind = Pbox::DeviceKind::Printer, .waiting = 9},
                     {.name = "nas", .kind = Pbox::DeviceKind::StorageTarget, .waiting = 2}});
     REQUIRE(changed.count() == 1);
+    // One that could not be built has no queue here.
+    status.setRows({{.name = "nas", .kind = Pbox::DeviceKind::StorageTarget, .health = Pbox::DeviceHealth::Error}});
+    REQUIRE(status.targetWaiting().isEmpty());
 }

@@ -20,6 +20,9 @@ struct QueuedUpload
     bool operator==(const QueuedUpload &) const = default;
 };
 
+/// Whether a queued photo is really gone. A glitch on a stick does not count, because the photo may still be there.
+bool photoIsGone(const std::filesystem::path &file);
+
 struct LoadedQueue
 {
     std::vector<QueuedUpload> uploads;

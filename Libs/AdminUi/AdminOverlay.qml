@@ -82,8 +82,8 @@ Popup {
                 visible: overlay.admin.waitingForGuests
                 text: qsTr("Wartet, bis die Gäste fertig sind …")
             }
-            // A broken file is kept until the admin allows replacing it. "Übernehmen" writes the event's file,
-            // the PIN and switching or creating an event write box.json.
+            // A broken file is kept until the admin allows replacing it. "Übernehmen" writes the event's file and
+            // box.json, the PIN and switching or creating an event write box.json.
             RowLayout {
                 objectName: "brokenBanner"
                 visible: overlay.admin.boxBroken || overlay.admin.eventBroken

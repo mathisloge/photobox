@@ -221,7 +221,13 @@ class AdminViewModel : public QObject
         BoxThenEvent,
     };
 
-    void reload();
+    /// Whether a reload starts the box's draft from what was saved or keeps what the admin typed.
+    enum class BoxDraft : std::uint8_t
+    {
+        Reset,
+        Keep,
+    };
+    void reload(BoxDraft box_draft = BoxDraft::Reset);
     void setImporting(bool importing);
     /// Problems point at rows by their place, so a change to the rows makes them wrong.
     void forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong);
@@ -233,6 +239,7 @@ class AdminViewModel : public QObject
     void problemsUpdated();
     void setBusy(bool busy);
     void updateCameraHold();
+    void followCamera(DeviceHealth health);
     enum class ChooseSlots : std::uint8_t
     {
         KeepChosen,
@@ -266,6 +273,7 @@ class AdminViewModel : public QObject
     int wrong_pins_{0};
     std::chrono::steady_clock::time_point locked_until_{};
     bool importing_{false};
+    DeviceHealth camera_health_{DeviceHealth::Connecting};
     CollagePreviewProvider *collage_previews_{nullptr};
     QString collage_session_;
     QString collage_preview_;

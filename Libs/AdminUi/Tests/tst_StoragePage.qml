@@ -56,6 +56,7 @@ TestCase {
     function init() {
         stubAdmin.fieldProblems = {};
         stubAdmin.refreshed = 0;
+        stubAdmin.status.targetWaiting = { "cloud": 3 };
         stubAdmin.importing = false;
         const targets = stubAdmin.box.storage;
         targets.resent = -1;
@@ -93,7 +94,14 @@ TestCase {
     function test_a_row_says_how_many_photos_wait() {
         const page = createTemporaryObject(pageComponent, testCase);
         compare(rowChild(page, 0, "waiting").text, "3 Fotos warten");
-        compare(rowChild(page, 1, "waiting").text, "0 Fotos warten");
+        compare(rowChild(page, 1, "waiting").visible, false);
+    }
+
+    function test_a_saved_target_that_does_not_run_says_so_and_sends_nothing() {
+        stubAdmin.status.targetWaiting = {};
+        const page = createTemporaryObject(pageComponent, testCase);
+        compare(rowChild(page, 0, "waiting").text, "Dieses Ziel arbeitet nicht, der Status sagt warum");
+        compare(rowChild(page, 0, "resend").enabled, false);
     }
 
     function test_the_waiting_photos_are_read_while_the_page_shows() {

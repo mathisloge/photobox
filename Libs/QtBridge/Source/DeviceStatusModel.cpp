@@ -53,7 +53,8 @@ void DeviceStatusModel::setRows(std::vector<DeviceStatus> rows)
         {
             health.insert(QString::fromStdString(row.name), healthOf(row.health));
         }
-        else if (row.kind == DeviceKind::StorageTarget)
+        // One that could not be built has no queue here, and the status page says why.
+        else if (row.kind == DeviceKind::StorageTarget and row.health != DeviceHealth::Error)
         {
             waiting.insert(QString::fromStdString(row.name), static_cast<qulonglong>(row.waiting));
         }

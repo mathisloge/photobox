@@ -130,6 +130,15 @@ void writeFileAtomically(const std::filesystem::path &file,
     syncFolder(file.has_parent_path() ? file.parent_path() : std::filesystem::path{"."});
 }
 
+void syncFile(const std::filesystem::path &file) noexcept
+{
+    const Descriptor descriptor{::open(file.c_str(), O_RDONLY | O_CLOEXEC)};
+    if (descriptor.get() >= 0)
+    {
+        ::fsync(descriptor.get());
+    }
+}
+
 void syncFolder(const std::filesystem::path &folder) noexcept
 {
     // The new content is complete on the disk already, so this only makes the

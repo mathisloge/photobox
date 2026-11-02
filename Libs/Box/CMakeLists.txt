@@ -39,6 +39,7 @@ target_link_libraries(
         Photobox::Download
         Photobox::Logging2
         Photobox::Net
+        Photobox::Files
 )
 
 photobox_add_tests(
