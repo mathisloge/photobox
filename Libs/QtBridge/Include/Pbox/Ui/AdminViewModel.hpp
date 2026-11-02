@@ -59,7 +59,7 @@ class AdminViewModel : public QObject
     /// True while box.json gives no PIN the pad can type. The menu stays shut until it is fixed by hand.
     Q_PROPERTY(bool repairNeeded READ repairNeeded NOTIFY settingsChanged FINAL)
     /// The event's own fields as edited.
-    Q_PROPERTY(Pbox::Ui::AdminEventModel *event READ event CONSTANT FINAL)
+    Q_PROPERTY(Pbox::Ui::AdminEventModel *event READ eventFields CONSTANT FINAL)
     Q_PROPERTY(Pbox::Ui::AdminSessionModel *sessions READ sessions CONSTANT FINAL)
     /// What the collage editor asks of the box.
     Q_PROPERTY(Pbox::Ui::CollageEditorModel *collage READ collage CONSTANT FINAL)
@@ -115,7 +115,8 @@ class AdminViewModel : public QObject
     bool boxBroken() const;
     bool eventBroken() const;
     bool repairNeeded() const;
-    AdminEventModel *event();
+    /// Named apart from QObject::event().
+    AdminEventModel *eventFields();
     AdminSessionModel *sessions();
     AdminBoxModel *box();
     QVariantList events() const;
@@ -154,7 +155,8 @@ class AdminViewModel : public QObject
     /**
      * Copies a file picked in Qt's file dialog to its place, so the settings that name it stay self-contained.
      *
-     * @param place 0 for a collage template into the event, 1 for a certificate into the box's data folder.
+     * @param place 0 for a collage template into the event, 1 for a certificate into the box's data folder, 2 for a
+     * font into the event.
      * Says imported() or importFailed() once done. A locked menu copies nothing.
      */
     Q_INVOKABLE void importFile(const QUrl &file, int place);

@@ -11,7 +11,7 @@ Button {
     id: button
 
     required property var admin
-    // 0 for a collage template, 1 for a certificate, as AdminViewModel.importFile() takes it.
+    // 0 for a collage template, 1 for a certificate, 2 for a font, as AdminViewModel.importFile() takes it.
     property int place: 0
     property list<string> nameFilters
     // The admin answers every page the same way, so each button only listens for the file it asked for.

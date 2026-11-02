@@ -183,7 +183,7 @@ TEST_CASE("a running change allows no new value", "[admin][camera]")
     auto &camera = *f.admin.camera();
     camera.refresh();
     f.settle();
-    f.admin.event()->setCountdown(5);
+    f.admin.eventFields()->setCountdown(5);
     f.admin.apply();
     REQUIRE(f.admin.busy());
     camera.apply(QStringLiteral("iso"), QStringLiteral("400"));

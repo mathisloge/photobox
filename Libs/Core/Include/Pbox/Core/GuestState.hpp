@@ -19,6 +19,20 @@ struct SessionDescription
     std::string id;
     std::string name;
     std::uint32_t color_rgb{};
+    /// Whether a buzzer on the box starts this session, so guests can be told about it.
+    bool has_buzzer{false};
+};
+
+/// How the current event looks to guests. The colours are 0xRRGGBB.
+struct GuestLook
+{
+    std::string event_name{};
+    std::uint32_t paper_rgb{0xF2E9DC};
+    std::uint32_t ink_rgb{0x2B1D17};
+    std::uint32_t accent_rgb{0xC2185B};
+    /// The event's own font file as a full path, or empty for the box's own.
+    std::string title_font{};
+    bool operator==(const GuestLook &) const = default;
 };
 
 /// Which screen guests see. A session picks the screens that fit its own flow.
@@ -95,6 +109,7 @@ struct GuestState
 {
     GuestScreen screen{GuestScreen::Idle};
     std::vector<SessionDescription> sessions;
+    GuestLook look{};
     std::optional<std::string> active_session;
     /// What the running session shows, passed on as it is. Reset to its defaults while idle, where only screen counts.
     SessionView session{};

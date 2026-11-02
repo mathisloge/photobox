@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <Pbox/Settings/PhotoboxConfig.hpp>
 #include <Pbox/Settings/SettingsStore.hpp>
 #include <Pbox/Testing/TempDir.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -718,4 +719,64 @@ TEST_CASE("a disk error saving the box is a problem, not a throw", "[settings][s
     const auto saved = store.saveBox(store.box());
     REQUIRE_FALSE(saved.has_value());
     REQUIRE(saved.error().front().file == "box.json");
+}
+
+TEST_CASE("a new event keeps working collages and its look", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    auto event = store.event();
+    event.sessions.front().collage = Pbox::CollageSettings{.template_file = "templates/a.svg", .slots = {"a"}};
+    event.theme.title_font = "fonts/schoen.ttf";
+    REQUIRE(store.saveEvent(event, Pbox::BrokenFile::Keep).has_value());
+    const auto from = store.eventFolder();
+    fs::create_directories(from / "templates");
+    fs::create_directories(from / "fonts");
+    writeText(
+        from / "templates" / "a.svg",
+        R"(<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"><image id="a" width="5" height="5"/></svg>)");
+    writeText(from / "fonts" / "schoen.ttf", "font");
+    const auto created = store.createEvent("Neu", std::nullopt);
+    REQUIRE(created.has_value());
+    const auto to = store.eventFolder();
+    REQUIRE(to != from);
+    REQUIRE(fs::is_regular_file(to / "templates" / "a.svg"));
+    REQUIRE(fs::is_regular_file(to / "fonts" / "schoen.ttf"));
+    REQUIRE(store.event().theme == event.theme);
+    const auto prepared = Pbox::toPhotoboxConfig(store.event(), to, {1280, 720});
+    REQUIRE(prepared.problems.empty());
+    REQUIRE(prepared.config.look.title_font == (to / "fonts" / "schoen.ttf").string());
+}
+
+TEST_CASE("a new event without such folders has none", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    REQUIRE(store.createEvent("Neu", std::nullopt).has_value());
+    REQUIRE_FALSE(fs::exists(store.eventFolder() / "templates"));
+    REQUIRE_FALSE(fs::exists(store.eventFolder() / "fonts"));
+}
+
+TEST_CASE("a new event survives a template folder that cannot be copied", "[settings][store]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::SettingsStore store{dir.path()};
+    const auto from = store.eventFolder();
+    const auto templates = from / "templates";
+    fs::create_directories(templates);
+    writeText(templates / "a.svg", "<svg/>");
+    fs::permissions(templates, fs::perms::none);
+    std::error_code hidden;
+    // Root may read anything, so nothing would stop the copy there.
+    if (fs::exists(templates / "a.svg", hidden))
+    {
+        fs::permissions(templates, fs::perms::owner_all);
+        SKIP("The tests run as root, so nothing is unreadable");
+    }
+    const auto events_before = store.events().size();
+    const auto created = store.createEvent("Neu", std::nullopt);
+    fs::permissions(templates, fs::perms::owner_all);
+    REQUIRE_FALSE(created.has_value());
+    REQUIRE(store.events().size() == events_before);
+    REQUIRE(store.eventFolder() == from);
 }

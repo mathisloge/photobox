@@ -85,6 +85,8 @@ enum class ImportPlace : std::uint8_t
     Templates,
     /// Certificates for storage targets, into the data folder's "certificates" folder, because they belong to the box.
     Certificates,
+    /// Fonts for the event's look, into the event's "fonts" folder.
+    Fonts,
 };
 
 /// Completes with the printers the admin can choose from.

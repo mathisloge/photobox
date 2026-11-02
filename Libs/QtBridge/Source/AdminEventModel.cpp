@@ -172,6 +172,63 @@ void AdminEventModel::setNextShotTimeout(int seconds)
     setSeconds(draft_.next_shot_timeout, seconds);
 }
 
+void AdminEventModel::setColor(Color &field, const QColor &color)
+{
+    Q_EMIT touched();
+    const Color wanted{color.rgb() & 0xFFFFFFu};
+    if (std::exchange(field, wanted) != wanted)
+    {
+        Q_EMIT changed();
+    }
+}
+
+QColor AdminEventModel::paperColor() const
+{
+    return QColor::fromRgb(draft_.theme.paper.rgb);
+}
+
+void AdminEventModel::setPaperColor(const QColor &color)
+{
+    setColor(draft_.theme.paper, color);
+}
+
+QColor AdminEventModel::inkColor() const
+{
+    return QColor::fromRgb(draft_.theme.ink.rgb);
+}
+
+void AdminEventModel::setInkColor(const QColor &color)
+{
+    setColor(draft_.theme.ink, color);
+}
+
+QColor AdminEventModel::accentColor() const
+{
+    return QColor::fromRgb(draft_.theme.accent.rgb);
+}
+
+void AdminEventModel::setAccentColor(const QColor &color)
+{
+    setColor(draft_.theme.accent, color);
+}
+
+QString AdminEventModel::titleFont() const
+{
+    const auto &file = draft_.theme.title_font;
+    return file.has_value() ? QString::fromStdString(file->generic_string()) : QString{};
+}
+
+void AdminEventModel::setTitleFont(const QString &file)
+{
+    Q_EMIT touched();
+    // No file means the box's own font, which the settings say by having none.
+    const auto wanted = file.isEmpty() ? std::nullopt : std::optional<std::filesystem::path>{file.toStdString()};
+    if (std::exchange(draft_.theme.title_font, wanted) != wanted)
+    {
+        Q_EMIT changed();
+    }
+}
+
 const EventSettings &AdminEventModel::draft() const noexcept
 {
     return draft_;

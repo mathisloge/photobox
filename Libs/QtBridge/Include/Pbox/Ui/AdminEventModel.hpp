@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <QColor>
 #include <QObject>
 #include <QString>
 #include <chrono>
@@ -39,6 +40,11 @@ class AdminEventModel : public QObject
     Q_PROPERTY(int shotPreviewDuration READ shotPreviewDuration WRITE setShotPreviewDuration NOTIFY changed FINAL)
     /// How long a manual collage waits for the next press before it ends.
     Q_PROPERTY(int nextShotTimeout READ nextShotTimeout WRITE setNextShotTimeout NOTIFY changed FINAL)
+    Q_PROPERTY(QColor paperColor READ paperColor WRITE setPaperColor NOTIFY changed FINAL)
+    Q_PROPERTY(QColor inkColor READ inkColor WRITE setInkColor NOTIFY changed FINAL)
+    Q_PROPERTY(QColor accentColor READ accentColor WRITE setAccentColor NOTIFY changed FINAL)
+    /// The font file for the event's name, relative to the event folder, or empty for the box's own.
+    Q_PROPERTY(QString titleFont READ titleFont WRITE setTitleFont NOTIFY changed FINAL)
 
   public:
     using QObject::QObject;
@@ -59,6 +65,14 @@ class AdminEventModel : public QObject
     void setShotPreviewDuration(int seconds);
     int nextShotTimeout() const;
     void setNextShotTimeout(int seconds);
+    QColor paperColor() const;
+    void setPaperColor(const QColor &color);
+    QColor inkColor() const;
+    void setInkColor(const QColor &color);
+    QColor accentColor() const;
+    void setAccentColor(const QColor &color);
+    QString titleFont() const;
+    void setTitleFont(const QString &file);
 
     /// The event as edited, without its sessions, which have a model of their own.
     const EventSettings &draft() const noexcept;
@@ -86,6 +100,7 @@ class AdminEventModel : public QObject
 
   private:
     void setSeconds(std::chrono::seconds &field, int seconds);
+    void setColor(Color &field, const QColor &color);
 
     EventSettings draft_;
     // Kept apart, so nothing is applied while it stands.

@@ -31,6 +31,7 @@ namespace Pbox
 struct PhotoboxConfig
 {
     std::vector<SessionDescription> sessions;
+    GuestLook look{};
     std::chrono::seconds countdown{3};
     std::chrono::seconds preview_duration{6};
     /// How long the result stays at least while guests can download it.

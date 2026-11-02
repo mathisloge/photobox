@@ -43,6 +43,19 @@ SettingsProblem busyProblem()
             .message = "another change is still being applied, try again once it is done"};
 }
 
+ImportPlace importPlaceFrom(int place)
+{
+    switch (place)
+    {
+    case 1:
+        return ImportPlace::Certificates;
+    case 2:
+        return ImportPlace::Fonts;
+    default:
+        return ImportPlace::Templates;
+    }
+}
+
 BrokenFile brokenFile(bool replace)
 {
     if (replace)
@@ -190,7 +203,7 @@ bool AdminViewModel::boxBroken() const
     return saved_.box_broken;
 }
 
-AdminEventModel *AdminViewModel::event()
+AdminEventModel *AdminViewModel::eventFields()
 {
     return &event_;
 }
@@ -426,7 +439,7 @@ void AdminViewModel::importFile(const QUrl &file, int place)
     {
         return;
     }
-    if (place != 0 and place != 1)
+    if (place < 0 or place > 2)
     {
         Q_EMIT importFailed(tr("Für diese Datei gibt es keinen Platz"));
         return;
@@ -436,7 +449,7 @@ void AdminViewModel::importFile(const QUrl &file, int place)
         Q_EMIT importFailed(tr("Die Datei liegt nicht auf dieser Box"));
         return;
     }
-    const auto where = place == 1 ? ImportPlace::Certificates : ImportPlace::Templates;
+    const auto where = importPlaceFrom(place);
     setImporting(true);
     spawnOnGui(
         scope_,

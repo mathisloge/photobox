@@ -18,7 +18,10 @@ qt_add_qml_module(
         PreviewScreen.qml
         PrintBlock.qml
         ShotStatus.qml
+        Theme.qml
         WaitingOverlay.qml
+    RESOURCES
+        Fonts/GreatVibes-Regular.ttf
     IMPORTS TARGET PhotoboxQtBridge TARGET PhotoboxAdminUi
 )
 add_library(Photobox::GuestUiPlugin ALIAS PhotoboxGuestUiplugin)

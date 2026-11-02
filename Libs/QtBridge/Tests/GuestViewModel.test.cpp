@@ -404,3 +404,23 @@ TEST_CASE("without Wi-Fi only the download code is offered", "[viewmodel][phone]
     REQUIRE(f.view_model.wifiQrSource().isEmpty());
     REQUIRE_FALSE(f.view_model.downloadQrSource().isEmpty());
 }
+
+TEST_CASE("the look and the buzzers reach the screens", "[viewmodel]")
+{
+    Fixture f;
+    REQUIRE(f.view_model.titleFont().isEmpty());
+    REQUIRE_FALSE(f.view_model.anyBuzzer());
+    QSignalSpy look{&f.view_model, &GuestViewModel::lookChanged};
+    QSignalSpy buzzers{&f.view_model, &GuestViewModel::anyBuzzerChanged};
+    Pbox::PhotoboxConfig config;
+    config.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B, .has_buzzer = true}};
+    config.look = {.event_name = "Anna & Ben", .paper_rgb = 0x112233, .title_font = "/data/fonts/schoen.ttf"};
+    f.photobox.configure(Pbox::Testing::withSingleSessions(std::move(config)));
+    f.settle();
+    REQUIRE(look.count() == 1);
+    REQUIRE(buzzers.count() == 1);
+    REQUIRE(f.view_model.anyBuzzer());
+    REQUIRE(f.view_model.eventName() == QStringLiteral("Anna & Ben"));
+    REQUIRE(f.view_model.paperColor() == QColor{0x11, 0x22, 0x33});
+    REQUIRE(f.view_model.titleFont() == QUrl::fromLocalFile(QStringLiteral("/data/fonts/schoen.ttf")));
+}

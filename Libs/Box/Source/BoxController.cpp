@@ -393,14 +393,32 @@ PaperSender BoxController::paperSizes(std::string destination)
                        }));
 }
 
+namespace
+{
+// What belongs to the event travels with its folder, and what belongs to the box stays with the box.
+std::pair<std::filesystem::path, std::filesystem::path> importTarget(ImportPlace place,
+                                                                     const std::filesystem::path &event_folder,
+                                                                     const std::filesystem::path &data_folder)
+{
+    switch (place)
+    {
+    case ImportPlace::Templates:
+        return {"templates", event_folder};
+    case ImportPlace::Certificates:
+        return {"certificates", data_folder};
+    case ImportPlace::Fonts:
+        return {"fonts", event_folder};
+    }
+    return {"templates", event_folder};
+}
+} // namespace
+
 ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace place)
 {
     return scope_.nest(
         stdexec::schedule(options_.settings_thread) |
         stdexec::then([this, source = std::move(source), place]() -> std::expected<std::filesystem::path, std::string> {
-            const bool is_template = place == ImportPlace::Templates;
-            const std::filesystem::path folder_name = is_template ? "templates" : "certificates";
-            const auto base = is_template ? store_.eventFolder() : options_.data_folder;
+            const auto [folder_name, base] = importTarget(place, store_.eventFolder(), options_.data_folder);
             auto imported = Pbox::importFile(source, base / folder_name);
             if (not imported)
             {
@@ -468,6 +486,15 @@ PreparedEvent BoxController::prepare(const BuiltDevices &devices) const
     }
     // The Wi-Fi belongs to the box, not the event, so every config gets it again.
     prepared.config.wifi_join = devices.wifi_join;
+    // A session may name a buzzer the box does not have, and that one starts nothing.
+    for (const auto &[id, buzzer] : devices.buzzers)
+    {
+        const auto session = prepared.config.buzzers.find(id);
+        if (session != prepared.config.buzzers.end())
+        {
+            std::ranges::find(prepared.config.sessions, session->second, &SessionDescription::id)->has_buzzer = true;
+        }
+    }
     return prepared;
 }
 

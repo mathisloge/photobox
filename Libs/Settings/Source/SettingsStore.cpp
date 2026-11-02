@@ -113,6 +113,19 @@ void forgetProblemsOf(std::vector<SettingsProblem> &problems, const fs::path &fi
 {
     std::erase_if(problems, [&](const SettingsProblem &problem) { return problem.file == file; });
 }
+// The sessions and the look name these by a relative path, so a new event needs its own copies to stay self-contained.
+void copyEventFiles(const fs::path &from, const fs::path &to)
+{
+    for (const auto *folder : {"templates", "fonts"})
+    {
+        if (fs::exists(from / folder))
+        {
+            // Made first, because a copy takes over the source's rights, and a failure must be able to clean up.
+            fs::create_directories(to / folder);
+            fs::copy(from / folder, to / folder, fs::copy_options::recursive);
+        }
+    }
+}
 } // namespace
 
 SettingsStore::SettingsStore(std::filesystem::path root)
@@ -529,6 +542,7 @@ std::expected<std::string, std::vector<SettingsProblem>> SettingsStore::createEv
         auto failed = relativeEventFile(id);
         try
         {
+            copyEventFiles(eventFolder(), folder);
             writeFileAtomically(eventFile(id), toJson(event));
             syncFolder(root_ / kEventsFolder);
             failed = kBoxFile;

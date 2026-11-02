@@ -81,6 +81,10 @@ TestCase {
             property int downloadDuration: 45
             property int shotPreviewDuration: 2
             property int nextShotTimeout: 60
+            property color paperColor: "#f2e9dc"
+            property color inkColor: "#2b1d17"
+            property color accentColor: "#c2185b"
+            property string titleFont: ""
         }
         property var events: []
         property string currentEvent: ""

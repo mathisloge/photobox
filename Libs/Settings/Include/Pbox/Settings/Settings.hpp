@@ -57,11 +57,23 @@ struct SessionSettings
     bool operator==(const SessionSettings &) const = default;
 };
 
+/// How an event looks to guests.
+struct EventTheme
+{
+    Color paper{0xF2E9DC};
+    Color ink{0x2B1D17};
+    Color accent{0xC2185B};
+    /// The script font for the event's name, relative to the event folder. Without one the box's own is used.
+    std::optional<std::filesystem::path> title_font{};
+    bool operator==(const EventTheme &) const = default;
+};
+
 /// Everything that belongs to one occasion. Each event has its own folder.
 struct EventSettings
 {
     std::string name{"Mein Event"};
     std::optional<std::chrono::year_month_day> date;
+    EventTheme theme{};
     std::chrono::seconds countdown{3};
     std::chrono::seconds preview_duration{6};
     /// How long the result stays at least while guests can download it, which takes them two scans.

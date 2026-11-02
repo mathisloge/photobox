@@ -259,6 +259,14 @@ std::vector<SettingsProblem> validate(const EventSettings &event)
     std::vector<SettingsProblem> problems;
 
     requireText(problems, "name", event.name);
+    if (event.theme.title_font.has_value())
+    {
+        requireText(problems, "theme.title_font", event.theme.title_font->generic_string());
+        if (not staysInsideItsFolder(*event.theme.title_font))
+        {
+            add(problems, "theme.title_font", "must be a file inside the event folder");
+        }
+    }
     // The file format writes four-digit years, so other years would not load again.
     if (event.date.has_value() and
         (not event.date->ok() or int{event.date->year()} < 0 or int{event.date->year()} > 9999))

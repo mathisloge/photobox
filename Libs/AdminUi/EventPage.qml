@@ -169,6 +169,17 @@ ScrollView {
             Layout.fillWidth: true
         }
 
+        ThemeFields {
+            objectName: "themeFields"
+            Layout.fillWidth: true
+            admin: page.admin
+            fontProblem: page.problem("theme.title_font")
+        }
+
+        MenuSeparator {
+            Layout.fillWidth: true
+        }
+
         Label {
             text: qsTr("Anderes Event")
         }

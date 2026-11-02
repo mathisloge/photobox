@@ -74,6 +74,12 @@ PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem
         }
         config.session_types.emplace(session.id, std::move(type));
     }
+    config.look = {.event_name = event.name,
+                   .paper_rgb = event.theme.paper.rgb,
+                   .ink_rgb = event.theme.ink.rgb,
+                   .accent_rgb = event.theme.accent.rgb,
+                   .title_font = event.theme.title_font.has_value() ? (event_folder / *event.theme.title_font).string()
+                                                                    : std::string{}};
     config.countdown = event.countdown;
     config.preview_duration = event.preview_duration;
     config.download_duration = event.download_duration;

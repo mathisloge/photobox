@@ -264,6 +264,7 @@ Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig conf
     , config_{std::move(config)}
 {
     state_.sessions = config_.sessions;
+    state_.look = config_.look;
     // Nothing else runs yet, so the lights may start from the first state here.
     lights_->apply(state_);
     // The camera reports right away and then from its own thread. Once the box
@@ -352,6 +353,7 @@ void Photobox::applyConfig(PhotoboxConfig config)
 {
     config_ = std::move(config);
     state_.sessions = config_.sessions;
+    state_.look = config_.look;
 }
 
 void Photobox::addObserver(StateObserver observer)

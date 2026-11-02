@@ -515,3 +515,37 @@ TEST_CASE("a broken template is a problem, not a throw", "[box][collage]")
     REQUIRE_FALSE(unknown.has_value());
     REQUIRE(unknown.error().contains("nope"));
 }
+
+TEST_CASE("a session says whether it has a buzzer the box really has", "[box]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+                          writeText(root / "box.json", R"({"current_event": "fest"})");
+                          writeText(root / "events" / "fest" / "event.json",
+                                    R"({"sessions": [{"id": "a", "name": "A", "triggers": ["button-1"]},
+                                                     {"id": "b", "name": "B", "triggers": ["gone"]},
+                                                     {"id": "c", "name": "C"}]})");
+                      },
+                      {"button-1"}};
+    Pbox::GuestState seen;
+    rig.controller.photobox().addObserver([&](const Pbox::GuestState &state) { seen = state; });
+    rig.settle();
+    REQUIRE(seen.sessions.size() == 3);
+    REQUIRE(seen.sessions[0].has_buzzer);
+    REQUIRE_FALSE(seen.sessions[1].has_buzzer);
+    REQUIRE_FALSE(seen.sessions[2].has_buzzer);
+}
+
+TEST_CASE("the look reaches guests", "[box]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "fest"})");
+        writeText(root / "events" / "fest" / "event.json",
+                  R"({"name": "Anna & Ben", "theme": {"paper": "#112233", "title_font": "fonts/schoen.ttf"}})");
+    }};
+    Pbox::GuestState seen;
+    rig.controller.photobox().addObserver([&](const Pbox::GuestState &state) { seen = state; });
+    rig.settle();
+    REQUIRE(seen.look.event_name == "Anna & Ben");
+    REQUIRE(seen.look.paper_rgb == 0x112233);
+    REQUIRE(seen.look.title_font == (rig.dir.path() / "events" / "fest" / "fonts" / "schoen.ttf").string());
+}

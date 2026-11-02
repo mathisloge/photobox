@@ -19,6 +19,11 @@ TestCase {
         id: stubAdmin
         property var problems: []
         property var fieldProblems: ({})
+        property url stickFolder: "file:///media"
+        property bool importing: false
+        signal imported(string relative_path, int place)
+        signal importFailed(string message)
+        function importFile(file, place) {}
         property QtObject event: QtObject {
             property string name: "Hochzeit"
             property string date: "2026-11-14"
@@ -28,6 +33,10 @@ TestCase {
             property int downloadDuration: 45
             property int shotPreviewDuration: 2
             property int nextShotTimeout: 60
+            property color paperColor: "#f2e9dc"
+            property color inkColor: "#2b1d17"
+            property color accentColor: "#c2185b"
+            property string titleFont: ""
         }
         property var events: [{ id: "fest", name: "Fest", date: "" }, { id: "hochzeit", name: "Hochzeit", date: "2026-11-14" }]
         property string currentEvent: "hochzeit"
@@ -69,6 +78,11 @@ TestCase {
         events.currentIndex = 0;
         const switchButton = findChild(page, "switchEvent");
         compare(switchButton.enabled, true);
+        // The page is longer than the screen, so the admin scrolls down to this.
+        const flickable = page.contentItem;
+        waitForItemPolished(page);
+        flickable.contentY = flickable.contentHeight - flickable.height;
+        waitForItemPolished(page);
         mouseClick(switchButton);
         tryCompare(stubAdmin, "switchedTo", "fest");
     }

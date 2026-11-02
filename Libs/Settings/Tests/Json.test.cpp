@@ -334,3 +334,21 @@ TEST_CASE("sessions list their buzzers", "[settings][json][esphome]")
     REQUIRE(old.has_value());
     REQUIRE(old->sessions.front().triggers.empty());
 }
+
+TEST_CASE("the theme round-trips", "[settings][json]")
+{
+    Pbox::EventSettings event;
+    event.theme = {.paper = {0x112233}, .ink = {0x445566}, .accent = {0x778899}, .title_font = "fonts/schoen.ttf"};
+    const auto json = toJson(event);
+    REQUIRE(json.contains("\"paper\": \"#112233\""));
+    const auto back = parseEventSettings(json);
+    REQUIRE(back.has_value());
+    REQUIRE(back->theme == event.theme);
+}
+
+TEST_CASE("an old event file gets the default look", "[settings][json]")
+{
+    const auto old = parseEventSettings(R"({"name": "Alt"})");
+    REQUIRE(old.has_value());
+    REQUIRE(old->theme == Pbox::EventTheme{});
+}

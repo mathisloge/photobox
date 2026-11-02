@@ -160,9 +160,49 @@ bool GuestViewModel::paused() const
     return paused_;
 }
 
+QString GuestViewModel::eventName() const
+{
+    return QString::fromStdString(look_.event_name);
+}
+
+QColor GuestViewModel::paperColor() const
+{
+    return QColor::fromRgb(look_.paper_rgb);
+}
+
+QColor GuestViewModel::inkColor() const
+{
+    return QColor::fromRgb(look_.ink_rgb);
+}
+
+QColor GuestViewModel::accentColor() const
+{
+    return QColor::fromRgb(look_.accent_rgb);
+}
+
+QUrl GuestViewModel::titleFont() const
+{
+    return look_.title_font.empty() ? QUrl{} : QUrl::fromLocalFile(QString::fromStdString(look_.title_font));
+}
+
+bool GuestViewModel::anyBuzzer() const
+{
+    return any_buzzer_;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
+    if (state.look != look_)
+    {
+        look_ = state.look;
+        Q_EMIT lookChanged();
+    }
+    const bool any_buzzer = std::ranges::any_of(state.sessions, &SessionDescription::has_buzzer);
+    if (std::exchange(any_buzzer_, any_buzzer) != any_buzzer)
+    {
+        Q_EMIT anyBuzzerChanged();
+    }
 
     if (const auto screen = toScreen(state.screen); screen != screen_)
     {

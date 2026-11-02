@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include <QColor>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 #include <optional>
 #include <Pbox/Core/Photobox.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -57,6 +59,15 @@ class GuestViewModel : public QObject
     Q_PROPERTY(QString downloadUrl READ downloadUrl NOTIFY downloadUrlChanged FINAL)
     /// True while the box changes its devices. Sessions cannot start then.
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged FINAL)
+    /// The event's name and look, so the screens can be re-themed per event.
+    Q_PROPERTY(QString eventName READ eventName NOTIFY lookChanged FINAL)
+    Q_PROPERTY(QColor paperColor READ paperColor NOTIFY lookChanged FINAL)
+    Q_PROPERTY(QColor inkColor READ inkColor NOTIFY lookChanged FINAL)
+    Q_PROPERTY(QColor accentColor READ accentColor NOTIFY lookChanged FINAL)
+    /// The event's own font, or empty for the box's own.
+    Q_PROPERTY(QUrl titleFont READ titleFont NOTIFY lookChanged FINAL)
+    /// Whether a buzzer on the box starts a session, so guests can be told about it.
+    Q_PROPERTY(bool anyBuzzer READ anyBuzzer NOTIFY anyBuzzerChanged FINAL)
 
   public:
     enum class Screen
@@ -96,9 +107,17 @@ class GuestViewModel : public QObject
     QString downloadQrSource() const;
     QString downloadUrl() const;
     bool paused() const;
+    QString eventName() const;
+    QColor paperColor() const;
+    QColor inkColor() const;
+    QColor accentColor() const;
+    QUrl titleFont() const;
+    bool anyBuzzer() const;
 
   Q_SIGNALS:
     void screenChanged();
+    void lookChanged();
+    void anyBuzzerChanged();
     void countdownChanged();
     void previewSourceChanged();
     void cameraReadyChanged();
@@ -140,5 +159,7 @@ class GuestViewModel : public QObject
     QString download_qr_source_;
     QString download_url_;
     bool paused_{false};
+    GuestLook look_;
+    bool any_buzzer_{false};
 };
 } // namespace Pbox::Ui

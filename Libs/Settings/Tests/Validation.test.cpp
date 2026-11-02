@@ -445,3 +445,17 @@ TEST_CASE("the admin PIN is digits", "[settings][validation][admin]")
     REQUIRE(Pbox::validate(Pbox::BoxSettings{.admin_pin = "1234"}).empty());
     REQUIRE(Pbox::validate(Pbox::BoxSettings{.admin_pin = "12345678"}).empty());
 }
+
+TEST_CASE("a title font stays inside the event folder", "[settings][validation]")
+{
+    const auto font_problem = [](std::filesystem::path file) {
+        Pbox::EventSettings event;
+        event.theme.title_font = std::move(file);
+        return problemsOf(event);
+    };
+    REQUIRE(font_problem("fonts/schoen.ttf").empty());
+    const std::vector<std::pair<std::string, std::string>> refused{
+        {"theme.title_font", "must be a file inside the event folder"}};
+    REQUIRE(font_problem("/x.ttf") == refused);
+    REQUIRE(font_problem("../x.ttf") == refused);
+}

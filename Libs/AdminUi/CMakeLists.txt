@@ -30,6 +30,8 @@ qt_add_qml_module(
         StatusPage.qml
         StoragePage.qml
         StorageTargetRow.qml
+        ThemeColorRow.qml
+        ThemeFields.qml
         TouchWatcher.qml
         WifiPage.qml
 )
