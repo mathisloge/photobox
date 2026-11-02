@@ -46,8 +46,18 @@ TestCase {
         compare(theme.titleFamily, "Great Vibes");
     }
 
+    function test_taking_an_own_font_back_shows_the_bundled_one() {
+        const ownFont = Qt.resolvedUrl("../Fonts/GreatVibes-Regular.ttf");
+        stubGuest.titleFont = ownFont;
+        const theme = createTemporaryObject(themeComponent, testCase);
+        tryCompare(theme.eventFont, "status", FontLoader.Ready);
+        stubGuest.titleFont = "";
+        tryCompare(theme.eventFont, "status", FontLoader.Ready);
+        tryCompare(theme, "titleFamily", "Great Vibes");
+    }
+
     function test_a_missing_font_falls_back_to_the_bundled_one() {
-        ignoreWarning(new RegExp(".*"));
+        ignoreWarning(new RegExp("Cannot load font"));
         stubGuest.titleFont = "file:///nowhere/gone.ttf";
         const theme = createTemporaryObject(themeComponent, testCase);
         tryCompare(theme.eventFont, "status", FontLoader.Error);

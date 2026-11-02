@@ -113,6 +113,7 @@ void forgetProblemsOf(std::vector<SettingsProblem> &problems, const fs::path &fi
 {
     std::erase_if(problems, [&](const SettingsProblem &problem) { return problem.file == file; });
 }
+
 // The sessions and the look name these by a relative path, so a new event needs its own copies to stay self-contained.
 void copyEventFiles(const fs::path &from, const fs::path &to)
 {
@@ -123,8 +124,22 @@ void copyEventFiles(const fs::path &from, const fs::path &to)
             // Made first, because a copy takes over the source's rights, and a failure must be able to clean up.
             fs::create_directories(to / folder);
             fs::copy(from / folder, to / folder, fs::copy_options::recursive);
+            // event.json names these right after, so they must not come back empty after a power cut.
+            for (const auto &entry : fs::recursive_directory_iterator{to / folder})
+            {
+                if (entry.is_directory())
+                {
+                    syncFolder(entry.path());
+                }
+                else
+                {
+                    syncFile(entry.path());
+                }
+            }
+            syncFolder(to / folder);
         }
     }
+    syncFolder(to);
 }
 } // namespace
 
@@ -539,10 +554,11 @@ std::expected<std::string, std::vector<SettingsProblem>> SettingsStore::createEv
         const auto folder = eventFile(id).parent_path();
         createNewFolder(folder);
         // The problem names the file that failed, so the admin can point at it.
-        auto failed = relativeEventFile(id);
+        auto failed = kEventsFolder / id;
         try
         {
             copyEventFiles(eventFolder(), folder);
+            failed = relativeEventFile(id);
             writeFileAtomically(eventFile(id), toJson(event));
             syncFolder(root_ / kEventsFolder);
             failed = kBoxFile;

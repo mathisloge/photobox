@@ -27,7 +27,7 @@ RowLayout {
         Layout.fillWidth: true
         text: row.label
     }
-    // The button next to it names the colour's use, and the swatch alone tells a screen reader nothing.
+    // The label names the colour's use, and the swatch alone tells a screen reader nothing.
     Rectangle {
         objectName: "swatch"
         Layout.preferredWidth: 48

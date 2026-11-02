@@ -777,6 +777,8 @@ TEST_CASE("a new event survives a template folder that cannot be copied", "[sett
     const auto created = store.createEvent("Neu", std::nullopt);
     fs::permissions(templates, fs::perms::owner_all);
     REQUIRE_FALSE(created.has_value());
+    // It names what could not be made, and not a file in a folder that is gone again.
+    REQUIRE(created.error().front().file.parent_path() == fs::path{"events"});
     REQUIRE(store.events().size() == events_before);
     REQUIRE(store.eventFolder() == from);
 }

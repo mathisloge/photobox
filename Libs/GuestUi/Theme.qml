@@ -15,10 +15,12 @@ QtObject {
     // An event's own font may be missing or broken, and guests must never see that.
     readonly property string titleFamily: eventFont.status === FontLoader.Ready ? eventFont.name : bundledFont.name
 
+    readonly property url bundledFontFile: Qt.resolvedUrl("Fonts/GreatVibes-Regular.ttf")
+    // An empty source would count as a font that failed to load, so it never gets one.
     readonly property FontLoader eventFont: FontLoader {
-        source: theme.guest.titleFont
+        source: theme.guest.titleFont.toString() !== "" ? theme.guest.titleFont : theme.bundledFontFile
     }
     readonly property FontLoader bundledFont: FontLoader {
-        source: Qt.resolvedUrl("Fonts/GreatVibes-Regular.ttf")
+        source: theme.bundledFontFile
     }
 }

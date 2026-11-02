@@ -1609,3 +1609,34 @@ TEST_CASE("a photo still being written holds the swap", "[photobox][swap]")
     box.manual.executor.advanceBy(kQuietCheck);
     REQUIRE(swap.old.has_value());
 }
+
+TEST_CASE("the look reaches guests", "[photobox]")
+{
+    Fixture f;
+    auto config = Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}});
+    config.look = {.event_name = "Anna & Ben", .paper_rgb = 0x112233};
+
+    SECTION("at once while nothing runs")
+    {
+        f.photobox.configure(std::move(config));
+        f.manual.executor.runReady();
+        REQUIRE(f.last().look.event_name == "Anna & Ben");
+        REQUIRE(f.last().look.paper_rgb == 0x112233);
+    }
+
+    SECTION("only after a running session, which keeps its look to the end")
+    {
+        f.start();
+        const auto before = f.last().look;
+        f.photobox.configure(std::move(config));
+        f.manual.executor.runReady();
+        REQUIRE(f.last().screen == GuestScreen::Countdown);
+        REQUIRE(f.last().look == before);
+        f.advance(3s);
+        f.camera.completeCapture(cameraPhoto());
+        f.manual.executor.runReady();
+        f.advance(6s);
+        REQUIRE(f.last().screen == GuestScreen::Idle);
+        REQUIRE(f.last().look.event_name == "Anna & Ben");
+    }
+}

@@ -273,5 +273,5 @@ No behaviour changes, apart from three more timings on the page.
 1. On the box: the idle screen looks like the mockup at the screen's real size, and the slow drift of the photos does not stutter.
 2. Run a single photo and a four-photo collage: the move to full screen, the stack, the assembly and the presentation, also with a buzzer.
 3. Unplug the camera during the move to full screen and during a countdown.
-4. Give an event its own colours and font from a USB stick, then create a new event from it.
+4. Give an event its own colours and font from a USB stick, then create a new event from it. Check that the colour dialog opens above the menu and can be used.
 5. Leave the box running for an evening's worth of sessions and check the table and the memory use.
