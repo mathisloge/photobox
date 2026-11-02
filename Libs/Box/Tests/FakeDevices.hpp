@@ -38,7 +38,6 @@ struct FakeDevices
         std::filesystem::path event_folder;
         std::string event_id;
         std::filesystem::path data_folder;
-        std::vector<std::string> forget_targets;
         TestPrinter *printer{nullptr};
         TestShare *share{nullptr};
         std::vector<TestBuzzer *> buzzers{};
@@ -100,10 +99,8 @@ struct FakeDevices
         {
             throw std::runtime_error{"the devices could not be built"};
         }
-        auto &record = built.emplace_back(Built{.event_folder = context.event_folder,
-                                                .event_id = context.event_id,
-                                                .data_folder = context.data_folder,
-                                                .forget_targets = context.forget_targets});
+        auto &record = built.emplace_back(Built{
+            .event_folder = context.event_folder, .event_id = context.event_id, .data_folder = context.data_folder});
         BuiltDevices devices;
         auto printer = std::make_unique<TestPrinter>();
         auto share = std::make_unique<TestShare>();

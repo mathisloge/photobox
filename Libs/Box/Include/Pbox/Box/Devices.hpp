@@ -32,8 +32,6 @@ struct DeviceContext
     ExecutorScheduler storage_thread;
     /// Files named in box.json are relative to this.
     std::filesystem::path data_folder{};
-    /// Storage targets the admin removed, whose waiting uploads go now.
-    std::vector<std::string> forget_targets{};
 };
 
 /// Every device box.json asks for, each owned here, and the ones that could not be built.

@@ -65,9 +65,15 @@ void forgetUploads(const std::filesystem::path &event_folder, const std::vector<
         LOG_WARNING(logger_storage(), "The upload queue {} could not be read, so it is left as it is", file.string());
         return;
     }
+    // Nothing to drop means nothing to risk, so the file stays as it is.
+    if (loaded.forgotten == 0)
+    {
+        return;
+    }
     try
     {
         saveUploadQueue(file, loaded.uploads);
+        LOG_INFO(logger_storage(), "{} waiting uploads were dropped from {}", loaded.forgotten, file.string());
     }
     catch (const std::exception &failure)
     {
@@ -219,8 +225,7 @@ void EventStorage::open()
     {
         ids.insert(target.id);
     }
-    const std::set<std::string> forget{options_.forget_targets.begin(), options_.forget_targets.end()};
-    auto loaded = loadUploadQueue(options_.event_folder / kQueueFile, options_.event_folder, ids, forget);
+    auto loaded = loadUploadQueue(options_.event_folder / kQueueFile, options_.event_folder, ids);
     for (const auto &note : loaded.notes)
     {
         LOG_WARNING(logger_storage(), "{}", note);

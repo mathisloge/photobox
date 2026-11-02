@@ -56,8 +56,7 @@ LoadedQueue readUploadQueue(std::istream &in,
         QueuedUpload upload{.target = line.substr(0, tab), .file = line.substr(tab + 1)};
         if (forget.contains(upload.target))
         {
-            queue.notes.push_back(std::format(
-                "An upload of '{}' to '{}' was dropped, because that target was removed", upload.file, upload.target));
+            ++queue.forgotten;
             continue;
         }
         if (not std::filesystem::is_regular_file(event_folder / upload.file, error))

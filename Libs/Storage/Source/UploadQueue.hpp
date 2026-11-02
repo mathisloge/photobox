@@ -27,6 +27,8 @@ struct LoadedQueue
     std::vector<std::string> notes;
     /// False when the file exists but cannot be read, so it must not be overwritten.
     bool readable{true};
+    /// How many lines were dropped because their target is in forget.
+    std::size_t forgotten{0};
 };
 
 /**

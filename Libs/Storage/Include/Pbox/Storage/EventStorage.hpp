@@ -35,16 +35,15 @@ struct EventStorageOptions
     std::chrono::seconds first_retry{10};
     /// The longest wait between two tries, so a target that is back is found soon.
     std::chrono::seconds max_retry{600};
-    /// Targets the admin removed. Their lines are dropped from the queue when it opens.
-    std::vector<std::string> forget_targets{};
 };
 
 /**
- * Drops the waiting uploads of removed targets from an event that is not open.
+ * Drops the waiting uploads of removed targets from an event.
  *
- * A later target may get a removed target's id, and it must not receive
- * another event's photos then. The photos stay in the event folder. A queue
- * that cannot be read stays as it is. Must not run on the event that is open.
+ * A later target may get a removed target's id, and it must not receive old
+ * photos then. The photos stay in the event folder. A queue that cannot be
+ * read stays as it is. No storage may be open on the event, because it holds
+ * the queue itself and would write it back.
  */
 void forgetUploads(const std::filesystem::path &event_folder, const std::vector<std::string> &targets);
 

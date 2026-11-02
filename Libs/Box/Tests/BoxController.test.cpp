@@ -303,80 +303,89 @@ void withTwoTargets(const fs::path &root)
 }
 } // namespace
 
-TEST_CASE("a removed target's uploads are forgotten once", "[box][storage]")
+namespace
 {
-    ControllerRig rig{withTwoTargets};
-    REQUIRE(rig.fakes.built.back().forget_targets.empty());
-    REQUIRE(rig.fakes.built.back().data_folder == rig.dir.path());
-    auto box = rig.controller.snapshot().box;
+Pbox::BoxSettings withoutCloud(Pbox::BoxSettings box)
+{
     std::erase_if(box.storage, [](const Pbox::StorageTargetSettings &target) { return target.id == "cloud"; });
-    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
-    REQUIRE(rig.fakes.built.back().forget_targets == std::vector<std::string>{"cloud"});
-    // The next set of devices has nothing more to forget.
-    box.storage.front().webdav->user = "anders";
-    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
-    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+    return box;
 }
 
-TEST_CASE("a target that comes back after a failed build keeps its uploads", "[box][storage]")
+std::string queueOf(const fs::path &event_folder)
+{
+    std::ifstream in{event_folder / "uploads.txt"};
+    return {std::istreambuf_iterator<char>{in}, {}};
+}
+
+// A queue with a line for each target, and the photo it names.
+void writeQueue(const fs::path &event_folder)
+{
+    writeText(event_folder / "uploads.txt", "cloud\tphotos/a.jpg\nnas\tphotos/a.jpg\n");
+    writeText(event_folder / "photos" / "a.jpg", "x");
+}
+
+fs::path openEvent(ControllerRig &rig)
+{
+    return rig.dir.path() / "events" / rig.controller.snapshot().event_id;
+}
+} // namespace
+
+TEST_CASE("a removed target's uploads are forgotten before the new storage opens", "[box][storage]")
 {
     ControllerRig rig{withTwoTargets};
-    const auto both = rig.controller.snapshot().box;
-    auto without = both;
-    std::erase_if(without.storage, [](const Pbox::StorageTargetSettings &target) { return target.id == "cloud"; });
-    rig.fakes.build_fails = true;
-    // The change fails, so it gives no list of problems.
-    ControllerRig::Result failed{rig};
-    rig.start(failed, rig.controller.applyBox(without));
-    REQUIRE_FALSE(failed.problems.has_value());
-    rig.fakes.build_fails = false;
-    REQUIRE(rig.apply(rig.controller.applyBox(both)).empty());
-    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+    const auto event = openEvent(rig);
+    writeQueue(event);
+    REQUIRE(rig.apply(rig.controller.applyBox(withoutCloud(rig.controller.snapshot().box))).empty());
+    REQUIRE_FALSE(queueOf(event).contains("cloud"));
+    REQUIRE(queueOf(event).contains("nas\tphotos/a.jpg"));
+    REQUIRE(fs::exists(event / "photos" / "a.jpg"));
+    REQUIRE(rig.fakes.built.back().data_folder == rig.dir.path());
 }
 
 TEST_CASE("a removed target's uploads go from every other event, so a new target with its id gets none",
           "[box][storage]")
 {
     ControllerRig rig{withTwoTargets};
-    const auto first_event = rig.controller.snapshot().event_id;
-    const auto first_queue = rig.dir.path() / "events" / first_event / "uploads.txt";
-    writeText(first_queue, "cloud\tphotos/a.jpg\nnas\tphotos/a.jpg\n");
-    writeText(rig.dir.path() / "events" / first_event / "photos" / "a.jpg", "x");
-    // The fake storage on the new event holds no queue, so the old event is the one that counts here.
+    const auto first = openEvent(rig);
+    writeQueue(first);
     REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
-    auto box = rig.controller.snapshot().box;
-    std::erase_if(box.storage, [](const Pbox::StorageTargetSettings &target) { return target.id == "cloud"; });
-    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
-    std::ifstream in{first_queue};
-    const std::string queue{std::istreambuf_iterator<char>{in}, {}};
-    REQUIRE_FALSE(queue.contains("cloud"));
-    REQUIRE(queue.contains("nas\tphotos/a.jpg"));
+    REQUIRE(rig.apply(rig.controller.applyBox(withoutCloud(rig.controller.snapshot().box))).empty());
+    REQUIRE_FALSE(queueOf(first).contains("cloud"));
+    REQUIRE(queueOf(first).contains("nas\tphotos/a.jpg"));
     // The photo stays, and it can be sent again.
-    REQUIRE(fs::exists(rig.dir.path() / "events" / first_event / "photos" / "a.jpg"));
+    REQUIRE(fs::exists(first / "photos" / "a.jpg"));
 }
 
-TEST_CASE("a target that stays keeps its uploads", "[box][storage]")
+TEST_CASE("a build that fails does not bring a removed target's uploads back", "[box][storage]")
 {
     ControllerRig rig{withTwoTargets};
-    auto box = rig.controller.snapshot().box;
-    box.storage.front().webdav->user = "anders";
-    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
-    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+    const auto first = openEvent(rig);
+    writeQueue(first);
+    rig.fakes.build_fails = true;
+    // The change fails, so it gives no list of problems.
+    ControllerRig::Result failed{rig};
+    rig.start(failed, rig.controller.applyBox(withoutCloud(rig.controller.snapshot().box)));
+    REQUIRE_FALSE(failed.problems.has_value());
+    REQUIRE_FALSE(queueOf(first).contains("cloud"));
+    // Going to another event afterwards leaves nothing behind in this one.
+    rig.fakes.build_fails = false;
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+    REQUIRE_FALSE(queueOf(first).contains("cloud"));
 }
 
-TEST_CASE("a refused box forgets nothing", "[box][storage]")
+TEST_CASE("a target that stays and a box that is refused keep their uploads", "[box][storage]")
 {
     ControllerRig rig{withTwoTargets};
-    const auto built = rig.fakes.built.size();
-    auto box = rig.controller.snapshot().box;
-    box.storage.front().id = "Bad Id";
-    REQUIRE_FALSE(rig.apply(rig.controller.applyBox(box)).empty());
-    REQUIRE(rig.fakes.built.size() == built);
-    // A later change that goes through must not carry the refused one's removal.
-    auto saved = rig.controller.snapshot().box;
-    saved.storage.front().webdav->user = "anders";
-    REQUIRE(rig.apply(rig.controller.applyBox(saved)).empty());
-    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+    const auto event = openEvent(rig);
+    writeQueue(event);
+    auto changed = rig.controller.snapshot().box;
+    changed.storage.front().webdav->user = "anders";
+    REQUIRE(rig.apply(rig.controller.applyBox(changed)).empty());
+    REQUIRE(queueOf(event).contains("cloud"));
+    auto refused = withoutCloud(rig.controller.snapshot().box);
+    refused.storage.front().id = "Bad Id";
+    REQUIRE_FALSE(rig.apply(rig.controller.applyBox(refused)).empty());
+    REQUIRE(queueOf(event).contains("cloud"));
 }
 
 TEST_CASE("resend asks the storage for that target", "[box][storage]")

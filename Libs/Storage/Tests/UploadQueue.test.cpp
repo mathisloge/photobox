@@ -108,4 +108,5 @@ TEST_CASE("lines of a removed target are dropped", "[storage][queue]")
     const auto loaded = Pbox::loadUploadQueue(dir.path() / "uploads.txt", dir.path(), {"nas"}, {"cloud"});
     REQUIRE(loaded.uploads == std::vector<Pbox::QueuedUpload>{{.target = "nas", .file = "photos/a.jpg"}});
     REQUIRE(loaded.readable);
+    REQUIRE(loaded.forgotten == 1);
 }

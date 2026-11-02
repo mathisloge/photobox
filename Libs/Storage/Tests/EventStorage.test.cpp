@@ -58,10 +58,8 @@ std::exception_ptr offline()
 // An event storage with the targets "a" and "b", run on a manual storage thread.
 struct Rig
 {
-    explicit Rig(const std::filesystem::path &event_folder, std::vector<std::string> forget = {})
-        : storage{Pbox::ExecutorScheduler{thread},
-                  {.event_folder = event_folder, .event_id = "mein-event", .forget_targets = std::move(forget)},
-                  targets()}
+    explicit Rig(const std::filesystem::path &event_folder)
+        : storage{Pbox::ExecutorScheduler{thread}, {.event_folder = event_folder, .event_id = "mein-event"}, targets()}
     {
         thread.runReady();
     }
@@ -323,7 +321,8 @@ TEST_CASE("a removed target's uploads are forgotten", "[storage]")
         rig.keep("2", "shot-2");
         REQUIRE(rig.storage.backlog().at("b") == 2);
     }
-    Rig rig{folder.event, {"b"}};
+    Pbox::forgetUploads(folder.event, {"b"});
+    Rig rig{folder.event};
     REQUIRE(rig.storage.backlog().at("b") == 0);
     REQUIRE(rig.storage.backlog().at("a") == 2);
     REQUIRE(rig.b->pendingUploads() == 0);
@@ -332,18 +331,19 @@ TEST_CASE("a removed target's uploads are forgotten", "[storage]")
     REQUIRE(queue.contains("a\t"));
 }
 
-TEST_CASE("a closed event forgets a removed target's uploads too", "[storage]")
+TEST_CASE("forgetting leaves an event without a queue and without such lines alone", "[storage]")
 {
     const Folder folder;
     {
         Rig rig{folder.event};
         rig.keep("1", "shot-1");
     }
-    Pbox::forgetUploads(folder.event, {"b"});
-    const auto queue = textOf(folder.event / "uploads.txt");
-    REQUIRE_FALSE(queue.contains("b\t"));
-    REQUIRE(queue.contains("a\tphotos/2026-11-14_20-15-03_single_shot-1.jpg"));
-    // An event without a queue gets none.
+    const auto file = folder.event / "uploads.txt";
+    const auto before = std::filesystem::last_write_time(file);
+    const auto queue = textOf(file);
+    Pbox::forgetUploads(folder.event, {"nobody"});
+    REQUIRE(textOf(file) == queue);
+    REQUIRE(std::filesystem::last_write_time(file) == before);
     const auto other = folder.dir.path() / "events" / "ohne-fotos";
     std::filesystem::create_directories(other);
     Pbox::forgetUploads(other, {"b"});
@@ -374,7 +374,7 @@ TEST_CASE("a queue that cannot be read is never overwritten", "[storage]")
     REQUIRE(textOf(file) == "cloud\tphotos/lost.jpg\n");
 }
 
-TEST_CASE("a closed event's queue that cannot be read stays too", "[storage]")
+TEST_CASE("forgetting leaves a queue that cannot be read as it is", "[storage]")
 {
     const Folder folder;
     const auto file = folder.event / "uploads.txt";

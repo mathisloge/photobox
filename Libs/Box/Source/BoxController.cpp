@@ -238,12 +238,12 @@ exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, B
 {
     const bool devices_changed = devicesOf(box) != devicesOf(store_.box());
     auto removed = removedTargets(store_.box(), box);
-    auto kept = box.storage;
     if (auto saved = store_.saveBox(std::move(box), broken); not saved)
     {
         co_return std::move(saved.error());
     }
-    forgetTargets(removed, kept);
+    forgetInOtherEvents(removed);
+    std::ranges::move(removed, std::back_inserter(forget_targets_));
     // Published at once, so a new PIN works even while the guests are still busy.
     publishSnapshot({});
     if (not devices_changed)
@@ -253,14 +253,8 @@ exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, B
     co_return co_await replaceDevices();
 }
 
-void BoxController::forgetTargets(const std::vector<std::string> &removed,
-                                  const std::vector<StorageTargetSettings> &kept)
+void BoxController::forgetInOtherEvents(const std::vector<std::string> &removed)
 {
-    // The open event is the new storage's to clean, because the old one still holds its queue.
-    std::ranges::copy(removed, std::back_inserter(forget_targets_));
-    // A target that came back while a failed build left it here is wanted again.
-    std::erase_if(forget_targets_,
-                  [&](const std::string &id) { return std::ranges::contains(kept, id, &StorageTargetSettings::id); });
     if (removed.empty())
     {
         return;
@@ -272,6 +266,15 @@ void BoxController::forgetTargets(const std::vector<std::string> &removed,
         {
             forgetUploads(store_.eventFolder(event.id), removed);
         }
+    }
+}
+
+void BoxController::forgetInOpenEvent()
+{
+    if (not forget_targets_.empty())
+    {
+        forgetUploads(store_.eventFolder(), forget_targets_);
+        forget_targets_.clear();
     }
 }
 
@@ -309,6 +312,8 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     // Nobody may cut this short, because a device must never be dropped without its shutdown.
     co_await stdexec::write_env(shutDownDevices(std::exchange(devices_, BuiltDevices{})),
                                 stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    // The old storage held the queue until now, and the new one reads it next.
+    forgetInOpenEvent();
     // A shutdown that began meanwhile must not get devices it never sees.
     if (stopping_)
     {
@@ -317,8 +322,6 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     try
     {
         devices_ = options_.build_devices(context());
-        // The new storage dropped their uploads when it opened, so a later set must not be told again.
-        forget_targets_.clear();
         followStatusOf(devices_);
         auto prepared = prepare(devices_);
         warnUnknownTriggers(prepared.config, devices_);
@@ -437,6 +440,8 @@ exec::task<void> BoxController::shutDownAll()
     scope_.request_stop();
     co_await scope_.on_empty();
     co_await shutDownDevices(std::move(devices_));
+    // A removal that a shutdown overtook still counts, because it is saved.
+    forgetInOpenEvent();
     shut_down_ = true;
 }
 
@@ -447,8 +452,7 @@ DeviceContext BoxController::context() const
             .event_id = store_.currentEventId(),
             .printer_thread = options_.printer_thread,
             .storage_thread = options_.storage_thread,
-            .data_folder = options_.data_folder,
-            .forget_targets = forget_targets_};
+            .data_folder = options_.data_folder};
 }
 
 PreparedEvent BoxController::prepare(const BuiltDevices &devices) const
