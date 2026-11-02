@@ -80,6 +80,8 @@ class AdminViewModel : public QObject
     Q_PROPERTY(QVariantMap fieldProblems READ fieldProblems NOTIFY problemsChanged FINAL)
     /// Where the file dialog opens, the folder the system mounts USB sticks in.
     Q_PROPERTY(QUrl stickFolder READ stickFolder CONSTANT FINAL)
+    /// While a picked file is being copied. One copy runs at a time, so its answer is never mistaken for another's.
+    Q_PROPERTY(bool importing READ importing NOTIFY importingChanged FINAL)
 
   public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -128,6 +130,7 @@ class AdminViewModel : public QObject
     QVariantList problems() const;
     QVariantMap fieldProblems() const;
     QUrl stickFolder() const;
+    bool importing() const;
 
     /**
      * Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
@@ -175,6 +178,7 @@ class AdminViewModel : public QObject
     /// The copy is in place. The path is relative to the event folder for a template, or to the data folder.
     void imported(const QString &relative_path, int place);
     void importFailed(const QString &message);
+    void importingChanged();
 
   private:
     /// What a change replaces once it completed.
@@ -191,6 +195,7 @@ class AdminViewModel : public QObject
     };
 
     void reload();
+    void setImporting(bool importing);
     /// Problems point at rows by their place, so a change to the rows makes them wrong.
     void forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong);
     void run(Change change, ApplySender sender);
@@ -224,6 +229,7 @@ class AdminViewModel : public QObject
     bool paused_{false};
     int wrong_pins_{0};
     std::chrono::steady_clock::time_point locked_until_{};
+    bool importing_{false};
     QTimer lock_tick_;
     QTimer idle_;
     exec::async_scope scope_;

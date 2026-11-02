@@ -46,11 +46,16 @@ void DeviceStatusModel::setRows(std::vector<DeviceStatus> rows)
 {
     replaceRows(std::move(rows));
     QVariantMap health;
+    QVariantMap waiting;
     for (const auto &row : rows_)
     {
         if (row.kind == DeviceKind::Buzzer or row.kind == DeviceKind::CameraLight)
         {
             health.insert(QString::fromStdString(row.name), healthOf(row.health));
+        }
+        else if (row.kind == DeviceKind::StorageTarget)
+        {
+            waiting.insert(QString::fromStdString(row.name), static_cast<qulonglong>(row.waiting));
         }
     }
     if (health != peripheral_health_)
@@ -58,6 +63,16 @@ void DeviceStatusModel::setRows(std::vector<DeviceStatus> rows)
         peripheral_health_ = std::move(health);
         Q_EMIT peripheralHealthChanged();
     }
+    if (waiting != target_waiting_)
+    {
+        target_waiting_ = std::move(waiting);
+        Q_EMIT targetWaitingChanged();
+    }
+}
+
+QVariantMap DeviceStatusModel::targetWaiting() const
+{
+    return target_waiting_;
 }
 
 QVariantMap DeviceStatusModel::peripheralHealth() const

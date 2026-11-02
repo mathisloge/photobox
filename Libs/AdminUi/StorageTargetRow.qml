@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// One storage target: how to reach it, whom to log in as and how many photos wait for it.
+ColumnLayout {
+    id: row
+
+    required property var admin
+    required property int index
+    required property var model
+    required property string targetId
+    required property string url
+    required property string user
+    required property string password
+    required property string caFile
+    required property bool saved
+    readonly property int waiting: row.admin.status.targetWaiting[row.targetId] ?? 0
+    property string copyProblem: ""
+
+    signal removeAsked(int row, bool saved)
+
+    function problem(field) {
+        return row.admin.fieldProblems["storage[" + row.index + "]" + field] ?? "";
+    }
+
+    RowLayout {
+        // The upload queue names a target by its id, so a saved one keeps it.
+        TextField {
+            objectName: "targetId"
+            Layout.preferredWidth: 160
+            text: row.targetId
+            readOnly: row.saved
+            onTextEdited: row.model.targetId = text
+            // The model refuses an id that is empty or taken, so the field goes back to what it holds.
+            onEditingFinished: text = Qt.binding(() => row.targetId)
+        }
+        TextField {
+            objectName: "targetUrl"
+            Layout.fillWidth: true
+            placeholderText: "https://cloud.example.org/remote.php/dav/files/anna/Fotobox"
+            text: row.url
+            onTextEdited: row.model.url = text
+        }
+        Button {
+            objectName: "removeTarget"
+            text: qsTr("Entfernen")
+            onClicked: row.removeAsked(row.index, row.saved)
+        }
+    }
+    FieldProblem {
+        objectName: "idProblem"
+        Layout.fillWidth: true
+        text: row.problem(".id")
+    }
+    FieldProblem {
+        objectName: "urlProblem"
+        Layout.fillWidth: true
+        text: row.problem(".webdav.url")
+    }
+    RowLayout {
+        TextField {
+            objectName: "targetUser"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Benutzer")
+            text: row.user
+            onTextEdited: row.model.user = text
+        }
+        TextField {
+            objectName: "targetPassword"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Passwort")
+            echoMode: TextInput.Password
+            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+            text: row.password
+            onTextEdited: row.model.password = text
+        }
+    }
+    FieldProblem {
+        objectName: "userProblem"
+        Layout.fillWidth: true
+        text: row.problem(".webdav.user")
+    }
+    FieldProblem {
+        objectName: "passwordProblem"
+        Layout.fillWidth: true
+        text: row.problem(".webdav.password")
+    }
+    RowLayout {
+        FilePickButton {
+            objectName: "pickCertificate"
+            admin: row.admin
+            place: 1
+            nameFilters: [qsTr("Zertifikate (*.pem *.crt)")]
+            text: qsTr("Zertifikat wählen …")
+            onClicked: row.copyProblem = ""
+            onCopied: relativePath => row.model.caFile = relativePath
+            onCopyFailed: message => row.copyProblem = message
+        }
+        // The name comes from a file on a stick, so it is never read as markup.
+        Label {
+            objectName: "certificate"
+            Layout.fillWidth: true
+            text: row.caFile !== "" ? row.caFile : qsTr("Zertifikate des Systems")
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+        }
+        Button {
+            objectName: "clearCertificate"
+            text: qsTr("Zurücksetzen")
+            visible: row.caFile !== ""
+            onClicked: row.model.caFile = ""
+        }
+    }
+    FieldProblem {
+        objectName: "copyProblem"
+        Layout.fillWidth: true
+        text: row.copyProblem
+    }
+    FieldProblem {
+        objectName: "certificateProblem"
+        Layout.fillWidth: true
+        text: row.problem(".webdav.ca_file")
+    }
+    RowLayout {
+        Label {
+            objectName: "waiting"
+            Layout.fillWidth: true
+            text: qsTr("%1 Fotos warten").arg(row.waiting)
+        }
+        Button {
+            objectName: "resend"
+            text: qsTr("Erneut senden")
+            // A target that is not saved yet has no queue to add to.
+            enabled: row.saved
+            onClicked: row.admin.box.storage.resend(row.index)
+        }
+    }
+}

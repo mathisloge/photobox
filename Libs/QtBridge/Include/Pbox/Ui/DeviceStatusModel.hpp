@@ -19,6 +19,8 @@ class DeviceStatusModel : public QAbstractListModel
     QML_UNCREATABLE("Provided by AdminViewModel")
     /// The health of the buzzers and the light ring by id, as HealthRole gives it. Their ids are unique among them.
     Q_PROPERTY(QVariantMap peripheralHealth READ peripheralHealth NOTIFY peripheralHealthChanged FINAL)
+    /// How many photos wait for each storage target, by id.
+    Q_PROPERTY(QVariantMap targetWaiting READ targetWaiting NOTIFY targetWaitingChanged FINAL)
 
   public:
     enum Role
@@ -36,6 +38,7 @@ class DeviceStatusModel : public QAbstractListModel
     /// Changes only what changed, so the page does not flicker on every report.
     void setRows(std::vector<DeviceStatus> rows);
     QVariantMap peripheralHealth() const;
+    QVariantMap targetWaiting() const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -43,11 +46,13 @@ class DeviceStatusModel : public QAbstractListModel
 
   Q_SIGNALS:
     void peripheralHealthChanged();
+    void targetWaitingChanged();
 
   private:
     void replaceRows(std::vector<DeviceStatus> rows);
 
     std::vector<DeviceStatus> rows_;
     QVariantMap peripheral_health_;
+    QVariantMap target_waiting_;
 };
 } // namespace Pbox::Ui

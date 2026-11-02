@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Controls
+
+// Asks before a storage target goes, because the photos waiting for it go too.
+Dialog {
+    // The row to remove once the admin agrees.
+    property int row: -1
+
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    // The text wraps on a small screen, so the buttons stay on it.
+    width: Math.min(implicitWidth, (parent?.width ?? implicitWidth) - 32)
+    modal: true
+    title: qsTr("Ziel entfernen")
+    standardButtons: Dialog.Ok | Dialog.Cancel
+
+    Label {
+        wrapMode: Text.Wrap
+        text: qsTr("Wartende Fotos für dieses Ziel werden verworfen")
+    }
+}

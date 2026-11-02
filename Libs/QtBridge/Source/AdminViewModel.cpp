@@ -147,6 +147,11 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     };
     connect(box_.esphome(), &QAbstractItemModel::rowsInserted, this, forget_device_problems);
     connect(box_.esphome(), &QAbstractItemModel::rowsRemoved, this, forget_device_problems);
+    const auto forget_target_problems = [this] {
+        forgetProblemsWhere([](const SettingsProblem &problem) { return problem.field.starts_with("storage["); });
+    };
+    connect(box_.storage(), &QAbstractItemModel::rowsInserted, this, forget_target_problems);
+    connect(box_.storage(), &QAbstractItemModel::rowsRemoved, this, forget_target_problems);
     status_.setRows(controller_.status());
     reload();
 }
@@ -497,6 +502,12 @@ void AdminViewModel::importFile(const QUrl &file, int place)
     touch();
     if (not unlocked_)
     {
+        Q_EMIT importFailed(tr("Das Menü ist gesperrt"));
+        return;
+    }
+    // The pick buttons are off while a copy runs, so nobody waits for an answer to this.
+    if (importing_)
+    {
         return;
     }
     if (place != 0 and place != 1)
@@ -510,11 +521,13 @@ void AdminViewModel::importFile(const QUrl &file, int place)
         return;
     }
     const auto where = place == 1 ? ImportPlace::Certificates : ImportPlace::Templates;
+    setImporting(true);
     spawnOnGui(
         scope_,
         dispatcher_,
         controller_.importFile(file.toLocalFile().toStdString(), where),
         [this, place](std::expected<std::filesystem::path, std::string> copied) {
+            setImporting(false);
             if (copied)
             {
                 Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
@@ -525,12 +538,26 @@ void AdminViewModel::importFile(const QUrl &file, int place)
                 tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied.error())));
         },
         [this](Ended ended) {
+            setImporting(false);
             // A stop only comes while the box shuts down, and then no page waits for the copy.
             if (ended == Ended::Failed)
             {
                 Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden"));
             }
         });
+}
+
+bool AdminViewModel::importing() const
+{
+    return importing_;
+}
+
+void AdminViewModel::setImporting(bool importing)
+{
+    if (std::exchange(importing_, importing) != importing)
+    {
+        Q_EMIT importingChanged();
+    }
 }
 
 QUrl AdminViewModel::stickFolder() const

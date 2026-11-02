@@ -20,6 +20,9 @@ TestCase {
         property url stickFolder: "file:///media"
         property url importedFile
         property int importedPlace: -1
+        property bool importing: false
+        signal imported(string relative_path, int place)
+        signal importFailed(string message)
         function importFile(file, place) {
             importedFile = file;
             importedPlace = place;
@@ -66,5 +69,50 @@ TestCase {
         dialog.accepted();
         tryCompare(stubAdmin, "importedPlace", 1);
         compare(stubAdmin.importedFile, chosen);
+    }
+
+    // The dialog lies on the window's overlay, so it must not stay when the menu closes under it.
+    function test_the_dialog_goes_when_the_button_does() {
+        const button = createTemporaryObject(buttonComponent, testCase);
+        const dialog = findChild(button, "fileDialog");
+        mouseClick(button);
+        tryCompare(dialog, "visible", true);
+        button.visible = false;
+        tryCompare(dialog, "visible", false);
+        compare(stubAdmin.importedPlace, -1);
+    }
+
+    SignalSpy {
+        id: copiedSpy
+        signalName: "copied"
+    }
+
+    SignalSpy {
+        id: failedSpy
+        signalName: "copyFailed"
+    }
+
+    // The admin copies for every page, so a button only hears about the file it asked for.
+    function test_only_the_button_that_asked_hears_how_the_copy_went() {
+        const button = createTemporaryObject(buttonComponent, testCase);
+        copiedSpy.target = button;
+        copiedSpy.clear();
+        failedSpy.target = button;
+        failedSpy.clear();
+        stubAdmin.imported("other/file.pem", 1);
+        compare(copiedSpy.count, 0);
+        const dialog = findChild(button, "fileDialog");
+        dialog.selectedFile = Qt.resolvedUrl("tst_FilePickButton.qml");
+        dialog.accepted();
+        compare(button.copying, true);
+        stubAdmin.imported("certificates/nas.pem", 1);
+        tryCompare(copiedSpy, "count", 1);
+        compare(copiedSpy.signalArguments[0][0], "certificates/nas.pem");
+        compare(button.copying, false);
+        dialog.accepted();
+        stubAdmin.importFailed("kaputt");
+        tryCompare(failedSpy, "count", 1);
+        compare(failedSpy.signalArguments[0][0], "kaputt");
+        compare(button.copying, false);
     }
 }

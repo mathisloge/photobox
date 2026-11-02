@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import Photobox.Admin
 
@@ -28,6 +29,11 @@ TestCase {
         property bool waitingForGuests: false
         property var problems: []
         property var fieldProblems: ({})
+        property url stickFolder: "file:///media"
+        property bool importing: false
+        signal imported(string relative_path, int place)
+        signal importFailed(string message)
+        function importFile(file, place) {}
         property QtObject box: QtObject {
             property bool wifiEnabled: false
             property string wifiSsid: ""
@@ -44,6 +50,7 @@ TestCase {
             property string printerProblem: ""
             property var buzzerIds: []
             property ListModel esphome: ListModel {}
+            property ListModel storage: ListModel {}
             function refreshAddresses() {}
             function refreshPrinters() {}
             function choosePaper(media) {}
@@ -59,6 +66,7 @@ TestCase {
         property ListModel sessions: ListModel {}
         property ListModel status: ListModel {
             property var peripheralHealth: ({})
+            property var targetWaiting: ({})
         }
         property var logLines: []
         property int touches: 0
@@ -119,6 +127,7 @@ TestCase {
         stubAdmin.touches = 0;
         stubAdmin.applies = 0;
         stubAdmin.newPin = "";
+        stubAdmin.box.storage.clear();
     }
 
     function problemTexts(overlay) {
@@ -283,6 +292,55 @@ TestCase {
         mouseClick(findChild(overlay.contentItem, "replaceBroken"));
         mouseClick(apply);
         compare(stubAdmin.appliedWith, true);
+    }
+
+    // The menu is a popup that fills the screen, so the question must open above it to be reachable.
+    function test_the_question_about_a_target_can_be_answered_over_the_menu() {
+        const targets = stubAdmin.box.storage;
+        targets.append({ targetId: "cloud", url: "https://a/dav", user: "anna", password: "x", caFile: "", saved: true });
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        findChild(overlay, "tabs").currentIndex = 5;
+        const list = findChild(overlay, "targetList");
+        verify(!!list, "Object exists");
+        tryVerify(() => list.itemAt(0) !== null);
+        mouseClick(findChild(list.itemAt(0), "removeTarget"));
+        const dialog = findChild(overlay, "confirmRemove");
+        verify(!!dialog, "Object exists");
+        tryCompare(dialog, "opened", true);
+        mouseClick(dialog.standardButton(Dialog.Ok));
+        tryCompare(targets, "count", 0);
+    }
+
+    // Both lie on the window's overlay, where guests could answer them or browse the box's files.
+    function test_locking_closes_the_dialogs_of_a_page_too() {
+        const targets = stubAdmin.box.storage;
+        targets.append({ targetId: "cloud", url: "https://a/dav", user: "anna", password: "x", caFile: "", saved: true });
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        findChild(overlay, "tabs").currentIndex = 5;
+        const list = findChild(overlay, "targetList");
+        tryVerify(() => list.itemAt(0) !== null);
+        const question = findChild(overlay, "confirmRemove");
+        mouseClick(findChild(list.itemAt(0), "removeTarget"));
+        tryCompare(question, "opened", true);
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        tryCompare(question, "visible", false);
+        compare(targets.count, 1);
+
+        stubAdmin.unlocked = true;
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        const pick = findChild(list.itemAt(0), "pickCertificate");
+        const dialog = findChild(pick, "fileDialog");
+        mouseClick(pick);
+        tryCompare(dialog, "visible", true);
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        tryCompare(dialog, "visible", false);
     }
 
     // The placeholders come from a Repeater, so each tab must still show its own page.

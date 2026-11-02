@@ -17,6 +17,7 @@ AdminBoxModel::AdminBoxModel(BoxController &controller, QObject *parent)
     , controller_{controller}
     , dispatcher_{this}
     , esphome_{this}
+    , storage_{controller, this}
 {
     const auto edited = [this] {
         followBuzzers();
@@ -26,6 +27,10 @@ AdminBoxModel::AdminBoxModel(BoxController &controller, QObject *parent)
     connect(&esphome_, &QAbstractItemModel::rowsRemoved, this, edited);
     connect(&esphome_, &QAbstractItemModel::dataChanged, this, edited);
     connect(&esphome_, &QAbstractItemModel::modelReset, this, &AdminBoxModel::followBuzzers);
+    const auto target_edited = [this] { Q_EMIT draftChanged(); };
+    connect(&storage_, &QAbstractItemModel::rowsInserted, this, target_edited);
+    connect(&storage_, &QAbstractItemModel::rowsRemoved, this, target_edited);
+    connect(&storage_, &QAbstractItemModel::dataChanged, this, target_edited);
 }
 
 AdminBoxModel::~AdminBoxModel()
@@ -346,6 +351,11 @@ EspHomeModel *AdminBoxModel::esphome()
     return &esphome_;
 }
 
+StorageTargetModel *AdminBoxModel::storage()
+{
+    return &storage_;
+}
+
 QStringList AdminBoxModel::buzzerIds() const
 {
     return buzzer_ids_;
@@ -365,6 +375,7 @@ BoxSettings AdminBoxModel::draft() const
 {
     auto box = draft_;
     box.esphome = esphome_.devices();
+    box.storage = storage_.targets();
     box.wifi = wifi_enabled_ ? std::optional{wifi_} : std::nullopt;
     box.phone_download = download_enabled_ ? std::optional{download_} : std::nullopt;
     box.printer = printer_enabled_ ? std::optional{printer_} : std::nullopt;
@@ -381,6 +392,7 @@ void AdminBoxModel::reset(const BoxSettings &saved)
     printer_enabled_ = saved.printer.has_value();
     printer_ = saved.printer.value_or(PrinterSettings{});
     esphome_.setDevices(saved.esphome);
+    storage_.setTargets(saved.storage);
     // A paper size that was saved names its media, and the lists are read again when the page shows.
     const auto media = printer_.options.find("media");
     paper_media_ = media != printer_.options.end() ? media->second : std::string{};

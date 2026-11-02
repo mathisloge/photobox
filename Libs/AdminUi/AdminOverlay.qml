@@ -184,9 +184,14 @@ Popup {
                     enabled: !overlay.admin.busy
                     admin: overlay.admin
                 }
-                // The storage and camera pages, until they are there.
+                StoragePage {
+                    objectName: "storagePage"
+                    enabled: !overlay.admin.busy
+                    admin: overlay.admin
+                }
+                // The camera page, until it is there.
                 Repeater {
-                    model: 2
+                    model: 1
                     delegate: Label {
                         text: qsTr("Kommt bald")
                     }

@@ -22,8 +22,11 @@ qt_add_qml_module(
         PinPad.qml
         PrinterPage.qml
         ProblemList.qml
+        RemoveTargetDialog.qml
         SessionsPage.qml
         StatusPage.qml
+        StoragePage.qml
+        StorageTargetRow.qml
         TouchWatcher.qml
         WifiPage.qml
 )

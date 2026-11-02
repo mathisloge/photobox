@@ -530,3 +530,42 @@ TEST_CASE("the guest view model shows the pause", "[admin]")
     REQUIRE(guest.paused());
     REQUIRE(f.admin.waitingForGuests());
 }
+
+TEST_CASE("one picked file is copied at a time", "[admin][import]")
+{
+    AdminRig f;
+    const auto first = f.rig.dir.path() / "first.pem";
+    const auto second = f.rig.dir.path() / "second.pem";
+    Pbox::Testing::writeText(first, "a");
+    Pbox::Testing::writeText(second, "b");
+    QSignalSpy imported{&f.admin, &AdminViewModel::imported};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(first.string())), 1);
+    REQUIRE(f.admin.importing());
+    // Its answer would not say whose file it was, so the second waits for nobody.
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(second.string())), 1);
+    f.settle();
+    REQUIRE_FALSE(f.admin.importing());
+    REQUIRE(imported.count() == 1);
+    REQUIRE(imported.front().front().toString() == QStringLiteral("certificates/first.pem"));
+}
+
+TEST_CASE("a copy that fails ends too", "[admin][import]")
+{
+    AdminRig f;
+    QSignalSpy failed{&f.admin, &AdminViewModel::importFailed};
+    f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString((f.rig.dir.path() / "gone.pem").string())), 1);
+    REQUIRE(f.admin.importing());
+    f.settle();
+    REQUIRE_FALSE(f.admin.importing());
+    REQUIRE(failed.count() == 1);
+}
+
+TEST_CASE("a locked menu answers a pick with a failure", "[admin][import]")
+{
+    AdminRig f;
+    f.admin.lock();
+    QSignalSpy failed{&f.admin, &AdminViewModel::importFailed};
+    f.admin.importFile(QUrl::fromLocalFile(QStringLiteral("/nowhere.pem")), 1);
+    REQUIRE(failed.count() == 1);
+    REQUIRE_FALSE(f.admin.importing());
+}

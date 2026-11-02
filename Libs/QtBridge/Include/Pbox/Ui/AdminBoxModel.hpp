@@ -14,6 +14,7 @@
 #include <exec/async_scope.hpp>
 #include "EspHomeModel.hpp"
 #include "GuiDispatcher.hpp"
+#include "StorageTargetModel.hpp"
 
 namespace Pbox::Ui
 {
@@ -55,6 +56,8 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(QString printerProblem READ printerProblem NOTIFY printersChanged FINAL)
     /// The buzzers and the light ring as edited.
     Q_PROPERTY(Pbox::Ui::EspHomeModel *esphome READ esphome CONSTANT FINAL)
+    /// The storage targets as edited.
+    Q_PROPERTY(Pbox::Ui::StorageTargetModel *storage READ storage CONSTANT FINAL)
     /// The ids of the buzzers as edited, which sessions pick from.
     Q_PROPERTY(QStringList buzzerIds READ buzzerIds NOTIFY buzzerIdsChanged FINAL)
 
@@ -89,6 +92,7 @@ class AdminBoxModel : public QObject
     QString paperSize() const;
     QString printerProblem() const;
     EspHomeModel *esphome();
+    StorageTargetModel *storage();
     QStringList buzzerIds() const;
 
     /// Reads the box's addresses again, such as after a cable was plugged in.
@@ -125,6 +129,7 @@ class AdminBoxModel : public QObject
     BoxController &controller_;
     GuiDispatcher dispatcher_;
     EspHomeModel esphome_;
+    StorageTargetModel storage_;
     // Compared on every edit, so an edited address does not rebuild the buttons that pick buzzers.
     QStringList buzzer_ids_;
     BoxSettings draft_;

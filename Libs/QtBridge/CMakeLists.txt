@@ -23,6 +23,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/QrImageProvider.hpp
         Include/Pbox/Ui/QtLogging.hpp
         Include/Pbox/Ui/SessionListModel.hpp
+        Include/Pbox/Ui/StorageTargetModel.hpp
         Source/AdminBoxModel.cpp
         Source/AdminSessionModel.cpp
         Source/AdminViewModel.cpp
@@ -36,6 +37,7 @@ qt_add_qml_module(
         Source/QrImageProvider.cpp
         Source/QtLogging.cpp
         Source/SessionListModel.cpp
+        Source/StorageTargetModel.cpp
 )
 add_library(Photobox::QtBridgePlugin ALIAS PhotoboxQtBridgeplugin)
 
@@ -64,6 +66,7 @@ photobox_add_tests(
         Tests/LiveViewBridge.test.cpp
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
+        Tests/StorageTargetModel.test.cpp
     LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging2 Qt6::Test
 )
 if(TARGET QtBridgeTests)

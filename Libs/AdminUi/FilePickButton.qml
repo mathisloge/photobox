@@ -14,9 +14,22 @@ Button {
     // 0 for a collage template, 1 for a certificate, as AdminViewModel.importFile() takes it.
     property int place: 0
     property list<string> nameFilters
+    // The admin answers every page the same way, so each button only listens for the file it asked for.
+    property bool copying: false
+
+    // Where the copy lies, relative to the place's base folder.
+    signal copied(string relativePath)
+    signal copyFailed(string message)
 
     text: qsTr("Datei wählen …")
+    // The admin copies one file at a time, and its answer does not say whose file it was.
+    enabled: !admin.importing
     onClicked: dialog.open()
+    // The dialog lies on the window's overlay, so it would stay open over the guests once the menu closes.
+    onVisibleChanged: {
+        if (!visible)
+            dialog.close();
+    }
 
     FileDialog {
         id: dialog
@@ -26,6 +39,22 @@ Button {
         // The folder the system mounts USB sticks in.
         currentFolder: button.admin.stickFolder
         nameFilters: button.nameFilters
-        onAccepted: button.admin.importFile(dialog.selectedFile, button.place)
+        onAccepted: {
+            button.copying = true;
+            button.admin.importFile(dialog.selectedFile, button.place);
+        }
+    }
+
+    Connections {
+        target: button.admin
+        enabled: button.copying
+        function onImported(relative_path, place) {
+            button.copying = false;
+            button.copied(relative_path);
+        }
+        function onImportFailed(message) {
+            button.copying = false;
+            button.copyFailed(message);
+        }
     }
 }
