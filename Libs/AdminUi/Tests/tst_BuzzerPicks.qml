@@ -57,6 +57,17 @@ TestCase {
         compare(stubSession.triggers, []);
     }
 
+    function test_a_trigger_the_box_does_not_know_can_be_taken_out() {
+        stubSession.triggers = ["old", "buzzer-1"];
+        const picks = createTemporaryObject(picksComponent, testCase);
+        compare(box(picks, "old").checked, true);
+        mouseClick(box(picks, "old"));
+        tryCompare(stubSession, "triggers", ["buzzer-1"]);
+        // It is gone from the box and from the session, so nothing is left to tick.
+        tryCompare(picks, "unknownTriggers", []);
+        compare(box(picks, "buzzer-1").checked, true);
+    }
+
     function test_a_trigger_the_box_does_not_know_stays() {
         stubSession.triggers = ["old"];
         const picks = createTemporaryObject(picksComponent, testCase);

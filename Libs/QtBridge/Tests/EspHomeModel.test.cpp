@@ -61,14 +61,43 @@ TEST_CASE("a new buzzer gets the next free id", "[admin][esphome]")
     model.add(1);
     REQUIRE(idOf(model, 2) == QStringLiteral("licht"));
     REQUIRE(model.data(model.index(2), EspHomeModel::KindRole).toInt() == 1);
-    model.add(1);
-    REQUIRE(idOf(model, 3) == QStringLiteral("licht-2"));
     model.add(7);
-    REQUIRE(model.rowCount() == 4);
-    // Sessions of other events may still name a saved device, so its id is not given to a new one.
+    REQUIRE(model.rowCount() == 3);
+    // A new device with a saved id would count as saved itself, so the id waits for the next apply.
     model.remove(0);
     model.add(0);
-    REQUIRE(idOf(model, 3) == QStringLiteral("buzzer-3"));
+    REQUIRE(idOf(model, 2) == QStringLiteral("buzzer-3"));
+    REQUIRE_FALSE(model.data(model.index(2), EspHomeModel::SavedRole).toBool());
+}
+
+TEST_CASE("a removed id is free again after the next apply", "[admin][esphome]")
+{
+    AdminRig f;
+    savePickedBuzzer(f);
+    auto &esphome = *f.admin.box()->esphome();
+    esphome.remove(0);
+    f.admin.apply();
+    f.settle();
+    esphome.add(0);
+    REQUIRE(idOf(esphome, 0) == QStringLiteral("buzzer-1"));
+    REQUIRE_FALSE(esphome.data(esphome.index(0), EspHomeModel::SavedRole).toBool());
+}
+
+TEST_CASE("a box has one light ring", "[admin][esphome]")
+{
+    EspHomeModel model;
+    const QSignalSpy changed{&model, &EspHomeModel::hasLightChanged};
+    model.add(1);
+    REQUIRE(model.hasLight());
+    REQUIRE(changed.count() == 1);
+    model.add(1);
+    REQUIRE(model.rowCount() == 1);
+    model.remove(0);
+    REQUIRE_FALSE(model.hasLight());
+    REQUIRE(changed.count() == 2);
+    model.setDevices({{.id = "licht", .kind = EspHomeKind::CameraLight, .url = "http://a.local"}});
+    REQUIRE(model.hasLight());
+    REQUIRE(changed.count() == 3);
 }
 
 TEST_CASE("a new device can be renamed until it is saved", "[admin][esphome]")
@@ -212,6 +241,41 @@ TEST_CASE("a session's buzzers written from QML arrive as ids", "[admin][esphome
         component.createWithInitialProperties({{"model", QVariant::fromValue(&sessions)}})};
     REQUIRE(root != nullptr);
     REQUIRE(sessions.sessions().front().triggers == std::vector<std::string>{"buzzer-1", "buzzer-2"});
+}
+
+// The pages read the role as a list, count it and see it change, which a stub model cannot show.
+TEST_CASE("a delegate reads a session's buzzers as a list", "[admin][esphome]")
+{
+    AdminSessionModel sessions;
+    sessions.setSessions({{.id = "single", .name = "Einzelfoto", .triggers = {"buzzer-1", "buzzer-2"}}});
+    QQmlEngine engine;
+    QQmlComponent component{&engine};
+    component.setData(R"(
+        import QtQml
+        import QtQml.Models
+        Instantiator {
+            delegate: QtObject {
+                id: row
+                required property var model
+                readonly property int read: Array.from(row.model.triggers).length
+                readonly property var lines: Instantiator {
+                    model: row.model.triggers
+                    delegate: QtObject {}
+                }
+            }
+        })",
+                      {});
+    INFO(component.errorString().toStdString());
+    const std::unique_ptr<QObject> root{
+        component.createWithInitialProperties({{"model", QVariant::fromValue(&sessions)}})};
+    REQUIRE(root != nullptr);
+    const auto *row = root->property("object").value<QObject *>();
+    REQUIRE(row != nullptr);
+    REQUIRE(row->property("read").toInt() == 2);
+    REQUIRE(row->property("lines").value<QObject *>()->property("count").toInt() == 2);
+    sessions.dropTrigger("buzzer-1");
+    REQUIRE(row->property("read").toInt() == 1);
+    REQUIRE(row->property("lines").value<QObject *>()->property("count").toInt() == 1);
 }
 
 TEST_CASE("the status gives each buzzer's and light ring's health by id", "[admin][esphome]")

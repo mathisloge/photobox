@@ -27,6 +27,8 @@ class EspHomeModel : public QAbstractListModel
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Provided by AdminBoxModel")
+    /// Whether the draft has a light ring. The box only uses one, so the page offers no second.
+    Q_PROPERTY(bool hasLight READ hasLight NOTIFY hasLightChanged FINAL)
 
   public:
     enum Role
@@ -46,8 +48,15 @@ class EspHomeModel : public QAbstractListModel
     const std::vector<EspHomeSettings> &devices() const noexcept;
     /// The ids of the buzzers, in the order the admin sees them.
     QStringList buzzerIds() const;
+    bool hasLight() const;
 
-    /// A new device with the first free id, "buzzer-<n>" for a buzzer or "licht" for the light ring.
+    /**
+     * A new device with the first free id, "buzzer-<n>" for a buzzer or "licht" for the light ring.
+     *
+     * An id that was saved stays taken until the next apply, so a device added
+     * in the same draft never looks saved. After that it is free again.
+     * A second light ring is refused.
+     */
     Q_INVOKABLE void add(int kind);
     Q_INVOKABLE void remove(int row);
 
@@ -63,10 +72,13 @@ class EspHomeModel : public QAbstractListModel
     void removed(const std::string &id);
     /// A device that was not saved yet got another id. Sessions follow it.
     void renamed(const std::string &from, const std::string &to);
+    void hasLightChanged();
 
   private:
     bool taken(std::string_view id) const;
+    void followLight();
 
+    bool has_light_{false};
     std::vector<EspHomeSettings> devices_;
     std::set<std::string, std::less<>> saved_ids_;
 };

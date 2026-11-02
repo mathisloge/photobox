@@ -105,6 +105,7 @@ ColumnLayout {
         Button {
             objectName: "addLight"
             text: qsTr("Kameralicht hinzufügen")
+            enabled: !page.esphome.hasLight
             onClicked: page.esphome.add(1)
         }
     }

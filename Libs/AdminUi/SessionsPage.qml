@@ -138,7 +138,7 @@ ColumnLayout {
             }
             // A problem points at a trigger by its place in the session's list.
             Repeater {
-                model: row.model.triggers
+                model: row.model?.triggers ?? []
                 delegate: FieldProblem {
                     required property int index
 

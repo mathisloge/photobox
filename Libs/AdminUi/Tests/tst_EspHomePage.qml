@@ -24,6 +24,7 @@ TestCase {
         property QtObject box: QtObject {
             property ListModel esphome: ListModel {
                 property int lastKind: -1
+                property bool hasLight: false
                 function add(kind) {
                     lastKind = kind;
                     append({ deviceId: "neu", kind: kind, url: "http://", saved: false });
@@ -45,6 +46,7 @@ TestCase {
         stubAdmin.fieldProblems = {};
         const devices = stubAdmin.box.esphome;
         devices.lastKind = -1;
+        devices.hasLight = false;
         devices.clear();
         devices.append({ deviceId: "buzzer-1", kind: 0, url: "http://a.local", saved: true });
         devices.append({ deviceId: "licht", kind: 1, url: "http://b.local", saved: true });
@@ -78,6 +80,13 @@ TestCase {
         mouseClick(findChild(page, "addLight"));
         tryCompare(stubAdmin.box.esphome, "lastKind", 1);
         compare(stubAdmin.box.esphome.count, 5);
+    }
+
+    function test_a_second_light_ring_is_not_offered() {
+        stubAdmin.box.esphome.hasLight = true;
+        const page = createTemporaryObject(pageComponent, testCase);
+        compare(findChild(page, "addLight").enabled, false);
+        compare(findChild(page, "addBuzzer").enabled, true);
     }
 
     function test_a_saved_id_cannot_be_typed_over() {

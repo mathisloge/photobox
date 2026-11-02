@@ -19,6 +19,7 @@ void EspHomeModel::setDevices(std::vector<EspHomeSettings> devices)
         saved_ids_.insert(device.id);
     }
     endResetModel();
+    followLight();
 }
 
 const std::vector<EspHomeSettings> &EspHomeModel::devices() const noexcept
@@ -39,21 +40,35 @@ QStringList EspHomeModel::buzzerIds() const
     return ids;
 }
 
+bool EspHomeModel::hasLight() const
+{
+    return has_light_;
+}
+
+void EspHomeModel::followLight()
+{
+    const bool found = std::ranges::contains(devices_, EspHomeKind::CameraLight, &EspHomeSettings::kind);
+    if (std::exchange(has_light_, found) != found)
+    {
+        Q_EMIT hasLightChanged();
+    }
+}
+
 bool EspHomeModel::taken(std::string_view id) const
 {
-    // A saved id stays taken after its device was removed, so a new device never inherits its triggers.
+    // A device with a saved id would count as saved itself, so that id waits for the next apply.
     return saved_ids_.contains(id) or std::ranges::contains(devices_, id, &EspHomeSettings::id);
 }
 
 void EspHomeModel::add(int kind)
 {
-    if (kind != 0 and kind != 1)
+    if ((kind != 0 and kind != 1) or (kind == 1 and has_light_))
     {
         return;
     }
     const auto device_kind = kind == 0 ? EspHomeKind::Buzzer : EspHomeKind::CameraLight;
     // Ids never change once saved, so a new one takes the first that nobody uses.
-    // Buzzers are counted from the first, while a box usually has one light ring.
+    // Buzzers are counted from the first. A box has one light ring, so its name needs no number.
     const std::string_view stem = device_kind == EspHomeKind::Buzzer ? "buzzer" : "licht";
     std::string id = device_kind == EspHomeKind::Buzzer ? std::format("{}-1", stem) : std::string{stem};
     for (int n = 2; taken(id); ++n)
@@ -64,6 +79,7 @@ void EspHomeModel::add(int kind)
     beginInsertRows({}, row, row);
     devices_.push_back({.id = std::move(id), .kind = device_kind, .url = "http://"});
     endInsertRows();
+    followLight();
 }
 
 void EspHomeModel::remove(int row)
@@ -76,6 +92,7 @@ void EspHomeModel::remove(int row)
     auto gone = std::move(devices_[static_cast<std::size_t>(row)]);
     devices_.erase(devices_.begin() + row);
     endRemoveRows();
+    followLight();
     Q_EMIT removed(gone.id);
 }
 
@@ -122,14 +139,14 @@ bool EspHomeModel::setData(const QModelIndex &index, const QVariant &value, int 
     switch (role)
     {
     case DeviceIdRole: {
+        if (wanted == device.id)
+        {
+            return true;
+        }
         // Sessions in other events may name a saved device, and the box cannot follow them there.
         if (saved_ids_.contains(device.id))
         {
             return false;
-        }
-        if (wanted == device.id)
-        {
-            return true;
         }
         // Sessions follow a new id, so two devices with one id would merge their buzzers for good.
         if (taken(wanted))
