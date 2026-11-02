@@ -200,6 +200,13 @@ TestCase {
         tryCompare(stubAdmin.camera, "focuses", 1);
     }
 
+    function test_the_camera_can_be_asked_again() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const asked = stubAdmin.camera.refreshes;
+        mouseClick(findChild(page, "refreshCamera"));
+        tryCompare(stubAdmin.camera, "refreshes", asked + 1);
+    }
+
     function test_the_page_shows_what_went_wrong() {
         stubAdmin.camera.settings = [];
         stubAdmin.camera.problem = "Die Kamera antwortet nicht";

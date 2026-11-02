@@ -51,6 +51,12 @@ RowLayout {
             Layout.fillWidth: true
             text: page.camera.problem
         }
+        // A camera plugged in while the page shows says nothing, so the admin can ask again.
+        Button {
+            objectName: "refreshCamera"
+            text: qsTr("Aktualisieren")
+            onClicked: page.camera.refresh()
+        }
         ScrollView {
             id: scroll
             Layout.fillWidth: true

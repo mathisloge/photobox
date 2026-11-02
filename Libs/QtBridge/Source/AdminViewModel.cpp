@@ -101,8 +101,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , status_{this}
 {
     connect(&camera_, &CameraPageModel::applied, this, &AdminViewModel::setCameraValue);
-    connect(this, &AdminViewModel::unlockedChanged, &camera_, [this] { camera_.setLocked(not unlocked_); });
-    camera_.setLocked(not unlocked_);
+    connect(&camera_, &CameraPageModel::writingChanged, this, &AdminViewModel::busyChanged);
+    connect(this, &AdminViewModel::unlockedChanged, this, &AdminViewModel::updateCameraHold);
+    updateCameraHold();
     // Editing a device page counts as a touch, like editing the event.
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
     // Sessions name their buzzers, so they follow what the ESPHome page does to them.
@@ -199,7 +200,8 @@ int AdminViewModel::lockedSeconds() const
 
 bool AdminViewModel::busy() const
 {
-    return busy_;
+    // A value on its way to the camera joins the draft when the camera answers, so nothing may take the draft before.
+    return busy_ or camera_.writing();
 }
 
 bool AdminViewModel::waitingForGuests() const
@@ -425,6 +427,9 @@ void AdminViewModel::lock()
     idle_.stop();
     if (std::exchange(unlocked_, false))
     {
+        // Guests come next, and they must not be photographed with a value that was only tried.
+        camera_.restore(saved_.event.camera);
+        draft_.camera = saved_.event.camera;
         controller_.photobox().holdStarts(false);
         Q_EMIT unlockedChanged();
     }
@@ -466,6 +471,11 @@ void AdminViewModel::apply(bool replace_broken)
 void AdminViewModel::discard()
 {
     touch();
+    // The camera's answer would bring the value back into the draft, so the page waits for it.
+    if (camera_.writing())
+    {
+        return;
+    }
     problems_.clear();
     // The camera took the values at once, so it needs them back as well.
     camera_.restore(saved_.event.camera);
@@ -479,6 +489,11 @@ CameraPageModel *AdminViewModel::camera()
 
 void AdminViewModel::setCameraValue(const QString &id, const QString &value)
 {
+    // An answer that comes after the lock was taken back with it.
+    if (not unlocked_)
+    {
+        return;
+    }
     touch();
     draft_.camera[id.toStdString()] = value.toStdString();
     Q_EMIT draftChanged();
@@ -675,7 +690,8 @@ void AdminViewModel::run(Change change, ApplySender sender)
         return;
     }
     // One change at a time, so a second one never clears the first one's busy state.
-    if (busy_)
+    // A value still on its way to the camera would be missing from what this change saves.
+    if (busy())
     {
         // The note joins what is shown, which the running change replaces once it is done.
         auto shown = problems_;
@@ -722,6 +738,11 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     const bool keeps_event_draft = change == Change::Box or (change == Change::BoxThenEvent and not event_saved);
     if (saved and not keeps_event_draft)
     {
+        // Another event may not name what the admin only tried on the camera, so it would stay there for good.
+        if (change == Change::OtherEvent)
+        {
+            camera_.restore(snapshot.event.camera);
+        }
         reload();
     }
     else if (saved)
@@ -767,9 +788,15 @@ void AdminViewModel::setBusy(bool busy)
 {
     if (std::exchange(busy_, busy) != busy)
     {
+        updateCameraHold();
         Q_EMIT busyChanged();
         Q_EMIT waitingForGuestsChanged();
     }
+}
+
+void AdminViewModel::updateCameraHold()
+{
+    camera_.setHeld(busy_ or not unlocked_);
 }
 
 void AdminViewModel::setPaused(bool paused)

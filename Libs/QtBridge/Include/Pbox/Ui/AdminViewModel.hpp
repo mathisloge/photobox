@@ -211,6 +211,7 @@ class AdminViewModel : public QObject
     /// Builds what problems() and fieldProblems() return, then says they changed.
     void problemsUpdated();
     void setBusy(bool busy);
+    void updateCameraHold();
     void setPaused(bool paused);
 
     BoxController &controller_;

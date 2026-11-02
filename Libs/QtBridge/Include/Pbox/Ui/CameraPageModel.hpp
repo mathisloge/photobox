@@ -21,7 +21,8 @@ namespace Pbox::Ui
  * What the admin's camera page shows and changes.
  *
  * A value goes to the camera at once, so the live view shows what it does.
- * It only joins the event once applied(), and restore() takes it back. The
+ * It only joins the event once applied(), and restore() takes it back. While
+ * writing() is true, an answer is still to come that changes the draft. The
  * camera's own thread does the work and the answers come back here. Lives on
  * the GUI thread. The camera must end its work before this is destroyed.
  */
@@ -49,12 +50,14 @@ class CameraPageModel : public QObject
     QVariantList settings() const;
     bool connected() const;
     QString problem() const;
+    /// Whether a value is on its way to the camera. Nothing else may change the draft until it has answered.
+    bool writing() const;
 
     /// Asks the camera for its settings again, such as when the page shows.
     Q_INVOKABLE void refresh();
-    /// Gives the camera a value. Says applied() once it took it.
+    /// Gives the camera a value. Says applied() once it took it. While held or writing it does nothing.
     Q_INVOKABLE void apply(const QString &id, const QString &value);
-    /// Lets the camera focus once, so the admin can check it in the live view.
+    /// Lets the camera focus once, so the admin can check it in the live view. While held it does nothing.
     Q_INVOKABLE void focusNow();
 
     /**
@@ -66,12 +69,13 @@ class CameraPageModel : public QObject
     void restore(const std::map<std::string, std::string> &saved);
     /// The values given so far are the event's now, so restore() leaves them alone.
     void forgetChanges();
-    /// A locked menu changes nothing on the camera, even from a page that was left open.
-    void setLocked(bool locked);
+    /// A locked menu or a running change allows no new value, even from a page that was left open.
+    void setHeld(bool held);
 
   Q_SIGNALS:
     void settingsChanged();
     void stateChanged();
+    void writingChanged();
     /// The camera took this value, so it belongs into the event's draft.
     void applied(const QString &id, const QString &value);
 
@@ -79,6 +83,8 @@ class CameraPageModel : public QObject
     void setSettings(std::vector<CameraSetting> settings);
     void setActionProblem(QString problem);
     void applyNext(std::vector<std::pair<std::string, std::string>> rest, bool failed);
+    void beginWrite();
+    void endWrite();
 
     CameraSettings *camera_;
     GuiDispatcher dispatcher_;
@@ -87,7 +93,8 @@ class CameraPageModel : public QObject
     // What the camera had before each value the admin gave.
     std::map<std::string, std::string> before_;
     bool connected_{false};
-    bool locked_{false};
+    bool held_{false};
+    int writes_{0};
     // One question at a time, so an older answer never overwrites a newer one.
     bool reading_{false};
     bool read_again_{false};

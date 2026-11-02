@@ -128,6 +128,174 @@ TEST_CASE("discard puts the camera back", "[admin][camera]")
     }
 }
 
+TEST_CASE("a value on its way to the camera holds back apply and discard", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    const QSignalSpy busy{&f.admin, &Pbox::Ui::AdminViewModel::busyChanged};
+
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    REQUIRE(camera.writing());
+    REQUIRE(f.admin.busy());
+    REQUIRE(busy.count() == 1);
+
+    SECTION("a discard waits, so the answer cannot bring the value back afterwards")
+    {
+        f.admin.discard();
+        REQUIRE(f.rig.camera_settings.applied == Applied{{"iso", "400"}});
+        f.settle();
+        REQUIRE_FALSE(f.admin.busy());
+        REQUIRE(busy.count() == 2);
+        f.admin.discard();
+        f.settle();
+        f.admin.apply();
+        f.settle();
+        REQUIRE(f.rig.controller.snapshot().event.camera.empty());
+        REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
+    }
+
+    SECTION("an apply says so, because the value would be missing from what it saves")
+    {
+        f.admin.apply();
+        f.settle();
+        REQUIRE(f.rig.controller.snapshot().event.camera.empty());
+        REQUIRE_FALSE(f.admin.problems().isEmpty());
+        f.admin.apply();
+        f.settle();
+        REQUIRE(f.rig.controller.snapshot().event.camera.at("iso") == "400");
+    }
+
+    SECTION("a second value waits too")
+    {
+        camera.apply(QStringLiteral("iso"), QStringLiteral("200"));
+        f.settle();
+        REQUIRE(f.rig.camera_settings.applied == Applied{{"iso", "400"}});
+    }
+}
+
+TEST_CASE("a running change allows no new value", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    f.admin.setCountdown(5);
+    f.admin.apply();
+    REQUIRE(f.admin.busy());
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    camera.focusNow();
+    f.settle();
+    REQUIRE(f.rig.camera_settings.applied.empty());
+    REQUIRE(f.rig.camera_settings.focuses == 0);
+}
+
+TEST_CASE("guests are never photographed with a value that was only tried", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+
+    SECTION("locking puts the camera back and drops the value from the draft")
+    {
+        camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+        f.settle();
+        f.admin.lock();
+        f.settle();
+        REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
+    }
+
+    SECTION("also when the camera has not answered yet")
+    {
+        camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+        f.admin.lock();
+        f.settle();
+        REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
+    }
+
+    SECTION("a saved value goes back to what is saved")
+    {
+        camera.apply(QStringLiteral("iso"), QStringLiteral("200"));
+        f.settle();
+        f.admin.apply();
+        f.settle();
+        camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+        f.settle();
+        f.admin.lock();
+        f.settle();
+        REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "200"});
+        REQUIRE(f.rig.controller.snapshot().event.camera.at("iso") == "200");
+        return;
+    }
+
+    // Nothing of it is left for the next apply.
+    REQUIRE_FALSE(f.admin.busy());
+    f.admin.unlock(QString{});
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.camera.empty());
+}
+
+TEST_CASE("another event does not keep a value that was only tried", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    f.settle();
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.settle();
+    REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
+    REQUIRE(f.rig.controller.snapshot().event.camera.empty());
+}
+
+TEST_CASE("values go back in the order the camera gets them on a connect", "[admin][camera]")
+{
+    AdminRig f;
+    f.rig.camera_settings.settings = {
+        {.id = "focusmode", .label = "Fokus", .value = "AF", .choices = {"AF", "MF"}},
+        {.id = "iso", .label = "ISO", .value = "100", .choices = {"100", "400"}},
+        {.id = "shutterspeed", .label = "Zeit", .value = "1/60", .choices = {"1/60", "1/125"}},
+    };
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    for (const auto &[id, value] : Applied{{"shutterspeed", "1/125"}, {"focusmode", "MF"}, {"iso", "400"}})
+    {
+        camera.apply(QString::fromStdString(id), QString::fromStdString(value));
+        f.settle();
+    }
+    f.rig.camera_settings.applied.clear();
+    f.admin.discard();
+    f.settle();
+    REQUIRE(f.rig.camera_settings.applied == Applied{{"focusmode", "AF"}, {"iso", "100"}, {"shutterspeed", "1/60"}});
+}
+
+TEST_CASE("a value given right after a discard remembers the right one to go back to", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    camera.refresh();
+    f.settle();
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    f.settle();
+    f.admin.discard();
+    f.settle();
+    camera.apply(QStringLiteral("iso"), QStringLiteral("200"));
+    f.settle();
+    f.admin.discard();
+    f.settle();
+    REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
+}
+
 TEST_CASE("a value the camera refuses joins nothing and says so", "[admin][camera]")
 {
     AdminRig f;

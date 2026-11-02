@@ -11,6 +11,11 @@ namespace Pbox::Ui
 {
 namespace
 {
+// The page tells the kinds apart by these numbers, because the admin module does not import the bridge.
+static_assert(static_cast<int>(SettingKind::Choice) == 0 and static_cast<int>(SettingKind::Toggle) == 1 and
+              static_cast<int>(SettingKind::Range) == 2 and static_cast<int>(SettingKind::Text) == 3 and
+              static_cast<int>(SettingKind::Action) == 4);
+
 int kindOf(const CameraSetting &setting)
 {
     // Some cameras report it as a toggle, but it is something to do and never a value to keep.
@@ -51,6 +56,27 @@ bool CameraPageModel::connected() const
 QString CameraPageModel::problem() const
 {
     return action_problem_.isEmpty() ? read_problem_ : action_problem_;
+}
+
+bool CameraPageModel::writing() const
+{
+    return writes_ > 0;
+}
+
+void CameraPageModel::beginWrite()
+{
+    if (++writes_ == 1)
+    {
+        Q_EMIT writingChanged();
+    }
+}
+
+void CameraPageModel::endWrite()
+{
+    if (--writes_ == 0)
+    {
+        Q_EMIT writingChanged();
+    }
 }
 
 void CameraPageModel::refresh()
@@ -94,7 +120,7 @@ void CameraPageModel::refresh()
 
 void CameraPageModel::apply(const QString &id, const QString &value)
 {
-    if (camera_ == nullptr or locked_)
+    if (camera_ == nullptr or held_ or writing())
     {
         return;
     }
@@ -104,6 +130,7 @@ void CameraPageModel::apply(const QString &id, const QString &value)
     {
         before_.try_emplace(wanted_id, current->value);
     }
+    beginWrite();
     spawnOnGui(
         scope_,
         dispatcher_,
@@ -111,9 +138,11 @@ void CameraPageModel::apply(const QString &id, const QString &value)
         [this, id, value]() {
             setActionProblem({});
             Q_EMIT applied(id, value);
+            endWrite();
             refresh();
         },
         [this, id](Ended ended) {
+            endWrite();
             if (ended == Ended::Failed)
             {
                 setActionProblem(tr("Die Kamera hat den Wert für %1 nicht angenommen").arg(id));
@@ -126,7 +155,7 @@ void CameraPageModel::apply(const QString &id, const QString &value)
 
 void CameraPageModel::focusNow()
 {
-    if (camera_ == nullptr or locked_)
+    if (camera_ == nullptr or held_)
     {
         return;
     }
@@ -151,12 +180,30 @@ void CameraPageModel::restore(const std::map<std::string, std::string> &saved)
         return;
     }
     camera_->setDesiredSettings(saved);
+    const auto before = std::exchange(before_, {});
     std::vector<std::pair<std::string, std::string>> back;
-    for (const auto &[id, value] : std::exchange(before_, {}))
+    // In the order the camera gets them on every connect, because one setting can depend on another.
+    for (const auto curated : kCuratedSettings)
     {
+        const std::string id{curated};
+        const auto old = before.find(id);
+        if (old == before.end())
+        {
+            continue;
+        }
         const auto wanted = saved.find(id);
-        back.emplace_back(id, wanted != saved.end() ? wanted->second : value);
+        back.emplace_back(id, wanted != saved.end() ? wanted->second : old->second);
+        // The next value given remembers this one, even before the camera answers about its settings.
+        const auto setting = std::ranges::find(settings_, id, &CameraSetting::id);
+        if (setting != settings_.end())
+        {
+            setting->value = back.back().second;
+        }
     }
+    // The rows still show what the camera had until now.
+    rows_outdated_ = true;
+    std::ranges::reverse(back);
+    beginWrite();
     applyNext(std::move(back), false);
 }
 
@@ -165,6 +212,7 @@ void CameraPageModel::applyNext(std::vector<std::pair<std::string, std::string>>
     if (rest.empty())
     {
         setActionProblem(failed ? tr("Die Kamera hat nicht alle Werte zurückgenommen") : QString{});
+        endWrite();
         refresh();
         return;
     }
@@ -179,8 +227,11 @@ void CameraPageModel::applyNext(std::vector<std::pair<std::string, std::string>>
             // One value it cannot take must not keep the others from going back.
             if (ended == Ended::Failed)
             {
-                rows_outdated_ = true;
                 applyNext(rest, true);
+            }
+            else
+            {
+                endWrite();
             }
         });
 }
@@ -190,9 +241,9 @@ void CameraPageModel::forgetChanges()
     before_.clear();
 }
 
-void CameraPageModel::setLocked(bool locked)
+void CameraPageModel::setHeld(bool held)
 {
-    locked_ = locked;
+    held_ = held;
 }
 
 void CameraPageModel::setSettings(std::vector<CameraSetting> settings)
