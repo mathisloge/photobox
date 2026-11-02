@@ -31,6 +31,13 @@ TestCase {
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false
+        property bool previewingCollage: false
+        property string collageSession: ""
+        property string collagePreview: ""
+        property string collageProblem: ""
+        function useTemplate(row, path) {}
+        function readTemplateSlots(row) {}
+        function previewSession(row) {}
         property QtObject camera: QtObject {
             property var settings: []
             property string problem: ""

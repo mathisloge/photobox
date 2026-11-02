@@ -87,10 +87,10 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
     {
         const auto box = element.getGlobalBoundingBox();
         const Size size{rounded(box.w * scale), rounded(box.h * scale)};
-        // A slot without width or height can never show a photo, so the template is broken.
+        // An image without width or height can never show a photo, so it is no slot.
         if (size.width <= 0 or size.height <= 0)
         {
-            return std::unexpected(std::format("the photo slot '{}' has no size", element.getAttribute("id")));
+            continue;
         }
         slots.push_back({.id = element.getAttribute("id"), .size = size});
     }

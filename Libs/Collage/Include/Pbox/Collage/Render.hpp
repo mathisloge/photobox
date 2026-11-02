@@ -39,4 +39,10 @@ EncodedImage prepareSlotPhoto(std::span<const std::byte> camera_jpeg, Size slot)
  * result cannot be encoded.
  */
 EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotPhoto> photos);
+
+/// The print size scaled down so its longer side is at most this long. A smaller print size stays as it is.
+Size previewSize(Size print_size, int longest_side);
+
+/// Like renderCollage(), but at the given size, for a look at the result on screen.
+EncodedImage renderCollagePreview(const CollageTemplate &collage, std::span<const SlotPhoto> photos, Size size);
 } // namespace Pbox

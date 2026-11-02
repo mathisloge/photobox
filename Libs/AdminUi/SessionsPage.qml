@@ -32,6 +32,10 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         spacing: 16
+        // Each row stays alive while it scrolls, because a template it asked to copy may still be on its way.
+        cacheBuffer: 100000
+        // A collage's row is taller than a small screen, so the page says there is more below.
+        ScrollBar.vertical: ScrollBar {}
         model: page.admin.sessions
 
         delegate: ColumnLayout {
@@ -124,6 +128,15 @@ ColumnLayout {
                     enabled: list.count > 1
                     onClicked: page.admin.sessions.remove(row.index)
                 }
+            }
+            CollageEditor {
+                objectName: "collageEditor"
+                Layout.fillWidth: true
+                admin: page.admin
+                session: row.model
+                rowIndex: row.index
+                templateProblem: page.problem("sessions[" + row.index + "].collage.template_file")
+                slotsProblem: page.problem("sessions[" + row.index + "].collage.slots")
             }
             FieldProblem {
                 objectName: "copiesProblem"

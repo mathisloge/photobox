@@ -4,6 +4,7 @@
 
 #include "Pbox/Collage/Render.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <Pbox/Imaging/Jpeg.hpp>
@@ -17,6 +18,8 @@ namespace
 constexpr int kSlotQuality = 92;
 constexpr int kCollageQuality = 95;
 constexpr std::uint32_t kWhite = 0xFFFFFFFF;
+
+EncodedImage renderAt(const CollageTemplate &collage, std::span<const SlotPhoto> photos, Size size);
 } // namespace
 
 EncodedImage prepareSlotPhoto(std::span<const std::byte> camera_jpeg, Size slot)
@@ -25,7 +28,9 @@ EncodedImage prepareSlotPhoto(std::span<const std::byte> camera_jpeg, Size slot)
     return encodeJpeg(pixels.view(), kSlotQuality);
 }
 
-EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotPhoto> photos)
+namespace
+{
+EncodedImage renderAt(const CollageTemplate &collage, std::span<const SlotPhoto> photos, Size size)
 {
     // Each render works on its own document, so renders never share state.
     const auto document = lunasvg::Document::loadFromData(collage.svg());
@@ -48,7 +53,6 @@ EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotP
     }
     document->updateLayout();
 
-    const auto size = collage.printSize();
     auto bitmap = document->renderToBitmap(size.width, size.height, kWhite);
     if (bitmap.isNull())
     {
@@ -59,5 +63,29 @@ EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotP
                          .rgba = std::span<const std::uint8_t>{
                              bitmap.data(), static_cast<std::size_t>(bitmap.stride()) * bitmap.height()}};
     return encodeJpeg(view, kCollageQuality);
+}
+} // namespace
+
+EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotPhoto> photos)
+{
+    return renderAt(collage, photos, collage.printSize());
+}
+
+Size previewSize(Size print_size, int longest_side)
+{
+    const int longest = std::max(print_size.width, print_size.height);
+    if (longest <= longest_side)
+    {
+        return print_size;
+    }
+    const auto scaled = [&](int side) {
+        return std::max(1, static_cast<int>(std::lround(static_cast<double>(side) * longest_side / longest)));
+    };
+    return {scaled(print_size.width), scaled(print_size.height)};
+}
+
+EncodedImage renderCollagePreview(const CollageTemplate &collage, std::span<const SlotPhoto> photos, Size size)
+{
+    return renderAt(collage, photos, size);
 }
 } // namespace Pbox

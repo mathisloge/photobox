@@ -27,6 +27,7 @@
 #include <Pbox/Settings/SettingsStore.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
 #include <Pbox/Ui/Backend.hpp>
+#include <Pbox/Ui/CollagePreviewProvider.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/QrImageProvider.hpp>
@@ -262,6 +263,10 @@ int run(int argc, char *argv[])
         // The engine takes ownership of the provider.
         auto *codes = new Pbox::Ui::QrImageProvider; // NOLINT(cppcoreguidelines-owning-memory)
         engine.addImageProvider(QString::fromLatin1(Pbox::Ui::QrImageProvider::kProviderId), codes);
+        // The engine takes ownership of the provider, and the controller is shut down before the engine goes.
+        auto *collages = new Pbox::Ui::CollagePreviewProvider; // NOLINT(cppcoreguidelines-owning-memory)
+        engine.addImageProvider(QString::fromLatin1(Pbox::Ui::CollagePreviewProvider::kProviderId), collages);
+        admin.setCollagePreviews(collages);
         engine.setInitialProperties({{QStringLiteral("visibility"),
                                       parser.isSet(fullscreen_option) ? QWindow::FullScreen : QWindow::Windowed}});
         engine.loadFromModule("Photobox.Guest", "GuestWindow");

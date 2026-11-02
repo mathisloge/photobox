@@ -15,6 +15,7 @@ qt_add_qml_module(
         BuzzerPicks.qml
         CameraPage.qml
         CameraSettingRow.qml
+        CollageEditor.qml
         EspHomePage.qml
         EventPage.qml
         FieldProblem.qml

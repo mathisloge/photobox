@@ -15,6 +15,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/AdminViewModel.hpp
         Include/Pbox/Ui/Backend.hpp
         Include/Pbox/Ui/CameraPageModel.hpp
+        Include/Pbox/Ui/CollagePreviewProvider.hpp
         Include/Pbox/Ui/DeviceStatusModel.hpp
         Include/Pbox/Ui/EspHomeModel.hpp
         Include/Pbox/Ui/GuestViewModel.hpp
@@ -30,6 +31,7 @@ qt_add_qml_module(
         Source/AdminViewModel.cpp
         Source/Backend.cpp
         Source/CameraPageModel.cpp
+        Source/CollagePreviewProvider.cpp
         Source/DeviceStatusModel.cpp
         Source/EspHomeModel.cpp
         Source/GuestViewModel.cpp

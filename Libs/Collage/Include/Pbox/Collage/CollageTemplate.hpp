@@ -33,7 +33,7 @@ struct CollageSlot
 /**
  * An Inkscape SVG with photo slots, measured once when it is loaded.
  *
- * A slot is an <image> element with an id. The collage prints at the
+ * A slot is an <image> element with an id and a size. The collage prints at the
  * template's physical size at 300 dpi, so a 15 × 10 cm template becomes
  * 1772 × 1181 pixels.
  */
@@ -44,7 +44,7 @@ class CollageTemplate
      * Reads and measures a template file.
      *
      * @returns a message for the admin when the file cannot be read, is not an
-     * SVG, has no size or has a photo slot without a size.
+     * SVG or has no size.
      */
     static std::expected<CollageTemplate, std::string> load(const std::filesystem::path &file);
     /// Measures a template that is already in memory. Fails like load().

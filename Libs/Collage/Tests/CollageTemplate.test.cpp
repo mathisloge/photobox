@@ -78,13 +78,17 @@ TEST_CASE("broken templates are reported", "[collage][template]")
     REQUIRE(sizeless.error() == "the template has no size");
 }
 
-TEST_CASE("a slot without a size is reported", "[collage][template]")
+TEST_CASE("an image without a size is not a slot", "[collage][template]")
 {
     const auto collage = Pbox::CollageTemplate::fromSvg(
         R"(<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50">)"
-        R"(<image id="empty" x="10" y="10" width="0" height="20"/></svg>)");
-    REQUIRE_FALSE(collage.has_value());
-    REQUIRE(collage.error() == "the photo slot 'empty' has no size");
+        R"(<image id="first" x="0" y="0" width="20" height="20"/>)"
+        R"(<image id="empty" x="10" y="10" width="0" height="20"/>)"
+        R"(<image id="second" x="30" y="0" width="20" height="20"/></svg>)");
+    REQUIRE(collage.has_value());
+    REQUIRE(collage->slotIds() == std::vector<std::string>{"first", "second"});
+    const std::vector<std::string> empty{"empty"};
+    REQUIRE_FALSE(collage->slots(empty).has_value());
 }
 
 TEST_CASE("huge templates are capped", "[collage][template]")

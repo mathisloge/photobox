@@ -569,3 +569,183 @@ TEST_CASE("a locked menu answers a pick with a failure", "[admin][import]")
     REQUIRE(failed.count() == 1);
     REQUIRE_FALSE(f.admin.importing());
 }
+
+namespace
+{
+constexpr std::string_view kThreeSlots =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm" viewBox="0 0 150 100">)"
+    R"(<image id="a" x="0" y="0" width="40" height="100"/>)"
+    R"(<image id="b" x="50" y="0" width="40" height="100"/>)"
+    R"(<image id="c" x="100" y="0" width="40" height="100"/></svg>)";
+
+// A collage the rig's event folder has a template for.
+void useCollage(AdminRig &f)
+{
+    Pbox::Testing::writeText(f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id / "templates" / "a.svg",
+                             kThreeSlots);
+    f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+    f.settle();
+}
+
+QStringList listOf(const AdminSessionModel &sessions, int role)
+{
+    return sessions.data(sessions.index(0), role).toStringList();
+}
+} // namespace
+
+TEST_CASE("picking a template makes the session a collage with all its slots", "[admin][collage]")
+{
+    AdminRig f;
+    useCollage(f);
+    auto &sessions = *f.admin.sessions();
+    const QStringList all{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")};
+    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::IsCollageRole).toBool());
+    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::TemplateRole).toString() ==
+            QStringLiteral("templates/a.svg"));
+    REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == all);
+    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole) == all);
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.admin.fieldProblems().isEmpty());
+    const auto saved = f.rig.controller.snapshot().event.sessions.front();
+    REQUIRE(saved.collage.has_value());
+    REQUIRE(saved.collage->template_file == std::filesystem::path{"templates/a.svg"});
+    REQUIRE(saved.collage->slots == std::vector<std::string>{"a", "b", "c"});
+}
+
+TEST_CASE("a slot can be left out and the order changed", "[admin][collage]")
+{
+    AdminRig f;
+    useCollage(f);
+    auto &sessions = *f.admin.sessions();
+    const QStringList chosen{QStringLiteral("c"), QStringLiteral("a")};
+    REQUIRE(sessions.setData(sessions.index(0), chosen, AdminSessionModel::SlotsRole));
+    REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == chosen);
+    // The one left out stays on offer.
+    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).size() == 3);
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage->slots == std::vector<std::string>{"c", "a"});
+}
+
+TEST_CASE("the capture mode belongs to a collage", "[admin][collage]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    REQUIRE_FALSE(sessions.setData(sessions.index(0), 1, AdminSessionModel::CaptureModeRole));
+    REQUIRE_FALSE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("a")}, AdminSessionModel::SlotsRole));
+    useCollage(f);
+    REQUIRE(sessions.setData(sessions.index(0), 1, AdminSessionModel::CaptureModeRole));
+    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::CaptureModeRole).toInt() == 1);
+    REQUIRE_FALSE(sessions.setData(sessions.index(0), 7, AdminSessionModel::CaptureModeRole));
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage->capture == Pbox::CaptureMode::Manual);
+}
+
+TEST_CASE("no template ends the collage", "[admin][collage]")
+{
+    AdminRig f;
+    useCollage(f);
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QString{}, AdminSessionModel::TemplateRole));
+    REQUIRE_FALSE(sessions.data(sessions.index(0), AdminSessionModel::IsCollageRole).toBool());
+    REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole).isEmpty());
+    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).isEmpty());
+    f.admin.apply();
+    f.settle();
+    REQUIRE_FALSE(f.rig.controller.snapshot().event.sessions.front().collage.has_value());
+}
+
+TEST_CASE("a saved collage reads its slots again and keeps the chosen ones", "[admin][collage]")
+{
+    AdminRig f;
+    useCollage(f);
+    auto &sessions = *f.admin.sessions();
+    const QStringList chosen{QStringLiteral("b")};
+    REQUIRE(sessions.setData(sessions.index(0), chosen, AdminSessionModel::SlotsRole));
+    f.admin.apply();
+    f.settle();
+    // The list on offer is not saved.
+    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).isEmpty());
+    f.admin.readTemplateSlots(0);
+    f.settle();
+    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).size() == 3);
+    REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == chosen);
+}
+
+TEST_CASE("a template that cannot be read is a problem", "[admin][collage]")
+{
+    AdminRig f;
+    f.admin.useTemplate(0, QStringLiteral("templates/gone.svg"));
+    f.settle();
+    REQUIRE_FALSE(f.admin.collageProblem().isEmpty());
+    REQUIRE(f.admin.collageSession() == QStringLiteral("single"));
+    REQUIRE(listOf(*f.admin.sessions(), AdminSessionModel::SlotsRole).isEmpty());
+}
+
+TEST_CASE("an answer for a template picked over meanwhile changes nothing", "[admin][collage]")
+{
+    AdminRig f;
+    const auto folder = f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id / "templates";
+    Pbox::Testing::writeText(folder / "a.svg", kThreeSlots);
+    Pbox::Testing::writeText(
+        folder / "b.svg",
+        R"(<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"><image id="only" width="5" height="5"/></svg>)");
+    f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+    f.admin.useTemplate(0, QStringLiteral("templates/b.svg"));
+    f.settle();
+    REQUIRE(listOf(*f.admin.sessions(), AdminSessionModel::SlotsRole) == QStringList{QStringLiteral("only")});
+}
+
+TEST_CASE("a preview gets a new address each time and goes with a reload", "[admin][collage]")
+{
+    AdminRig f;
+    Pbox::Ui::CollagePreviewProvider previews;
+    f.admin.setCollagePreviews(&previews);
+    useCollage(f);
+    f.admin.previewSession(0);
+    REQUIRE(f.admin.previewingCollage());
+    // One at a time, because each renders the whole collage.
+    f.admin.previewSession(0);
+    f.settle();
+    REQUIRE_FALSE(f.admin.previewingCollage());
+    REQUIRE(f.admin.collageSession() == QStringLiteral("single"));
+    REQUIRE(f.admin.collageProblem().isEmpty());
+    const auto first = f.admin.collagePreview();
+    REQUIRE(first.startsWith(QStringLiteral("image://collage-preview/")));
+    QSize size;
+    const auto image = previews.requestImage(first.section(QLatin1Char('/'), -1), &size, {});
+    REQUIRE_FALSE(image.isNull());
+    REQUIRE(std::max(size.width(), size.height()) <= 800);
+    f.admin.previewSession(0);
+    f.settle();
+    REQUIRE(f.admin.collagePreview() != first);
+    f.admin.discard();
+    REQUIRE(f.admin.collagePreview().isEmpty());
+    REQUIRE(f.admin.collageSession().isEmpty());
+}
+
+TEST_CASE("a collage whose slots cannot be filled is a problem in the preview", "[admin][collage]")
+{
+    AdminRig f;
+    useCollage(f);
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("nope")}, AdminSessionModel::SlotsRole));
+    f.admin.previewSession(0);
+    f.settle();
+    REQUIRE(f.admin.collageProblem().contains(QStringLiteral("nope")));
+    REQUIRE(f.admin.collagePreview().isEmpty());
+}
+
+TEST_CASE("a locked menu picks no template and makes no preview", "[admin][collage]")
+{
+    AdminRig f;
+    f.admin.lock();
+    f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+    f.admin.readTemplateSlots(0);
+    f.admin.previewSession(0);
+    f.settle();
+    REQUIRE_FALSE(f.admin.sessions()->data(f.admin.sessions()->index(0), AdminSessionModel::IsCollageRole).toBool());
+    REQUIRE_FALSE(f.admin.previewingCollage());
+}

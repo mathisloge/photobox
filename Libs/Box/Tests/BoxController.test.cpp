@@ -7,8 +7,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
+#include <ranges>
 #include <string>
+#include <string_view>
 #include <vector>
+#include <Pbox/Collage/CollageTemplate.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -432,4 +436,82 @@ TEST_CASE("the status is safe after shutdown", "[box][status]")
     rig.shutDown();
     // Only the camera's row is left, and nothing reads the stopped storage.
     REQUIRE(rig.controller.status().size() == 1);
+}
+
+namespace
+{
+constexpr std::string_view kCollageSvg =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm" viewBox="0 0 150 100">)"
+    R"(<image id="first" x="0" y="0" width="70" height="100"/>)"
+    R"(<image id="second" x="80" y="0" width="70" height="100"/></svg>)";
+
+std::expected<std::vector<std::string>, std::string> slotsOf(ControllerRig &rig, const fs::path &relative)
+{
+    std::optional<std::expected<std::vector<std::string>, std::string>> answer;
+    exec::async_scope scope;
+    scope.spawn(rig.controller.templateSlots(relative) |
+                stdexec::then([&](auto slots) noexcept { answer.emplace(std::move(slots)); }) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    rig.settle();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(answer.has_value());
+    return std::move(*answer);
+}
+
+std::expected<Pbox::EncodedImage, std::string> previewOf(ControllerRig &rig, const Pbox::CollageSettings &collage)
+{
+    std::optional<std::expected<Pbox::EncodedImage, std::string>> answer;
+    exec::async_scope scope;
+    scope.spawn(rig.controller.previewCollage(collage) |
+                stdexec::then([&](auto preview) noexcept { answer.emplace(std::move(preview)); }) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    rig.settle();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(answer.has_value());
+    return std::move(*answer);
+}
+} // namespace
+
+TEST_CASE("the slots come in document order", "[box][collage]")
+{
+    ControllerRig rig;
+    writeText(openEvent(rig) / "templates" / "a.svg", kCollageSvg);
+    const auto slots = slotsOf(rig, "templates/a.svg");
+    REQUIRE(slots == std::vector<std::string>{"first", "second"});
+}
+
+TEST_CASE("the preview fills every chosen slot", "[box][collage]")
+{
+    ControllerRig rig;
+    writeText(openEvent(rig) / "templates" / "a.svg", kCollageSvg);
+    const auto preview = previewOf(rig, {.template_file = "templates/a.svg", .slots = {"first", "second"}});
+    REQUIRE(preview.has_value());
+    const auto size = Pbox::readJpegSize(preview->bytes());
+    REQUIRE(std::max(size.width, size.height) <= 800);
+    REQUIRE(std::max(size.width, size.height) >= 790);
+    const auto filled = Pbox::decodeJpegScaled(preview->bytes(), size);
+    // The empty template is white where the slots are, and the patterns are not.
+    const auto empty = previewOf(rig, {.template_file = "templates/a.svg", .slots = {}});
+    REQUIRE(empty.has_value());
+    const auto blank = Pbox::decodeJpegScaled(empty->bytes(), size);
+    const auto filled_pixels = filled.view().rgba;
+    const auto blank_pixels = blank.view().rgba;
+    REQUIRE(filled_pixels.size() == blank_pixels.size());
+    const auto differing =
+        std::ranges::distance(std::views::zip(filled_pixels, blank_pixels) |
+                              std::views::filter([](auto pair) { return std::get<0>(pair) != std::get<1>(pair); }));
+    REQUIRE(differing > static_cast<std::ptrdiff_t>(filled_pixels.size() / 2));
+}
+
+TEST_CASE("a broken template is a problem, not a throw", "[box][collage]")
+{
+    ControllerRig rig;
+    writeText(openEvent(rig) / "templates" / "broken.svg", "<svg");
+    REQUIRE_FALSE(slotsOf(rig, "templates/broken.svg").has_value());
+    REQUIRE_FALSE(slotsOf(rig, "templates/gone.svg").has_value());
+    REQUIRE_FALSE(previewOf(rig, {.template_file = "templates/broken.svg", .slots = {"first"}}).has_value());
+    writeText(openEvent(rig) / "templates" / "a.svg", kCollageSvg);
+    const auto unknown = previewOf(rig, {.template_file = "templates/a.svg", .slots = {"nope"}});
+    REQUIRE_FALSE(unknown.has_value());
+    REQUIRE(unknown.error().contains("nope"));
 }

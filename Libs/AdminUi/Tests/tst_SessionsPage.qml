@@ -19,6 +19,18 @@ TestCase {
         id: stubAdmin
         property var problems: []
         property var fieldProblems: ({})
+        property url stickFolder: "file:///media"
+        property bool importing: false
+        property bool previewingCollage: false
+        property string collageSession: ""
+        property string collagePreview: ""
+        property string collageProblem: ""
+        signal imported(string relative_path, int place)
+        signal importFailed(string message)
+        function importFile(file, place) {}
+        function useTemplate(row, path) {}
+        function readTemplateSlots(row) {}
+        function previewSession(row) {}
         property QtObject box: QtObject {
             property var buzzerIds: ["buzzer-1", "buzzer-2"]
         }
@@ -92,6 +104,19 @@ TestCase {
         tryCompare(list, "count", 1);
         compare(stubAdmin.sessions.get(0).sessionId, "collage");
         compare(rowButton(list, 0, "removeSession").enabled, false);
+    }
+
+    function test_a_row_offers_a_template_and_shows_the_collages_problems() {
+        stubAdmin.sessions.setProperty(1, "isCollage", true);
+        stubAdmin.fieldProblems = { "sessions[1].collage.template_file": "die Vorlage", "sessions[1].collage.slots": "die Fotos" };
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = findChild(page, "sessionList");
+        tryCompare(list, "count", 2);
+        const editor = rowButton(list, 1, "collageEditor");
+        compare(editor.rowIndex, 1);
+        compare(findChild(editor, "templateProblem").text, "die Vorlage");
+        compare(findChild(editor, "slotsProblem").text, "die Fotos");
+        verify(!!findChild(editor, "pickTemplate"), "Object exists");
     }
 
     function test_a_sessions_buzzers_are_picked_from_the_boxs() {

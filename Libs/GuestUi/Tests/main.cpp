@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QQmlEngine>
+#include <Pbox/Ui/CollagePreviewProvider.hpp>
 #include <Pbox/Ui/QrImageProvider.hpp>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
@@ -26,6 +27,8 @@ class Setup : public QObject
         // The engine takes ownership of the provider.
         auto *codes = new Pbox::Ui::QrImageProvider; // NOLINT(cppcoreguidelines-owning-memory)
         engine->addImageProvider(QString::fromLatin1(Pbox::Ui::QrImageProvider::kProviderId), codes);
+        auto *collages = new Pbox::Ui::CollagePreviewProvider; // NOLINT(cppcoreguidelines-owning-memory)
+        engine->addImageProvider(QString::fromLatin1(Pbox::Ui::CollagePreviewProvider::kProviderId), collages);
     }
 };
 } // namespace

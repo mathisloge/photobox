@@ -27,6 +27,16 @@ int printModeOf(PrintMode mode)
     return 1;
 }
 
+QStringList textList(const std::vector<std::string> &texts)
+{
+    QStringList list;
+    for (const auto &text : texts)
+    {
+        list.append(QString::fromStdString(text));
+    }
+    return list;
+}
+
 PrintMode printModeFrom(int value)
 {
     switch (value)
@@ -45,6 +55,8 @@ void AdminSessionModel::setSessions(std::vector<SessionSettings> sessions)
 {
     beginResetModel();
     sessions_ = std::move(sessions);
+    // A template may have changed on the way, so it is read again when the editor shows.
+    available_slots_.clear();
     endResetModel();
 }
 
@@ -78,6 +90,7 @@ void AdminSessionModel::remove(int row)
         return;
     }
     beginRemoveRows({}, row, row);
+    available_slots_.erase(sessions_[static_cast<std::size_t>(row)].id);
     sessions_.erase(sessions_.begin() + row);
     endRemoveRows();
 }
@@ -123,6 +136,23 @@ void AdminSessionModel::renameTrigger(const std::string &from, const std::string
     }
 }
 
+int AdminSessionModel::rowOf(const std::string &session_id) const
+{
+    const auto session = std::ranges::find(sessions_, session_id, &SessionSettings::id);
+    return session != sessions_.end() ? static_cast<int>(session - sessions_.begin()) : -1;
+}
+
+void AdminSessionModel::setAvailableSlots(int row, std::vector<std::string> slots)
+{
+    if (row < 0 or row >= rowCount())
+    {
+        return;
+    }
+    available_slots_.insert_or_assign(sessions_[static_cast<std::size_t>(row)].id, std::move(slots));
+    const auto changed = index(row);
+    Q_EMIT dataChanged(changed, changed, {AvailableSlotsRole});
+}
+
 int AdminSessionModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : static_cast<int>(sessions_.size());
@@ -150,20 +180,22 @@ QVariant AdminSessionModel::data(const QModelIndex &index, int role) const
         return session.max_copies;
     case IsCollageRole:
         return session.collage.has_value();
-    case TriggersRole: {
-        QStringList triggers;
-        for (const auto &trigger : session.triggers)
-        {
-            triggers.append(QString::fromStdString(trigger));
-        }
-        return triggers;
-    }
+    case TriggersRole:
+        return textList(session.triggers);
     case TemplateRole:
         if (session.collage.has_value())
         {
-            return QString::fromStdString(session.collage->template_file.filename().string());
+            return QString::fromStdString(session.collage->template_file.generic_string());
         }
         return QString{};
+    case SlotsRole:
+        return session.collage.has_value() ? textList(session.collage->slots) : QStringList{};
+    case CaptureModeRole:
+        return session.collage.has_value() and session.collage->capture == CaptureMode::Manual ? 1 : 0;
+    case AvailableSlotsRole: {
+        const auto known = available_slots_.find(session.id);
+        return known != available_slots_.end() ? textList(known->second) : QStringList{};
+    }
     default:
         return {};
     }
@@ -210,6 +242,42 @@ bool AdminSessionModel::setData(const QModelIndex &index, const QVariant &value,
             session.triggers.push_back(trigger.toStdString());
         }
         break;
+    case TemplateRole: {
+        const std::filesystem::path wanted{value.toString().toStdString()};
+        if (wanted.empty())
+        {
+            session.collage.reset();
+        }
+        else if (not session.collage.has_value() or session.collage->template_file != wanted)
+        {
+            // The slots of another template mean nothing here.
+            session.collage = CollageSettings{.template_file = wanted, .slots = {}};
+        }
+        available_slots_.erase(session.id);
+        Q_EMIT dataChanged(index, index, {TemplateRole, IsCollageRole, SlotsRole, CaptureModeRole, AvailableSlotsRole});
+        return true;
+    }
+    case SlotsRole:
+        if (not session.collage.has_value())
+        {
+            return false;
+        }
+        session.collage->slots.clear();
+        for (const auto &slot : value.toStringList())
+        {
+            session.collage->slots.push_back(slot.toStdString());
+        }
+        break;
+    case CaptureModeRole: {
+        bool number{false};
+        const int mode = value.toInt(&number);
+        if (not session.collage.has_value() or not number or mode < 0 or mode > 1)
+        {
+            return false;
+        }
+        session.collage->capture = mode == 1 ? CaptureMode::Manual : CaptureMode::Automatic;
+        break;
+    }
     default:
         return false;
     }
@@ -235,6 +303,9 @@ QHash<int, QByteArray> AdminSessionModel::roleNames() const
             {MaxCopiesRole, "maxCopies"},
             {IsCollageRole, "isCollage"},
             {TriggersRole, "triggers"},
-            {TemplateRole, "templateFile"}};
+            {TemplateRole, "templateFile"},
+            {SlotsRole, "slots"},
+            {CaptureModeRole, "captureMode"},
+            {AvailableSlotsRole, "availableSlots"}};
 }
 } // namespace Pbox::Ui

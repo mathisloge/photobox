@@ -108,6 +108,20 @@ using ImportSender = exec::any_sender<exec::any_receiver<
                                    stdexec::set_stopped_t()>,
     StopQuery>>;
 
+/// Completes with the ids of a template's photo slots in document order, or with why it cannot be read.
+using SlotsSender = exec::any_sender<exec::any_receiver<
+    stdexec::completion_signatures<stdexec::set_value_t(std::expected<std::vector<std::string>, std::string>),
+                                   stdexec::set_error_t(std::exception_ptr),
+                                   stdexec::set_stopped_t()>,
+    StopQuery>>;
+
+/// Completes with a collage filled with test patterns, or with why it cannot be made.
+using PreviewSender = exec::any_sender<
+    exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::expected<EncodedImage, std::string>),
+                                                      stdexec::set_error_t(std::exception_ptr),
+                                                      stdexec::set_stopped_t()>,
+                       StopQuery>>;
+
 /**
  * The assembled box: its settings, its devices and the Photobox that runs them.
  *
@@ -174,6 +188,16 @@ class BoxController
     PaperSender paperSizes(std::string destination);
     /// Copies a picked file to its place, on the settings thread, where the settings files are written too.
     ImportSender importFile(std::filesystem::path source, ImportPlace place);
+
+    /// Reads a template's slots on the settings thread. The path is relative to the event folder.
+    SlotsSender templateSlots(std::filesystem::path relative);
+
+    /**
+     * Fills each chosen slot of a collage with a test pattern and renders it on the settings thread.
+     *
+     * The result is at most 800 pixels on its longer side, because it only has to show on the admin's screen.
+     */
+    PreviewSender previewCollage(CollageSettings collage);
 
     /// What the admin can set on the camera, or null for a camera that has none.
     CameraSettings *cameraSettings() const;
