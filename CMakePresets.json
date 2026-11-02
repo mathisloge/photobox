@@ -95,7 +95,7 @@
             "execution": {
                 "noTestsAction": "error",
                 "stopOnFailure": true,
-                "jobs": 6
+                "jobs": 18
             }
         },
         {
