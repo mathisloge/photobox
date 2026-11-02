@@ -135,9 +135,12 @@ void CameraPageModel::apply(const QString &id, const QString &value)
         scope_,
         dispatcher_,
         camera_->applySetting(std::move(wanted_id), value.toStdString()),
-        [this, id, value]() {
+        [this, id, value, restores = restores_]() {
             setActionProblem({});
-            Q_EMIT applied(id, value);
+            if (restores == restores_)
+            {
+                Q_EMIT applied(id, value);
+            }
             endWrite();
             refresh();
         },
@@ -174,6 +177,7 @@ void CameraPageModel::focusNow()
 
 void CameraPageModel::restore(const std::map<std::string, std::string> &saved)
 {
+    ++restores_;
     // Without a change there is nothing to take back, and a discard leaves the camera alone.
     if (camera_ == nullptr or before_.empty())
     {

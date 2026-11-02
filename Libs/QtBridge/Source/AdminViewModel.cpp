@@ -489,11 +489,6 @@ CameraPageModel *AdminViewModel::camera()
 
 void AdminViewModel::setCameraValue(const QString &id, const QString &value)
 {
-    // An answer that comes after the lock was taken back with it.
-    if (not unlocked_)
-    {
-        return;
-    }
     touch();
     draft_.camera[id.toStdString()] = value.toStdString();
     Q_EMIT draftChanged();

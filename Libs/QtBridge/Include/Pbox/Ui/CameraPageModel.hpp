@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
@@ -95,6 +96,8 @@ class CameraPageModel : public QObject
     bool connected_{false};
     bool held_{false};
     int writes_{0};
+    // Counted by restore(), so a value it took back does not join the draft when its answer comes later.
+    std::uint64_t restores_{0};
     // One question at a time, so an older answer never overwrites a newer one.
     bool reading_{false};
     bool read_again_{false};

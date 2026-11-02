@@ -218,6 +218,15 @@ TEST_CASE("guests are never photographed with a value that was only tried", "[ad
         REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
     }
 
+    SECTION("also when the menu opens again before the camera answers")
+    {
+        camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+        f.admin.lock();
+        f.admin.unlock(QString{});
+        f.settle();
+        REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
+    }
+
     SECTION("a saved value goes back to what is saved")
     {
         camera.apply(QStringLiteral("iso"), QStringLiteral("200"));
