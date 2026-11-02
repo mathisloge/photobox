@@ -12,13 +12,13 @@
   - reading a template's slots and rendering its preview.
   `BoxController` gets one sender per job, and the bridge posts the result back to the GUI thread, as it already does for changes.
 - **New Qt-free pieces:**
-  - `Libs/Box/FileBrowser`: browse roots, folder listing, import into a folder;
+  - `Libs/Box/FileImport`: copies a file picked with Qt's file dialog into a folder;
   - `Libs/Net/Interfaces`: the box's IPv4 addresses;
   - `Libs/Devices/Cups/Queues`: CUPS destinations and their paper sizes;
   - a resend and purge path in `Libs/Storage`.
 - **New QML in `Photobox.Admin`:**
   - pages: Wi-Fi, printer, ESPHome, storage, camera;
-  - the `FilePicker` popup;
+  - `FilePickButton`, which opens Qt's file dialog;
   - the collage part of the sessions page.
   Each page binds to the bridge models and caches nothing.
 
@@ -96,7 +96,7 @@ The later-plan notes that concern devices are folded in here, each in the task t
   - Which session a buzzer starts is set on the sessions page, through the session's triggers.
 - **Storage targets:**
   - An id cannot change once saved, because the upload queue names the target by it.
-  - Removing a target and applying drops its waiting uploads from the current event's queue. Other events keep theirs until the admin removes the target there too.
+  - Removing a target and applying drops its waiting uploads from every event's queue, because the next target may get the same id and must not receive old photos. The photos stay in their event folders.
   - "Erneut senden" queues every photo of the current event for that target again. WebDAV PUT overwrites, so a photo the target already has is simply sent once more.
 - **Camera:**
   - The page shows the curated settings the connected camera reports, with live view above them.
