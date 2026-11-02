@@ -643,9 +643,9 @@ void AdminViewModel::previewSession(int row)
                     session_id, {}, tr("Die Vorschau geht nicht: %1").arg(QString::fromUtf8(error.what())));
             }
         },
-        [this, session_id = session.id](Ended ended) {
+        [this, session_id = session.id, edits = collage_edits_](Ended ended) {
             previewing_collage_ = false;
-            if (ended == Ended::Failed)
+            if (ended == Ended::Failed and edits == collage_edits_)
             {
                 setCollageAnswer(session_id, {}, tr("Die Vorschau konnte nicht gemacht werden"));
             }
