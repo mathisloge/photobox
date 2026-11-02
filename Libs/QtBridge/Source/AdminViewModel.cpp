@@ -98,12 +98,16 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , sessions_{this}
     , box_{controller, this}
     , camera_{controller.cameraSettings(), this}
+    , collage_{controller, sessions_, this}
     , status_{this}
 {
     connect(&camera_, &CameraPageModel::applied, this, &AdminViewModel::setCameraValue);
     connect(&camera_, &CameraPageModel::writingChanged, this, &AdminViewModel::busyChanged);
     connect(this, &AdminViewModel::unlockedChanged, this, &AdminViewModel::updateCameraHold);
     updateCameraHold();
+    connect(&collage_, &CollageEditorModel::touched, this, &AdminViewModel::touch);
+    connect(this, &AdminViewModel::unlockedChanged, &collage_, [this] { collage_.setLocked(not unlocked_); });
+    collage_.setLocked(not unlocked_);
     // Editing a device page counts as a touch, like editing the event.
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
     // Sessions name their buzzers, so they follow what the ESPHome page does to them.
@@ -489,178 +493,9 @@ void AdminViewModel::discard()
     reload();
 }
 
-QString AdminViewModel::collageSession() const
+CollageEditorModel *AdminViewModel::collage()
 {
-    return collage_session_;
-}
-
-QString AdminViewModel::collagePreview() const
-{
-    return collage_preview_;
-}
-
-QString AdminViewModel::collageProblem() const
-{
-    return collage_problem_;
-}
-
-bool AdminViewModel::previewingCollage() const
-{
-    return previewing_collage_;
-}
-
-void AdminViewModel::setCollagePreviews(CollagePreviewProvider *previews)
-{
-    collage_previews_ = previews;
-}
-
-void AdminViewModel::setCollageAnswer(std::string session_id, QString preview, QString problem)
-{
-    collage_session_ = QString::fromStdString(session_id);
-    collage_preview_ = std::move(preview);
-    collage_problem_ = std::move(problem);
-    Q_EMIT collageChanged();
-}
-
-void AdminViewModel::useTemplate(int row, const QString &relative_path)
-{
-    touch();
-    if (not unlocked_ or row < 0 or row >= sessions_.rowCount())
-    {
-        return;
-    }
-    sessions_.setData(sessions_.index(row), relative_path, AdminSessionModel::TemplateRole);
-    // What was shown is about the template before.
-    ++collage_edits_;
-    setCollageAnswer({}, {}, {});
-    readSlotsOf(sessions_.sessions()[static_cast<std::size_t>(row)], ChooseSlots::All);
-}
-
-void AdminViewModel::readTemplateSlots(int row)
-{
-    if (not unlocked_ or row < 0 or row >= sessions_.rowCount())
-    {
-        return;
-    }
-    readSlotsOf(sessions_.sessions()[static_cast<std::size_t>(row)], ChooseSlots::KeepChosen);
-}
-
-void AdminViewModel::readSlotsOf(const SessionSettings &session, ChooseSlots choose)
-{
-    if (not session.collage.has_value())
-    {
-        return;
-    }
-    const auto file = session.collage->template_file;
-    const auto session_id = session.id;
-    const auto answered = [this, file, session_id](auto &&use) {
-        // The admin may have moved the session or picked another template meanwhile.
-        const int row = sessions_.rowOf(session_id);
-        if (row < 0)
-        {
-            return;
-        }
-        const auto &collage = sessions_.sessions()[static_cast<std::size_t>(row)].collage;
-        if (collage.has_value() and collage->template_file == file)
-        {
-            use(row);
-        }
-    };
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        controller_.templateSlots(file),
-        [this, answered, session_id, choose](std::expected<std::vector<std::string>, std::string> slots) {
-            answered([&](int row) {
-                if (not slots.has_value())
-                {
-                    // The reason stays in English like every template problem, after a German sentence.
-                    setCollageAnswer(session_id,
-                                     {},
-                                     tr("Die Collage-Vorlage kann nicht gelesen werden: %1")
-                                         .arg(QString::fromStdString(slots.error())));
-                    return;
-                }
-                if (choose == ChooseSlots::All)
-                {
-                    QStringList all;
-                    for (const auto &slot : *slots)
-                    {
-                        all.append(QString::fromStdString(slot));
-                    }
-                    sessions_.setData(sessions_.index(row), all, AdminSessionModel::SlotsRole);
-                }
-                sessions_.setAvailableSlots(row, std::move(*slots));
-            });
-        },
-        [this, answered, session_id](Ended ended) {
-            if (ended == Ended::Failed)
-            {
-                answered([&](int) {
-                    setCollageAnswer(session_id, {}, tr("Die Collage-Vorlage kann nicht gelesen werden"));
-                });
-            }
-        });
-}
-
-void AdminViewModel::previewSession(int row)
-{
-    touch();
-    if (not unlocked_ or previewing_collage_ or row < 0 or row >= sessions_.rowCount())
-    {
-        return;
-    }
-    const auto &session = sessions_.sessions()[static_cast<std::size_t>(row)];
-    if (not session.collage.has_value())
-    {
-        return;
-    }
-    previewing_collage_ = true;
-    Q_EMIT collageChanged();
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        controller_.previewCollage(*session.collage),
-        [this, session_id = session.id, edits = collage_edits_](std::expected<EncodedImage, std::string> preview) {
-            previewing_collage_ = false;
-            if (edits != collage_edits_)
-            {
-                Q_EMIT collageChanged();
-                return;
-            }
-            if (not preview.has_value())
-            {
-                setCollageAnswer(
-                    session_id, {}, tr("Die Vorschau geht nicht: %1").arg(QString::fromStdString(preview.error())));
-                return;
-            }
-            try
-            {
-                QString source;
-                if (collage_previews_ != nullptr)
-                {
-                    collage_previews_->store(*preview);
-                    source = collage_previews_->source();
-                }
-                setCollageAnswer(session_id, std::move(source), {});
-            }
-            catch (const std::exception &error)
-            {
-                setCollageAnswer(
-                    session_id, {}, tr("Die Vorschau geht nicht: %1").arg(QString::fromUtf8(error.what())));
-            }
-        },
-        [this, session_id = session.id, edits = collage_edits_](Ended ended) {
-            previewing_collage_ = false;
-            if (ended == Ended::Failed and edits == collage_edits_)
-            {
-                setCollageAnswer(session_id, {}, tr("Die Vorschau konnte nicht gemacht werden"));
-            }
-            else
-            {
-                Q_EMIT collageChanged();
-            }
-        });
+    return &collage_;
 }
 
 CameraPageModel *AdminViewModel::camera()
@@ -825,9 +660,7 @@ void AdminViewModel::reload(BoxDraft box_draft)
 {
     // What the camera was given until now is saved or taken back.
     camera_.forgetChanges();
-    // An answer about a collage as it was edited says nothing about the one just saved.
-    ++collage_edits_;
-    setCollageAnswer({}, {}, {});
+    collage_.forgetAnswers();
     // The snapshot brings the saved files' own problems, so they show next to their fields from the first look on.
     saved_ = controller_.snapshot();
     draft_ = saved_.event;

@@ -266,7 +266,7 @@ int run(int argc, char *argv[])
         // The engine takes ownership of the provider, and the controller is shut down before the engine goes.
         auto *collages = new Pbox::Ui::CollagePreviewProvider; // NOLINT(cppcoreguidelines-owning-memory)
         engine.addImageProvider(QString::fromLatin1(Pbox::Ui::CollagePreviewProvider::kProviderId), collages);
-        admin.setCollagePreviews(collages);
+        admin.collage()->setPreviews(collages);
         engine.setInitialProperties({{QStringLiteral("visibility"),
                                       parser.isSet(fullscreen_option) ? QWindow::FullScreen : QWindow::Windowed}});
         engine.loadFromModule("Photobox.Guest", "GuestWindow");

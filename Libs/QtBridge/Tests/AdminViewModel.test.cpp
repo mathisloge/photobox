@@ -583,7 +583,7 @@ void useCollage(AdminRig &f)
 {
     Pbox::Testing::writeText(f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id / "templates" / "a.svg",
                              kThreeSlots);
-    f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+    f.admin.collage()->useTemplate(0, QStringLiteral("templates/a.svg"));
     f.settle();
 }
 
@@ -668,7 +668,7 @@ TEST_CASE("a saved collage reads its slots again and keeps the chosen ones", "[a
     f.settle();
     // The list on offer is not saved.
     REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).isEmpty());
-    f.admin.readTemplateSlots(0);
+    f.admin.collage()->readTemplateSlots(0);
     f.settle();
     REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).size() == 3);
     REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == chosen);
@@ -677,10 +677,10 @@ TEST_CASE("a saved collage reads its slots again and keeps the chosen ones", "[a
 TEST_CASE("a template that cannot be read is a problem", "[admin][collage]")
 {
     AdminRig f;
-    f.admin.useTemplate(0, QStringLiteral("templates/gone.svg"));
+    f.admin.collage()->useTemplate(0, QStringLiteral("templates/gone.svg"));
     f.settle();
-    REQUIRE_FALSE(f.admin.collageProblem().isEmpty());
-    REQUIRE(f.admin.collageSession() == QStringLiteral("single"));
+    REQUIRE_FALSE(f.admin.collage()->problem().isEmpty());
+    REQUIRE(f.admin.collage()->session() == QStringLiteral("single"));
     REQUIRE(listOf(*f.admin.sessions(), AdminSessionModel::SlotsRole).isEmpty());
 }
 
@@ -692,8 +692,8 @@ TEST_CASE("an answer for a template picked over meanwhile changes nothing", "[ad
     Pbox::Testing::writeText(
         folder / "b.svg",
         R"(<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"><image id="only" width="5" height="5"/></svg>)");
-    f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
-    f.admin.useTemplate(0, QStringLiteral("templates/b.svg"));
+    f.admin.collage()->useTemplate(0, QStringLiteral("templates/a.svg"));
+    f.admin.collage()->useTemplate(0, QStringLiteral("templates/b.svg"));
     f.settle();
     REQUIRE(listOf(*f.admin.sessions(), AdminSessionModel::SlotsRole) == QStringList{QStringLiteral("only")});
 }
@@ -702,28 +702,28 @@ TEST_CASE("a preview gets a new address each time and goes with a reload", "[adm
 {
     AdminRig f;
     Pbox::Ui::CollagePreviewProvider previews;
-    f.admin.setCollagePreviews(&previews);
+    f.admin.collage()->setPreviews(&previews);
     useCollage(f);
-    f.admin.previewSession(0);
-    REQUIRE(f.admin.previewingCollage());
+    f.admin.collage()->previewSession(0);
+    REQUIRE(f.admin.collage()->previewing());
     // One at a time, because each renders the whole collage.
-    f.admin.previewSession(0);
+    f.admin.collage()->previewSession(0);
     f.settle();
-    REQUIRE_FALSE(f.admin.previewingCollage());
-    REQUIRE(f.admin.collageSession() == QStringLiteral("single"));
-    REQUIRE(f.admin.collageProblem().isEmpty());
-    const auto first = f.admin.collagePreview();
+    REQUIRE_FALSE(f.admin.collage()->previewing());
+    REQUIRE(f.admin.collage()->session() == QStringLiteral("single"));
+    REQUIRE(f.admin.collage()->problem().isEmpty());
+    const auto first = f.admin.collage()->preview();
     REQUIRE(first.startsWith(QStringLiteral("image://collage-preview/")));
     QSize size;
     const auto image = previews.requestImage(first.section(QLatin1Char('/'), -1), &size, {});
     REQUIRE_FALSE(image.isNull());
     REQUIRE(std::max(size.width(), size.height()) <= 800);
-    f.admin.previewSession(0);
+    f.admin.collage()->previewSession(0);
     f.settle();
-    REQUIRE(f.admin.collagePreview() != first);
+    REQUIRE(f.admin.collage()->preview() != first);
     f.admin.discard();
-    REQUIRE(f.admin.collagePreview().isEmpty());
-    REQUIRE(f.admin.collageSession().isEmpty());
+    REQUIRE(f.admin.collage()->preview().isEmpty());
+    REQUIRE(f.admin.collage()->session().isEmpty());
 }
 
 TEST_CASE("a collage whose slots cannot be filled is a problem in the preview", "[admin][collage]")
@@ -732,48 +732,48 @@ TEST_CASE("a collage whose slots cannot be filled is a problem in the preview", 
     useCollage(f);
     auto &sessions = *f.admin.sessions();
     REQUIRE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("nope")}, AdminSessionModel::SlotsRole));
-    f.admin.previewSession(0);
+    f.admin.collage()->previewSession(0);
     f.settle();
-    REQUIRE(f.admin.collageProblem().contains(QStringLiteral("nope")));
-    REQUIRE(f.admin.collagePreview().isEmpty());
+    REQUIRE(f.admin.collage()->problem().contains(QStringLiteral("nope")));
+    REQUIRE(f.admin.collage()->preview().isEmpty());
 }
 
 TEST_CASE("a locked menu picks no template and makes no preview", "[admin][collage]")
 {
     AdminRig f;
     f.admin.lock();
-    f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
-    f.admin.readTemplateSlots(0);
-    f.admin.previewSession(0);
+    f.admin.collage()->useTemplate(0, QStringLiteral("templates/a.svg"));
+    f.admin.collage()->readTemplateSlots(0);
+    f.admin.collage()->previewSession(0);
     f.settle();
     REQUIRE_FALSE(f.admin.sessions()->data(f.admin.sessions()->index(0), AdminSessionModel::IsCollageRole).toBool());
-    REQUIRE_FALSE(f.admin.previewingCollage());
+    REQUIRE_FALSE(f.admin.collage()->previewing());
 }
 
 TEST_CASE("a picked template takes the last answer with it", "[admin][collage]")
 {
     AdminRig f;
     Pbox::Ui::CollagePreviewProvider previews;
-    f.admin.setCollagePreviews(&previews);
+    f.admin.collage()->setPreviews(&previews);
     useCollage(f);
 
     SECTION("a preview of the template before")
     {
-        f.admin.previewSession(0);
+        f.admin.collage()->previewSession(0);
         f.settle();
-        REQUIRE_FALSE(f.admin.collagePreview().isEmpty());
-        f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
-        REQUIRE(f.admin.collagePreview().isEmpty());
+        REQUIRE_FALSE(f.admin.collage()->preview().isEmpty());
+        f.admin.collage()->useTemplate(0, QStringLiteral("templates/a.svg"));
+        REQUIRE(f.admin.collage()->preview().isEmpty());
     }
 
     SECTION("a problem with the template before")
     {
-        f.admin.useTemplate(0, QStringLiteral("templates/gone.svg"));
+        f.admin.collage()->useTemplate(0, QStringLiteral("templates/gone.svg"));
         f.settle();
-        REQUIRE_FALSE(f.admin.collageProblem().isEmpty());
-        f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+        REQUIRE_FALSE(f.admin.collage()->problem().isEmpty());
+        f.admin.collage()->useTemplate(0, QStringLiteral("templates/a.svg"));
         f.settle();
-        REQUIRE(f.admin.collageProblem().isEmpty());
+        REQUIRE(f.admin.collage()->problem().isEmpty());
         REQUIRE(listOf(*f.admin.sessions(), AdminSessionModel::SlotsRole).size() == 3);
     }
 }
@@ -782,16 +782,16 @@ TEST_CASE("a preview still on its way shows nothing after a discard", "[admin][c
 {
     AdminRig f;
     Pbox::Ui::CollagePreviewProvider previews;
-    f.admin.setCollagePreviews(&previews);
+    f.admin.collage()->setPreviews(&previews);
     useCollage(f);
-    f.admin.previewSession(0);
-    REQUIRE(f.admin.previewingCollage());
+    f.admin.collage()->previewSession(0);
+    REQUIRE(f.admin.collage()->previewing());
     f.admin.discard();
     f.settle();
-    REQUIRE_FALSE(f.admin.previewingCollage());
-    REQUIRE(f.admin.collagePreview().isEmpty());
-    REQUIRE(f.admin.collageSession().isEmpty());
-    REQUIRE(f.admin.collageProblem().isEmpty());
+    REQUIRE_FALSE(f.admin.collage()->previewing());
+    REQUIRE(f.admin.collage()->preview().isEmpty());
+    REQUIRE(f.admin.collage()->session().isEmpty());
+    REQUIRE(f.admin.collage()->problem().isEmpty());
 }
 
 TEST_CASE("another template keeps how the photos start and drops the slots", "[admin][collage]")
@@ -807,4 +807,77 @@ TEST_CASE("another template keeps how the photos start and drops the slots", "[a
     REQUIRE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("x")}, AdminSessionModel::SlotsRole));
     REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("templates/b.svg"), AdminSessionModel::TemplateRole));
     REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == QStringList{QStringLiteral("x")});
+}
+
+// The pages' tests run on stubs, which would not notice if a name on the real model changed.
+TEST_CASE("the real models have the names the device pages use", "[admin]")
+{
+    AdminRig f;
+    const auto hasProperty = [](const QObject &object, const char *name) {
+        return object.metaObject()->indexOfProperty(name) >= 0;
+    };
+    const auto hasMethod = [](const QObject &object, const char *signature) {
+        return object.metaObject()->indexOfMethod(signature) >= 0;
+    };
+    for (const auto *name : {"collage", "camera", "box", "status", "sessions", "importing", "stickFolder", "busy"})
+    {
+        CAPTURE(name);
+        REQUIRE(hasProperty(f.admin, name));
+    }
+    const auto &collage = *f.admin.collage();
+    for (const auto *name : {"session", "preview", "problem", "previewing"})
+    {
+        CAPTURE(name);
+        REQUIRE(hasProperty(collage, name));
+    }
+    for (const auto *signature : {"useTemplate(int,QString)", "readTemplateSlots(int)", "previewSession(int)"})
+    {
+        CAPTURE(signature);
+        REQUIRE(hasMethod(collage, signature));
+    }
+    const auto &camera = *f.admin.camera();
+    for (const auto *name : {"settings", "problem"})
+    {
+        CAPTURE(name);
+        REQUIRE(hasProperty(camera, name));
+    }
+    for (const auto *signature : {"refresh()", "apply(QString,QString)", "focusNow()"})
+    {
+        CAPTURE(signature);
+        REQUIRE(hasMethod(camera, signature));
+    }
+    auto &box = *f.admin.box();
+    for (const auto *name : {"esphome", "storage", "buzzerIds"})
+    {
+        CAPTURE(name);
+        REQUIRE(hasProperty(box, name));
+    }
+    REQUIRE(hasProperty(*box.esphome(), "hasLight"));
+    REQUIRE(hasMethod(*box.esphome(), "add(int)"));
+    REQUIRE(hasMethod(*box.esphome(), "remove(int)"));
+    REQUIRE(hasMethod(*box.storage(), "add()"));
+    REQUIRE(hasMethod(*box.storage(), "remove(int)"));
+    REQUIRE(hasMethod(*box.storage(), "resend(int)"));
+    REQUIRE(hasProperty(*f.admin.status(), "peripheralHealth"));
+    REQUIRE(hasProperty(*f.admin.status(), "targetWaiting"));
+    // The roles the delegates read and write.
+    const auto namesOf = [](const QAbstractItemModel &model) { return model.roleNames().values(); };
+    const auto sessions = namesOf(*f.admin.sessions());
+    for (const auto *role : {"slots", "availableSlots", "captureMode", "templateFile", "triggers", "isCollage"})
+    {
+        CAPTURE(role);
+        REQUIRE(sessions.contains(QByteArray{role}));
+    }
+    const auto targets = namesOf(*box.storage());
+    for (const auto *role : {"targetId", "url", "user", "password", "caFile", "saved"})
+    {
+        CAPTURE(role);
+        REQUIRE(targets.contains(QByteArray{role}));
+    }
+    const auto devices = namesOf(*box.esphome());
+    for (const auto *role : {"deviceId", "kind", "url", "saved"})
+    {
+        CAPTURE(role);
+        REQUIRE(devices.contains(QByteArray{role}));
+    }
 }

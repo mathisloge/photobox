@@ -29,33 +29,35 @@ TestCase {
         onTemplateFileChanged: isCollage = templateFile !== ""
     }
 
-    // Stands in for the admin view model and records what it was asked for.
+    // Stands in for the admin view model and its collage model, and records what they were asked for.
     QtObject {
         id: stubAdmin
         property url stickFolder: "file:///media"
         property bool importing: false
-        property bool previewingCollage: false
-        property string collageSession: ""
-        property string collagePreview: ""
-        property string collageProblem: ""
-        property int reads: 0
-        property int previews: 0
-        property int usedRow: -1
-        property string usedTemplate: ""
         signal imported(string relative_path, int place)
         signal importFailed(string message)
         function importFile(file, place) {}
-        function readTemplateSlots(row) {
-            reads += 1;
-        }
-        function useTemplate(row, path) {
-            usedRow = row;
-            usedTemplate = path;
-        }
-        function previewSession(row) {
-            previews += 1;
-            collageSession = stubSession.sessionId;
-            collagePreview = testCase.onePixel;
+        property QtObject collage: QtObject {
+            property bool previewing: false
+            property string session: ""
+            property string preview: ""
+            property string problem: ""
+            property int reads: 0
+            property int previews: 0
+            property int usedRow: -1
+            property string usedTemplate: ""
+            function readTemplateSlots(row) {
+                reads += 1;
+            }
+            function useTemplate(row, path) {
+                usedRow = row;
+                usedTemplate = path;
+            }
+            function previewSession(row) {
+                previews += 1;
+                session = stubSession.sessionId;
+                preview = testCase.onePixel;
+            }
         }
     }
 
@@ -74,14 +76,14 @@ TestCase {
         stubSession.captureMode = 0;
         stubSession.slots = ["b", "a"];
         stubSession.availableSlots = ["a", "b", "c"];
-        stubAdmin.previewingCollage = false;
-        stubAdmin.collageSession = "";
-        stubAdmin.collagePreview = "";
-        stubAdmin.collageProblem = "";
-        stubAdmin.reads = 0;
-        stubAdmin.previews = 0;
-        stubAdmin.usedRow = -1;
-        stubAdmin.usedTemplate = "";
+        stubAdmin.collage.previewing = false;
+        stubAdmin.collage.session = "";
+        stubAdmin.collage.preview = "";
+        stubAdmin.collage.problem = "";
+        stubAdmin.collage.reads = 0;
+        stubAdmin.collage.previews = 0;
+        stubAdmin.collage.usedRow = -1;
+        stubAdmin.collage.usedTemplate = "";
     }
 
     function slotControl(editor, row, name) {
@@ -143,25 +145,25 @@ TestCase {
         compare(String(preview.source), "");
         compare(preview.visible, false);
         mouseClick(findChild(editor, "previewCollage"));
-        tryCompare(stubAdmin, "previews", 1);
+        tryCompare(stubAdmin.collage, "previews", 1);
         tryVerify(() => String(preview.source) === testCase.onePixel);
         compare(preview.visible, true);
         tryCompare(preview, "status", Image.Ready);
     }
 
     function test_another_sessions_preview_stays_there() {
-        stubAdmin.collageSession = "other";
-        stubAdmin.collagePreview = testCase.onePixel;
-        stubAdmin.collageProblem = "kaputt";
+        stubAdmin.collage.session = "other";
+        stubAdmin.collage.preview = testCase.onePixel;
+        stubAdmin.collage.problem = "kaputt";
         const editor = createTemporaryObject(editorComponent, testCase);
         compare(findChild(editor, "preview").visible, false);
         compare(findChild(editor, "collageProblem").text, "");
-        stubAdmin.collageSession = stubSession.sessionId;
+        stubAdmin.collage.session = stubSession.sessionId;
         compare(findChild(editor, "collageProblem").text, "kaputt");
     }
 
     function test_the_preview_button_rests_while_one_is_made() {
-        stubAdmin.previewingCollage = true;
+        stubAdmin.collage.previewing = true;
         const editor = createTemporaryObject(editorComponent, testCase);
         compare(findChild(editor, "previewCollage").enabled, false);
     }
@@ -170,8 +172,8 @@ TestCase {
         const editor = createTemporaryObject(editorComponent, testCase);
         findChild(editor, "pickTemplate").copying = true;
         stubAdmin.imported("templates/neu.svg", 0);
-        tryCompare(stubAdmin, "usedTemplate", "templates/neu.svg");
-        compare(stubAdmin.usedRow, 2);
+        tryCompare(stubAdmin.collage, "usedTemplate", "templates/neu.svg");
+        compare(stubAdmin.collage.usedRow, 2);
     }
 
     function test_no_collage_clears_the_template() {
@@ -185,22 +187,22 @@ TestCase {
 
     function test_slots_that_are_known_are_not_read_again() {
         createTemporaryObject(editorComponent, testCase);
-        compare(stubAdmin.reads, 0);
+        compare(stubAdmin.collage.reads, 0);
     }
 
     function test_the_slots_are_read_when_the_editor_starts_and_none_are_known() {
         stubSession.availableSlots = [];
         createTemporaryObject(editorComponent, testCase);
-        compare(stubAdmin.reads, 1);
+        compare(stubAdmin.collage.reads, 1);
     }
 
     // The page is built long before the menu opens, and a locked menu reads nothing.
     function test_the_slots_are_read_when_the_editor_comes_into_view() {
         stubSession.availableSlots = [];
         const editor = createTemporaryObject(editorComponent, testCase, { visible: false });
-        compare(stubAdmin.reads, 0);
+        compare(stubAdmin.collage.reads, 0);
         editor.visible = true;
-        compare(stubAdmin.reads, 1);
+        compare(stubAdmin.collage.reads, 1);
     }
 
     function test_a_second_preview_has_a_new_address() {
@@ -208,7 +210,7 @@ TestCase {
         const preview = findChild(editor, "preview");
         mouseClick(findChild(editor, "previewCollage"));
         tryVerify(() => String(preview.source) === testCase.onePixel);
-        stubAdmin.collagePreview = testCase.onePixel + "2";
+        stubAdmin.collage.preview = testCase.onePixel + "2";
         tryVerify(() => String(preview.source) === testCase.onePixel + "2");
         compare(preview.cache, false);
     }
@@ -225,7 +227,7 @@ TestCase {
         stubSession.templateFile = "";
         stubSession.availableSlots = [];
         const editor = createTemporaryObject(editorComponent, testCase);
-        compare(stubAdmin.reads, 0);
+        compare(stubAdmin.collage.reads, 0);
         compare(findChild(editor, "collageFields").visible, false);
         compare(findChild(editor, "noCollage").visible, false);
     }

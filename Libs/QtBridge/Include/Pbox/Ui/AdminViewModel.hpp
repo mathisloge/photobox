@@ -20,7 +20,7 @@
 #include "AdminBoxModel.hpp"
 #include "AdminSessionModel.hpp"
 #include "CameraPageModel.hpp"
-#include "CollagePreviewProvider.hpp"
+#include "CollageEditorModel.hpp"
 #include "DeviceStatusModel.hpp"
 #include "GuiDispatcher.hpp"
 
@@ -64,12 +64,8 @@ class AdminViewModel : public QObject
     Q_PROPERTY(int previewDuration READ previewDuration WRITE setPreviewDuration NOTIFY draftChanged FINAL)
     Q_PROPERTY(int printConfirmDelay READ printConfirmDelay WRITE setPrintConfirmDelay NOTIFY draftChanged FINAL)
     Q_PROPERTY(Pbox::Ui::AdminSessionModel *sessions READ sessions CONSTANT FINAL)
-    /// The session the last collage answer is about, by id, and that answer: a preview's address or a problem.
-    Q_PROPERTY(QString collageSession READ collageSession NOTIFY collageChanged FINAL)
-    Q_PROPERTY(QString collagePreview READ collagePreview NOTIFY collageChanged FINAL)
-    Q_PROPERTY(QString collageProblem READ collageProblem NOTIFY collageChanged FINAL)
-    /// While a preview is made. One at a time, because each renders the whole collage.
-    Q_PROPERTY(bool previewingCollage READ previewingCollage NOTIFY collageChanged FINAL)
+    /// What the collage editor asks of the box.
+    Q_PROPERTY(Pbox::Ui::CollageEditorModel *collage READ collage CONSTANT FINAL)
     /// What the camera page shows and changes.
     Q_PROPERTY(Pbox::Ui::CameraPageModel *camera READ camera CONSTANT FINAL)
     /// The box layer's draft, which the device pages edit.
@@ -137,18 +133,7 @@ class AdminViewModel : public QObject
     QVariantList events() const;
     QString currentEvent() const;
     DeviceStatusModel *status();
-    QString collageSession() const;
-    QString collagePreview() const;
-    QString collageProblem() const;
-    bool previewingCollage() const;
-    /// Where previews go for QML to show. The engine owns it, and without it nothing is shown.
-    void setCollagePreviews(CollagePreviewProvider *previews);
-    /// Makes the session a collage with this template, and chooses all its slots once they are read.
-    Q_INVOKABLE void useTemplate(int row, const QString &relative_path);
-    /// Reads the slots of the session's template, for the admin to choose from. The chosen ones stay.
-    Q_INVOKABLE void readTemplateSlots(int row);
-    /// Makes a preview of the session's collage as it is edited.
-    Q_INVOKABLE void previewSession(int row);
+    CollageEditorModel *collage();
     CameraPageModel *camera();
     /// A value the camera took joins the event's draft, so the next apply keeps it.
     void setCameraValue(const QString &id, const QString &value);
@@ -205,7 +190,6 @@ class AdminViewModel : public QObject
     void imported(const QString &relative_path, int place);
     void importFailed(const QString &message);
     void importingChanged();
-    void collageChanged();
 
   private:
     /// What a change replaces once it completed.
@@ -240,13 +224,6 @@ class AdminViewModel : public QObject
     void setBusy(bool busy);
     void updateCameraHold();
     void followCamera(DeviceHealth health);
-    enum class ChooseSlots : std::uint8_t
-    {
-        KeepChosen,
-        All,
-    };
-    void readSlotsOf(const SessionSettings &session, ChooseSlots choose);
-    void setCollageAnswer(std::string session_id, QString preview, QString problem);
     void setPaused(bool paused);
 
     BoxController &controller_;
@@ -257,6 +234,7 @@ class AdminViewModel : public QObject
     AdminSessionModel sessions_;
     AdminBoxModel box_;
     CameraPageModel camera_;
+    CollageEditorModel collage_;
     DeviceStatusModel status_;
     QStringList log_lines_;
     // The last change's problems. The saved files' own are in saved_.
@@ -274,13 +252,6 @@ class AdminViewModel : public QObject
     std::chrono::steady_clock::time_point locked_until_{};
     bool importing_{false};
     DeviceHealth camera_health_{DeviceHealth::Connecting};
-    CollagePreviewProvider *collage_previews_{nullptr};
-    QString collage_session_;
-    QString collage_preview_;
-    QString collage_problem_;
-    bool previewing_collage_{false};
-    // Raised by a pick and a reload, so a preview made from what was before does not show when it comes.
-    std::uint64_t collage_edits_{0};
     QTimer lock_tick_;
     QTimer idle_;
     exec::async_scope scope_;

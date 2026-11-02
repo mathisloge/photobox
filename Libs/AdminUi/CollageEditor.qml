@@ -13,6 +13,7 @@ ColumnLayout {
     id: editor
 
     required property var admin
+    readonly property var collage: admin.collage
     // A row of the session model, or anything else with the same roles to read and write.
     required property var session
     required property int rowIndex
@@ -25,11 +26,11 @@ ColumnLayout {
     readonly property var available: Array.from(session?.availableSlots ?? [])
     // The chosen ones in their order, then the rest, so one left out can come back.
     readonly property var slotRows: chosen.concat(available.filter(id => !chosen.includes(id)))
-    readonly property bool answerIsOurs: admin.collageSession !== "" && admin.collageSession === session?.sessionId
+    readonly property bool answerIsOurs: collage.session !== "" && collage.session === session?.sessionId
 
     function readSlots() {
         if (visible && isCollage && available.length === 0)
-            admin.readTemplateSlots(rowIndex);
+            collage.readTemplateSlots(rowIndex);
     }
 
     function setChosen(id, on) {
@@ -60,7 +61,7 @@ ColumnLayout {
             nameFilters: [qsTr("Collage-Vorlagen (*.svg)")]
             text: qsTr("Collage-Vorlage wählen")
             onClicked: copyProblem.text = ""
-            onCopied: relativePath => editor.admin.useTemplate(editor.rowIndex, relativePath)
+            onCopied: relativePath => editor.collage.useTemplate(editor.rowIndex, relativePath)
             onCopyFailed: message => copyProblem.text = message
         }
         Button {
@@ -134,20 +135,20 @@ ColumnLayout {
         Button {
             objectName: "previewCollage"
             text: qsTr("Vorschau")
-            enabled: !editor.admin.previewingCollage
-            onClicked: editor.admin.previewSession(editor.rowIndex)
+            enabled: !editor.collage.previewing
+            onClicked: editor.collage.previewSession(editor.rowIndex)
         }
         FieldProblem {
             objectName: "collageProblem"
             Layout.fillWidth: true
-            text: editor.answerIsOurs ? editor.admin.collageProblem : ""
+            text: editor.answerIsOurs ? editor.collage.problem : ""
         }
         Image {
             objectName: "preview"
             Layout.fillWidth: true
             Layout.preferredHeight: 200
-            visible: editor.answerIsOurs && editor.admin.collagePreview !== ""
-            source: editor.answerIsOurs ? editor.admin.collagePreview : ""
+            visible: editor.answerIsOurs && editor.collage.preview !== ""
+            source: editor.answerIsOurs ? editor.collage.preview : ""
             // The provider gives the newest preview under a new number, so nothing is kept for an old one.
             cache: false
             sourceSize: Qt.size(800, 800)

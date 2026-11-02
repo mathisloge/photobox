@@ -21,16 +21,18 @@ TestCase {
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false
-        property bool previewingCollage: false
-        property string collageSession: ""
-        property string collagePreview: ""
-        property string collageProblem: ""
         signal imported(string relative_path, int place)
         signal importFailed(string message)
         function importFile(file, place) {}
-        function useTemplate(row, path) {}
-        function readTemplateSlots(row) {}
-        function previewSession(row) {}
+        property QtObject collage: QtObject {
+            property bool previewing: false
+            property string session: ""
+            property string preview: ""
+            property string problem: ""
+            function useTemplate(row, path) {}
+            function readTemplateSlots(row) {}
+            function previewSession(row) {}
+        }
         property QtObject box: QtObject {
             property var buzzerIds: ["buzzer-1", "buzzer-2"]
         }
