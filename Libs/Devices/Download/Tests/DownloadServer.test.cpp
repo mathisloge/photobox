@@ -210,16 +210,32 @@ TEST_CASE("a kept connection is closed soon after its last answer", "[download][
 
 TEST_CASE("too many phones at once", "[download][server]")
 {
-    ServerRig rig{{.max_connections = 2}};
-    const auto page = rig.sharePhoto("photo.jpg");
-    HttpClient first{rig.server.port()};
-    HttpClient second{rig.server.port()};
-    // Both are counted once they were answered.
-    REQUIRE(first.get(ServerRig::pagePath(page)).result() == http::status::ok);
-    REQUIRE(second.get(ServerRig::pagePath(page)).result() == http::status::ok);
-    HttpClient third{rig.server.port()};
-    REQUIRE(third.closedByServer());
-    REQUIRE(first.get(ServerRig::pagePath(page)).result() == http::status::ok);
+    // Anything on this machine that finds the port by chance takes one of the two places, and such a stranger was
+    // seen once in a full test run. A server that really turned phones away too early fails every try.
+    constexpr int kTries{5};
+    bool two_answered{false};
+    for (int attempt = 0; attempt < kTries and not two_answered; ++attempt)
+    {
+        ServerRig rig{{.max_connections = 2}};
+        const auto page = rig.sharePhoto("photo.jpg");
+        HttpClient first{rig.server.port()};
+        HttpClient second{rig.server.port()};
+        try
+        {
+            // Both are counted once they were answered.
+            REQUIRE(first.get(ServerRig::pagePath(page)).result() == http::status::ok);
+            REQUIRE(second.get(ServerRig::pagePath(page)).result() == http::status::ok);
+        }
+        catch (const boost::system::system_error &)
+        {
+            continue;
+        }
+        two_answered = true;
+        HttpClient third{rig.server.port()};
+        REQUIRE(third.closedByServer());
+        REQUIRE(first.get(ServerRig::pagePath(page)).result() == http::status::ok);
+    }
+    REQUIRE(two_answered);
 }
 
 TEST_CASE("a body is refused", "[download][server]")
