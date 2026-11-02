@@ -175,6 +175,9 @@ class BoxController
     /// Copies a picked file to its place, on the settings thread, where the settings files are written too.
     ImportSender importFile(std::filesystem::path source, ImportPlace place);
 
+    /// What the admin can set on the camera, or null for a camera that has none.
+    CameraSettings *cameraSettings() const;
+
     /// Queues every photo of the event for one storage target again. Safe to call from any thread.
     void resend(std::string target_id);
 

@@ -22,6 +22,7 @@
 #include <Pbox/Testing/TempDir.hpp>
 #include <Pbox/Testing/TestBuzzer.hpp>
 #include <Pbox/Testing/TestCamera.hpp>
+#include <Pbox/Testing/TestCameraSettings.hpp>
 #include <Pbox/Testing/TestPrinter.hpp>
 #include <Pbox/Testing/TestShare.hpp>
 #include <Pbox/Testing/TestStorage.hpp>
@@ -152,8 +153,9 @@ struct FakeDevices
 struct ControllerRig
 {
     explicit ControllerRig(std::function<void(const std::filesystem::path &)> prepare_folder = {},
-                           std::vector<std::string> buzzer_ids = {})
-        : controller{options(std::move(prepare_folder), std::move(buzzer_ids))}
+                           std::vector<std::string> buzzer_ids = {},
+                           bool with_camera_settings = true)
+        : controller{options(std::move(prepare_folder), std::move(buzzer_ids), with_camera_settings)}
     {
         settle();
     }
@@ -197,7 +199,8 @@ struct ControllerRig
     }
 
     BoxControllerOptions options(std::function<void(const std::filesystem::path &)> prepare_folder,
-                                 std::vector<std::string> buzzer_ids)
+                                 std::vector<std::string> buzzer_ids,
+                                 bool with_camera_settings)
     {
         // Set before the controller builds its first devices.
         fakes.buzzer_ids = std::move(buzzer_ids);
@@ -212,6 +215,7 @@ struct ControllerRig
             .printer_thread = ExecutorScheduler{devices_thread},
             .storage_thread = ExecutorScheduler{devices_thread},
             .camera = camera,
+            .camera_settings = with_camera_settings ? &camera_settings : nullptr,
             .build_devices = [this](const DeviceContext &context) { return fakes.build(context); },
             .list_printers =
                 [this] {
@@ -298,6 +302,7 @@ struct ControllerRig
     ManualExecutor settings;
     ManualExecutor devices_thread;
     TestCamera camera;
+    TestCameraSettings camera_settings;
     FakeDevices fakes;
     BoxController controller;
     bool shut_down{false};

@@ -13,6 +13,8 @@ Popup {
     id: overlay
 
     required property var admin
+    // The camera's frames, which the camera page shows while it is open.
+    property var liveView: null
     // Set once the admin confirmed that a broken box.json or event file may be replaced.
     property bool replaceBroken: false
     // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
@@ -189,12 +191,11 @@ Popup {
                     enabled: !overlay.admin.busy
                     admin: overlay.admin
                 }
-                // The camera page, until it is there.
-                Repeater {
-                    model: 1
-                    delegate: Label {
-                        text: qsTr("Kommt bald")
-                    }
+                CameraPage {
+                    objectName: "cameraPage"
+                    enabled: !overlay.admin.busy
+                    admin: overlay.admin
+                    liveView: overlay.liveView
                 }
                 StatusPage {
                     objectName: "statusPage"

@@ -14,6 +14,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/AdminSessionModel.hpp
         Include/Pbox/Ui/AdminViewModel.hpp
         Include/Pbox/Ui/Backend.hpp
+        Include/Pbox/Ui/CameraPageModel.hpp
         Include/Pbox/Ui/DeviceStatusModel.hpp
         Include/Pbox/Ui/EspHomeModel.hpp
         Include/Pbox/Ui/GuestViewModel.hpp
@@ -28,6 +29,7 @@ qt_add_qml_module(
         Source/AdminSessionModel.cpp
         Source/AdminViewModel.cpp
         Source/Backend.cpp
+        Source/CameraPageModel.cpp
         Source/DeviceStatusModel.cpp
         Source/EspHomeModel.cpp
         Source/GuestViewModel.cpp
@@ -61,6 +63,7 @@ photobox_add_tests(
         Tests/AdminBoxModel.test.cpp
         Tests/AdminRig.hpp
         Tests/AdminViewModel.test.cpp
+        Tests/CameraPageModel.test.cpp
         Tests/EspHomeModel.test.cpp
         Tests/GuestViewModel.test.cpp
         Tests/LiveViewBridge.test.cpp

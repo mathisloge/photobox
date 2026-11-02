@@ -45,7 +45,7 @@ enum class Ended : std::uint8_t
 /**
  * Runs a sender in the scope and hands its outcome to the dispatcher's thread.
  *
- * The value goes to on_value, a failure or a stop to on_ended. Both run on
+ * The value, if the sender has one, goes to on_value, a failure or a stop to on_ended. Both run on
  * the Qt object's thread, and not at all once the object is gone. The
  * handlers are noexcept towards the sender, so running out of memory while
  * handing over ends the program, as it does everywhere else in the box.
@@ -57,9 +57,9 @@ void spawnOnGui(
     // A failure and a stop each post their own copy of on_ended.
     static_assert(std::copy_constructible<OnEnded>, "on_ended is copied for the failure and for the stop");
     scope.spawn(std::forward<Sender>(sender) |
-                stdexec::then([dispatcher, on_value = std::move(on_value)](auto value) mutable noexcept {
-                    dispatcher.post([on_value = std::move(on_value), value = std::move(value)]() mutable {
-                        on_value(std::move(value));
+                stdexec::then([dispatcher, on_value = std::move(on_value)](auto... value) mutable noexcept {
+                    dispatcher.post([on_value = std::move(on_value), ... value = std::move(value)]() mutable {
+                        on_value(std::move(value)...);
                     });
                 }) |
                 stdexec::upon_error([dispatcher, on_ended](std::exception_ptr) noexcept {

@@ -31,6 +31,13 @@ TestCase {
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false
+        property QtObject camera: QtObject {
+            property var settings: []
+            property string problem: ""
+            function refresh() {}
+            function apply(id, value) {}
+            function focusNow() {}
+        }
         signal imported(string relative_path, int place)
         signal importFailed(string message)
         function importFile(file, place) {}
@@ -343,7 +350,7 @@ TestCase {
         tryCompare(dialog, "visible", false);
     }
 
-    // The placeholders come from a Repeater, so each tab must still show its own page.
+    // Every tab must show its own page, in the order the tabs name them.
     function test_each_tab_shows_its_page() {
         const overlay = createTemporaryObject(overlayComponent, testCase);
         overlay.open();
@@ -351,6 +358,8 @@ TestCase {
         const tabs = findChild(overlay.contentItem, "tabs");
         tabs.currentIndex = 2;
         tryCompare(findChild(overlay.contentItem, "wifiPage"), "visible", true);
+        tabs.currentIndex = 6;
+        tryCompare(findChild(overlay.contentItem, "cameraPage"), "visible", true);
         tabs.currentIndex = 7;
         tryCompare(findChild(overlay.contentItem, "statusPage"), "visible", true);
         compare(findChild(overlay.contentItem, "wifiPage").visible, false);

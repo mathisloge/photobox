@@ -25,8 +25,9 @@ inline void writeText(const std::filesystem::path &file, std::string_view text)
 struct AdminRig
 {
     explicit AdminRig(std::function<void(const std::filesystem::path &)> prepare_folder = {},
-                      std::chrono::milliseconds idle_timeout = std::chrono::minutes{5})
-        : rig{std::move(prepare_folder)}
+                      std::chrono::milliseconds idle_timeout = std::chrono::minutes{5},
+                      bool with_camera_settings = true)
+        : rig{std::move(prepare_folder), {}, with_camera_settings}
         , admin{rig.controller, [this] { return now; }, idle_timeout}
     {
         settle();

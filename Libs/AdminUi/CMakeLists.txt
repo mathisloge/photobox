@@ -13,6 +13,8 @@ qt_add_qml_module(
     QML_FILES
         AdminOverlay.qml
         BuzzerPicks.qml
+        CameraPage.qml
+        CameraSettingRow.qml
         EspHomePage.qml
         EventPage.qml
         FieldProblem.qml
@@ -33,10 +35,10 @@ qt_add_qml_module(
 add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
 
 # Only QML lives here, so nothing reaches consumers through headers.
-# QuickDialogs2 brings the file dialog the device pages open.
+# QuickDialogs2 brings the file dialog the device pages open, Multimedia the camera page's live view.
 target_link_libraries(
     PhotoboxAdminUi
-    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2
+    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 Qt6::Multimedia
 )
 
 if(BUILD_TESTING)

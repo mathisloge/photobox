@@ -18,6 +18,7 @@
 #include <exec/async_scope.hpp>
 #include "AdminBoxModel.hpp"
 #include "AdminSessionModel.hpp"
+#include "CameraPageModel.hpp"
 #include "DeviceStatusModel.hpp"
 #include "GuiDispatcher.hpp"
 
@@ -61,6 +62,8 @@ class AdminViewModel : public QObject
     Q_PROPERTY(int previewDuration READ previewDuration WRITE setPreviewDuration NOTIFY draftChanged FINAL)
     Q_PROPERTY(int printConfirmDelay READ printConfirmDelay WRITE setPrintConfirmDelay NOTIFY draftChanged FINAL)
     Q_PROPERTY(Pbox::Ui::AdminSessionModel *sessions READ sessions CONSTANT FINAL)
+    /// What the camera page shows and changes.
+    Q_PROPERTY(Pbox::Ui::CameraPageModel *camera READ camera CONSTANT FINAL)
     /// The box layer's draft, which the device pages edit.
     Q_PROPERTY(Pbox::Ui::AdminBoxModel *box READ box CONSTANT FINAL)
     /// Each a map of id, name and date.
@@ -126,6 +129,9 @@ class AdminViewModel : public QObject
     QVariantList events() const;
     QString currentEvent() const;
     DeviceStatusModel *status();
+    CameraPageModel *camera();
+    /// A value the camera took joins the event's draft, so the next apply keeps it.
+    void setCameraValue(const QString &id, const QString &value);
     QStringList logLines() const;
     QVariantList problems() const;
     QVariantMap fieldProblems() const;
@@ -214,6 +220,7 @@ class AdminViewModel : public QObject
     EventSettings draft_;
     AdminSessionModel sessions_;
     AdminBoxModel box_;
+    CameraPageModel camera_;
     DeviceStatusModel status_;
     QStringList log_lines_;
     // The last change's problems. The saved files' own are in saved_.

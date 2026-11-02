@@ -140,5 +140,6 @@ ApplicationWindow {
     AdminOverlay {
         id: adminOverlay
         admin: Backend.admin
+        liveView: window.guest.liveView
     }
 }

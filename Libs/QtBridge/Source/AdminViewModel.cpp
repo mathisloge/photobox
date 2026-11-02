@@ -97,8 +97,12 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , dispatcher_{this}
     , sessions_{this}
     , box_{controller, this}
+    , camera_{controller.cameraSettings(), this}
     , status_{this}
 {
+    connect(&camera_, &CameraPageModel::applied, this, &AdminViewModel::setCameraValue);
+    connect(this, &AdminViewModel::unlockedChanged, &camera_, [this] { camera_.setLocked(not unlocked_); });
+    camera_.setLocked(not unlocked_);
     // Editing a device page counts as a touch, like editing the event.
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
     // Sessions name their buzzers, so they follow what the ESPHome page does to them.
@@ -463,7 +467,21 @@ void AdminViewModel::discard()
 {
     touch();
     problems_.clear();
+    // The camera took the values at once, so it needs them back as well.
+    camera_.restore(saved_.event.camera);
     reload();
+}
+
+CameraPageModel *AdminViewModel::camera()
+{
+    return &camera_;
+}
+
+void AdminViewModel::setCameraValue(const QString &id, const QString &value)
+{
+    touch();
+    draft_.camera[id.toStdString()] = value.toStdString();
+    Q_EMIT draftChanged();
 }
 
 void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
@@ -614,6 +632,8 @@ void AdminViewModel::forgetProblemsWhere(const std::function<bool(const Settings
 
 void AdminViewModel::reload()
 {
+    // What the camera was given until now is saved or taken back.
+    camera_.forgetChanges();
     // The snapshot brings the saved files' own problems, so they show next to their fields from the first look on.
     saved_ = controller_.snapshot();
     draft_ = saved_.event;

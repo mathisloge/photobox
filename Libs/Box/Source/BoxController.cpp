@@ -531,6 +531,11 @@ std::vector<DeviceStatus> BoxController::status() const
     return rows;
 }
 
+CameraSettings *BoxController::cameraSettings() const
+{
+    return options_.camera_settings;
+}
+
 void BoxController::resend(std::string target_id)
 {
     // The rows' lock also guards the storage's lifetime, because it is let go of before the storage stops.
