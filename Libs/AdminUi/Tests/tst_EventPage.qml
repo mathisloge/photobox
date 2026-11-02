@@ -19,11 +19,16 @@ TestCase {
         id: stubAdmin
         property var problems: []
         property var fieldProblems: ({})
-        property string eventName: "Hochzeit"
-        property string eventDate: "2026-11-14"
-        property int countdown: 3
-        property int previewDuration: 6
-        property int printConfirmDelay: 5
+        property QtObject event: QtObject {
+            property string name: "Hochzeit"
+            property string date: "2026-11-14"
+            property int countdown: 3
+            property int previewDuration: 6
+            property int printConfirmDelay: 5
+            property int downloadDuration: 45
+            property int shotPreviewDuration: 2
+            property int nextShotTimeout: 60
+        }
         property var events: [{ id: "fest", name: "Fest", date: "" }, { id: "hochzeit", name: "Hochzeit", date: "2026-11-14" }]
         property string currentEvent: "hochzeit"
         property string switchedTo: ""
@@ -78,5 +83,21 @@ TestCase {
         stubAdmin.fieldProblems = { date: "must be a date like 2026-11-14" };
         compare(countdown.visible, false);
         compare(findChild(page, "dateProblem").text, "must be a date like 2026-11-14");
+    }
+
+    function test_the_other_timings_write_their_properties_data() {
+        return [{ tag: "download", name: "downloadDuration" }, { tag: "shot", name: "shotPreviewDuration" }, { tag: "next", name: "nextShotTimeout" }];
+    }
+
+    function test_the_other_timings_write_their_properties(data) {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const box = findChild(page, data.name);
+        verify(!!box, "Object exists");
+        const before = stubAdmin.event[data.name];
+        compare(box.value, before);
+        box.value = before + 1;
+        box.valueModified();
+        compare(stubAdmin.event[data.name], before + 1);
+        stubAdmin.event[data.name] = before;
     }
 }

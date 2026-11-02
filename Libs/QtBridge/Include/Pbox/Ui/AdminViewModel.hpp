@@ -18,6 +18,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <exec/async_scope.hpp>
 #include "AdminBoxModel.hpp"
+#include "AdminEventModel.hpp"
 #include "AdminSessionModel.hpp"
 #include "CameraPageModel.hpp"
 #include "CollageEditorModel.hpp"
@@ -57,12 +58,8 @@ class AdminViewModel : public QObject
     Q_PROPERTY(bool eventBroken READ eventBroken NOTIFY settingsChanged FINAL)
     /// True while box.json gives no PIN the pad can type. The menu stays shut until it is fixed by hand.
     Q_PROPERTY(bool repairNeeded READ repairNeeded NOTIFY settingsChanged FINAL)
-    Q_PROPERTY(QString eventName READ eventName WRITE setEventName NOTIFY draftChanged FINAL)
-    /// Written "2026-11-14", or empty for no date.
-    Q_PROPERTY(QString eventDate READ eventDate WRITE setEventDate NOTIFY draftChanged FINAL)
-    Q_PROPERTY(int countdown READ countdown WRITE setCountdown NOTIFY draftChanged FINAL)
-    Q_PROPERTY(int previewDuration READ previewDuration WRITE setPreviewDuration NOTIFY draftChanged FINAL)
-    Q_PROPERTY(int printConfirmDelay READ printConfirmDelay WRITE setPrintConfirmDelay NOTIFY draftChanged FINAL)
+    /// The event's own fields as edited.
+    Q_PROPERTY(Pbox::Ui::AdminEventModel *event READ event CONSTANT FINAL)
     Q_PROPERTY(Pbox::Ui::AdminSessionModel *sessions READ sessions CONSTANT FINAL)
     /// What the collage editor asks of the box.
     Q_PROPERTY(Pbox::Ui::CollageEditorModel *collage READ collage CONSTANT FINAL)
@@ -118,16 +115,7 @@ class AdminViewModel : public QObject
     bool boxBroken() const;
     bool eventBroken() const;
     bool repairNeeded() const;
-    QString eventName() const;
-    void setEventName(const QString &name);
-    QString eventDate() const;
-    void setEventDate(const QString &date);
-    int countdown() const;
-    void setCountdown(int seconds);
-    int previewDuration() const;
-    void setPreviewDuration(int seconds);
-    int printConfirmDelay() const;
-    void setPrintConfirmDelay(int seconds);
+    AdminEventModel *event();
     AdminSessionModel *sessions();
     AdminBoxModel *box();
     QVariantList events() const;
@@ -183,7 +171,6 @@ class AdminViewModel : public QObject
     void busyChanged();
     void waitingForGuestsChanged();
     void settingsChanged();
-    void draftChanged();
     void logLinesChanged();
     void problemsChanged();
     /// The copy is in place. The path is relative to the event folder for a template, or to the data folder.
@@ -230,7 +217,7 @@ class AdminViewModel : public QObject
     Clock clock_;
     GuiDispatcher dispatcher_;
     SettingsSnapshot saved_;
-    EventSettings draft_;
+    AdminEventModel event_;
     AdminSessionModel sessions_;
     AdminBoxModel box_;
     CameraPageModel camera_;
@@ -241,10 +228,6 @@ class AdminViewModel : public QObject
     std::vector<SettingsProblem> problems_;
     QVariantList shown_problems_;
     QVariantMap field_problems_;
-    // A date that does not parse. Kept apart, so nothing is applied while it stands.
-    std::optional<SettingsProblem> date_problem_ = std::nullopt;
-    // What was typed into the date field while it does not parse.
-    QString typed_date_;
     bool unlocked_{false};
     bool busy_{false};
     bool paused_{false};

@@ -13,6 +13,7 @@ ScrollView {
     id: page
 
     required property var admin
+    readonly property var event: admin.event
     property bool replaceBroken: false
     // The new event's fields clear once it runs, so a refused create keeps what was typed.
     readonly property string runningEvent: admin.currentEvent
@@ -46,8 +47,8 @@ ScrollView {
         TextField {
             objectName: "eventName"
             Layout.fillWidth: true
-            text: page.admin.eventName
-            onTextEdited: page.admin.eventName = text
+            text: page.event.name
+            onTextEdited: page.event.name = text
         }
         FieldProblem {
             objectName: "nameProblem"
@@ -62,8 +63,8 @@ ScrollView {
             Layout.fillWidth: true
             placeholderText: "2026-11-14"
             // Every key goes to the view model, which keeps a half typed date and blocks Apply until it parses.
-            text: page.admin.eventDate
-            onTextEdited: page.admin.eventDate = text
+            text: page.event.date
+            onTextEdited: page.event.date = text
         }
         FieldProblem {
             objectName: "dateProblem"
@@ -77,8 +78,8 @@ ScrollView {
             objectName: "countdown"
             from: 0
             to: 60
-            value: page.admin.countdown
-            onValueModified: page.admin.countdown = value
+            value: page.event.countdown
+            onValueModified: page.event.countdown = value
         }
         FieldProblem {
             objectName: "countdownProblem"
@@ -93,8 +94,8 @@ ScrollView {
             from: 1
             to: 3600
             editable: true
-            value: page.admin.previewDuration
-            onValueModified: page.admin.previewDuration = value
+            value: page.event.previewDuration
+            onValueModified: page.event.previewDuration = value
         }
         FieldProblem {
             objectName: "preview_durationProblem"
@@ -108,12 +109,60 @@ ScrollView {
             objectName: "printConfirmDelay"
             from: 1
             to: 60
-            value: page.admin.printConfirmDelay
-            onValueModified: page.admin.printConfirmDelay = value
+            value: page.event.printConfirmDelay
+            onValueModified: page.event.printConfirmDelay = value
         }
         FieldProblem {
             objectName: "print_confirm_delayProblem"
             text: page.problem("print_confirm_delay")
+        }
+
+        Label {
+            text: qsTr("Zeit zum Herunterladen aufs Handy in Sekunden")
+        }
+        SpinBox {
+            objectName: "downloadDuration"
+            from: 1
+            to: 3600
+            editable: true
+            value: page.event.downloadDuration
+            onValueModified: page.event.downloadDuration = value
+        }
+        FieldProblem {
+            objectName: "download_durationProblem"
+            text: page.problem("download_duration")
+        }
+
+        Label {
+            text: qsTr("Anzeige jedes Collage-Fotos in Sekunden")
+        }
+        SpinBox {
+            objectName: "shotPreviewDuration"
+            from: 1
+            to: 3600
+            editable: true
+            value: page.event.shotPreviewDuration
+            onValueModified: page.event.shotPreviewDuration = value
+        }
+        FieldProblem {
+            objectName: "shot_preview_durationProblem"
+            text: page.problem("shot_preview_duration")
+        }
+
+        Label {
+            text: qsTr("Wartezeit auf das nächste Collage-Foto in Sekunden")
+        }
+        SpinBox {
+            objectName: "nextShotTimeout"
+            from: 1
+            to: 3600
+            editable: true
+            value: page.event.nextShotTimeout
+            onValueModified: page.event.nextShotTimeout = value
+        }
+        FieldProblem {
+            objectName: "next_shot_timeoutProblem"
+            text: page.problem("next_shot_timeout")
         }
 
         MenuSeparator {

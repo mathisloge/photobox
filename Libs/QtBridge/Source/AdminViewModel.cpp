@@ -43,40 +43,6 @@ SettingsProblem busyProblem()
             .message = "another change is still being applied, try again once it is done"};
 }
 
-SettingsProblem dateProblem()
-{
-    return {.file = {}, .line = std::nullopt, .field = "date", .message = "must be a date like 2026-11-14"};
-}
-
-// Qt also reads "2026/11/14" or a trailing letter as a date. Only the form shown is taken, so the
-// field never rewrites what is being typed.
-std::optional<QDate> strictDate(const QString &text)
-{
-    const auto parsed = QDate::fromString(text, Qt::ISODate);
-    if (not parsed.isValid() or parsed.toString(Qt::ISODate) != text)
-    {
-        return std::nullopt;
-    }
-    return parsed;
-}
-
-std::chrono::year_month_day dateFrom(const QDate &date)
-{
-    return std::chrono::year{date.year()} / static_cast<unsigned>(date.month()) / static_cast<unsigned>(date.day());
-}
-
-QString dateText(const std::optional<std::chrono::year_month_day> &date)
-{
-    if (not date.has_value())
-    {
-        return {};
-    }
-    return QDate{static_cast<int>(date->year()),
-                 static_cast<int>(static_cast<unsigned>(date->month())),
-                 static_cast<int>(static_cast<unsigned>(date->day()))}
-        .toString(Qt::ISODate);
-}
-
 BrokenFile brokenFile(bool replace)
 {
     if (replace)
@@ -95,6 +61,7 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , controller_{controller}
     , clock_{std::move(clock)}
     , dispatcher_{this}
+    , event_{this}
     , sessions_{this}
     , box_{controller, this}
     , camera_{controller.cameraSettings(), this}
@@ -110,6 +77,8 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     collage_.setLocked(not unlocked_);
     // Editing a device page counts as a touch, like editing the event.
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
+    connect(&event_, &AdminEventModel::touched, this, &AdminViewModel::touch);
+    connect(&event_, &AdminEventModel::dateProblemChanged, this, &AdminViewModel::problemsUpdated);
     // Sessions name their buzzers, so they follow what the ESPHome page does to them.
     connect(box_.esphome(), &EspHomeModel::removed, &sessions_, &AdminSessionModel::dropTrigger);
     connect(box_.esphome(), &EspHomeModel::renamed, &sessions_, &AdminSessionModel::renameTrigger);
@@ -221,105 +190,9 @@ bool AdminViewModel::boxBroken() const
     return saved_.box_broken;
 }
 
-QString AdminViewModel::eventName() const
+AdminEventModel *AdminViewModel::event()
 {
-    return QString::fromStdString(draft_.name);
-}
-
-void AdminViewModel::setEventName(const QString &name)
-{
-    touch();
-    const auto wanted = name.toStdString();
-    if (std::exchange(draft_.name, wanted) != wanted)
-    {
-        Q_EMIT draftChanged();
-    }
-}
-
-QString AdminViewModel::eventDate() const
-{
-    // A half typed date stays in the field, so editing another field does not wipe it.
-    if (date_problem_.has_value())
-    {
-        return typed_date_;
-    }
-    return dateText(draft_.date);
-}
-
-void AdminViewModel::setEventDate(const QString &date)
-{
-    touch();
-    if (date.isEmpty())
-    {
-        draft_.date.reset();
-    }
-    else
-    {
-        const auto parsed = strictDate(date);
-        // A half typed date keeps the last good one, the field says what is wrong, and nothing applies meanwhile.
-        if (not parsed.has_value())
-        {
-            // eventDate() shows what was typed, so a new key changes it.
-            if (std::exchange(typed_date_, date) != date)
-            {
-                Q_EMIT draftChanged();
-            }
-            // Each key would otherwise rebuild the same list.
-            if (not std::exchange(date_problem_, dateProblem()).has_value())
-            {
-                problemsUpdated();
-            }
-            return;
-        }
-        draft_.date = dateFrom(*parsed);
-    }
-    if (std::exchange(date_problem_, std::nullopt).has_value())
-    {
-        problemsUpdated();
-    }
-    Q_EMIT draftChanged();
-}
-
-int AdminViewModel::countdown() const
-{
-    return static_cast<int>(draft_.countdown.count());
-}
-
-void AdminViewModel::setCountdown(int seconds)
-{
-    touch();
-    if (std::exchange(draft_.countdown, std::chrono::seconds{seconds}) != std::chrono::seconds{seconds})
-    {
-        Q_EMIT draftChanged();
-    }
-}
-
-int AdminViewModel::previewDuration() const
-{
-    return static_cast<int>(draft_.preview_duration.count());
-}
-
-void AdminViewModel::setPreviewDuration(int seconds)
-{
-    touch();
-    if (std::exchange(draft_.preview_duration, std::chrono::seconds{seconds}) != std::chrono::seconds{seconds})
-    {
-        Q_EMIT draftChanged();
-    }
-}
-
-int AdminViewModel::printConfirmDelay() const
-{
-    return static_cast<int>(draft_.print_confirm_delay.count());
-}
-
-void AdminViewModel::setPrintConfirmDelay(int seconds)
-{
-    touch();
-    if (std::exchange(draft_.print_confirm_delay, std::chrono::seconds{seconds}) != std::chrono::seconds{seconds})
-    {
-        Q_EMIT draftChanged();
-    }
+    return &event_;
 }
 
 AdminBoxModel *AdminViewModel::box()
@@ -339,7 +212,7 @@ QVariantList AdminViewModel::events() const
     {
         events.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(event.id)},
                                   {QStringLiteral("name"), QString::fromStdString(event.name)},
-                                  {QStringLiteral("date"), dateText(event.date)}});
+                                  {QStringLiteral("date"), AdminEventModel::dateText(event.date)}});
     }
     return events;
 }
@@ -436,7 +309,7 @@ void AdminViewModel::lock()
     {
         // Guests come next, and they must not be photographed with a value that was only tried.
         camera_.restore(saved_.event.camera);
-        draft_.camera = saved_.event.camera;
+        event_.setCameraValues(saved_.event.camera);
         controller_.photobox().holdStarts(false);
         Q_EMIT unlockedChanged();
     }
@@ -446,11 +319,11 @@ void AdminViewModel::apply(bool replace_broken)
 {
     touch();
     // A date that does not parse would be saved as the old one, so nothing is applied while it stands.
-    if (date_problem_.has_value())
+    if (event_.dateProblem().has_value())
     {
         return;
     }
-    auto event = draft_;
+    auto event = event_.draft();
     event.sessions = sessions_.sessions();
     const auto broken = brokenFile(replace_broken);
     // A broken box.json the admin allows to replace is written even without an edit.
@@ -507,8 +380,7 @@ CameraPageModel *AdminViewModel::camera()
 void AdminViewModel::setCameraValue(const QString &id, const QString &value)
 {
     touch();
-    draft_.camera[id.toStdString()] = value.toStdString();
-    Q_EMIT draftChanged();
+    event_.setCameraValue(id.toStdString(), value.toStdString());
 }
 
 void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
@@ -523,13 +395,12 @@ void AdminViewModel::createEvent(const QString &name, const QString &date, bool 
     std::optional<std::chrono::year_month_day> day = std::nullopt;
     if (not date.isEmpty())
     {
-        const auto parsed = strictDate(date);
-        if (not parsed.has_value())
+        day = AdminEventModel::parseDate(date);
+        if (not day.has_value())
         {
-            setProblems({dateProblem()});
+            setProblems({AdminEventModel::wrongDate()});
             return;
         }
-        day = dateFrom(*parsed);
     }
     run(Change::OtherEvent, controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken)));
 }
@@ -664,10 +535,8 @@ void AdminViewModel::reload(BoxDraft box_draft)
     collage_.forgetAnswers();
     // The snapshot brings the saved files' own problems, so they show next to their fields from the first look on.
     saved_ = controller_.snapshot();
-    draft_ = saved_.event;
+    event_.reset(saved_.event);
     sessions_.setSessions(saved_.event.sessions);
-    // The sessions model holds the edited list, so the draft keeps none that could be read by mistake.
-    draft_.sessions.clear();
     if (box_draft == BoxDraft::Reset)
     {
         box_.reset(saved_.box);
@@ -676,10 +545,7 @@ void AdminViewModel::reload(BoxDraft box_draft)
     {
         box_.adoptSavedEvent(saved_.box);
     }
-    // The date field shows the saved date again, so its old mistake is gone.
-    date_problem_.reset();
     Q_EMIT settingsChanged();
-    Q_EMIT draftChanged();
     problemsUpdated();
 }
 
@@ -688,9 +554,9 @@ std::vector<SettingsProblem> AdminViewModel::shownProblems() const
     // A date that does not parse comes first, because it is what the date field shows.
     // A mistake in the saved files stays until it is fixed, and the last change adds its own.
     std::vector<SettingsProblem> shown;
-    if (date_problem_.has_value())
+    if (event_.dateProblem().has_value())
     {
-        shown.push_back(*date_problem_);
+        shown.push_back(*event_.dateProblem());
     }
     for (const auto &problem : std::views::concat(saved_.problems, problems_))
     {

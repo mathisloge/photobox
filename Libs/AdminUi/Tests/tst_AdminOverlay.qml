@@ -72,11 +72,16 @@ TestCase {
             function choosePaper(media) {}
             function useAddress(ipv4) {}
         }
-        property string eventName: "Hochzeit"
-        property string eventDate: "2026-11-14"
-        property int countdown: 3
-        property int previewDuration: 6
-        property int printConfirmDelay: 5
+        property QtObject event: QtObject {
+            property string name: "Hochzeit"
+            property string date: "2026-11-14"
+            property int countdown: 3
+            property int previewDuration: 6
+            property int printConfirmDelay: 5
+            property int downloadDuration: 45
+            property int shotPreviewDuration: 2
+            property int nextShotTimeout: 60
+        }
         property var events: []
         property string currentEvent: ""
         property ListModel sessions: ListModel {}

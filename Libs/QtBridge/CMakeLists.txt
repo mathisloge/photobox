@@ -11,6 +11,7 @@ qt_add_qml_module(
     URI Photobox.Bridge
     SOURCES
         Include/Pbox/Ui/AdminBoxModel.hpp
+        Include/Pbox/Ui/AdminEventModel.hpp
         Include/Pbox/Ui/AdminSessionModel.hpp
         Include/Pbox/Ui/AdminViewModel.hpp
         Include/Pbox/Ui/Backend.hpp
@@ -28,6 +29,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/SessionListModel.hpp
         Include/Pbox/Ui/StorageTargetModel.hpp
         Source/AdminBoxModel.cpp
+        Source/AdminEventModel.cpp
         Source/AdminSessionModel.cpp
         Source/AdminViewModel.cpp
         Source/Backend.cpp

@@ -31,7 +31,7 @@ TEST_CASE("Wi-Fi edits apply with the next Apply", "[admin][box]")
 TEST_CASE("an event change alone rebuilds no device", "[admin][box]")
 {
     AdminRig f;
-    f.admin.setCountdown(5);
+    f.admin.event()->setCountdown(5);
     f.admin.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
@@ -45,13 +45,13 @@ TEST_CASE("a box change that is refused leaves the event unsaved", "[admin][box]
     box.setDownloadEnabled(true);
     box.setDownloadPort(80);
     box.setDownloadAddress(QStringLiteral("ftp://x"));
-    f.admin.setCountdown(5);
+    f.admin.event()->setCountdown(5);
     f.admin.apply();
     f.settle();
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("phone_download.address")).isEmpty());
     REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
     // Both drafts stay, so the admin can fix the address and apply again.
-    REQUIRE(f.admin.countdown() == 5);
+    REQUIRE(f.admin.event()->countdown() == 5);
     REQUIRE(box.downloadAddress() == QStringLiteral("ftp://x"));
 }
 
@@ -61,13 +61,13 @@ TEST_CASE("a saved box keeps the event's edits when the event is refused", "[adm
     auto &box = *f.admin.box();
     box.setWifiEnabled(true);
     box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.setCountdown(99);
+    f.admin.event()->setCountdown(99);
     f.admin.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
     REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
     // The event's draft stays for fixing, next to its problem.
-    REQUIRE(f.admin.countdown() == 99);
+    REQUIRE(f.admin.event()->countdown() == 99);
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
     REQUIRE_FALSE(box.changed(f.rig.controller.snapshot().box));
 }
@@ -78,7 +78,7 @@ TEST_CASE("a box change and an event change apply together", "[admin][box]")
     auto &box = *f.admin.box();
     box.setWifiEnabled(true);
     box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.setCountdown(5);
+    f.admin.event()->setCountdown(5);
     f.admin.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
@@ -333,7 +333,7 @@ TEST_CASE("another event with no box edit rebuilds nothing more", "[admin][box]"
     f.settle();
     const auto built = f.rig.fakes.built.size();
     REQUIRE_FALSE(f.admin.box()->changed(f.rig.controller.snapshot().box));
-    f.admin.setCountdown(5);
+    f.admin.event()->setCountdown(5);
     f.admin.apply();
     f.settle();
     REQUIRE(f.rig.fakes.built.size() == built);
@@ -383,7 +383,7 @@ TEST_CASE("a box that could not be saved stops the event too", "[admin][box]")
     auto &box = *f.admin.box();
     box.setWifiEnabled(true);
     box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.setCountdown(5);
+    f.admin.event()->setCountdown(5);
     f.admin.apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot();
@@ -392,7 +392,7 @@ TEST_CASE("a box that could not be saved stops the event too", "[admin][box]")
     // Both drafts stay and the admin is told.
     REQUIRE_FALSE(f.admin.problems().isEmpty());
     REQUIRE(box.wifiSsid() == QStringLiteral("Photobox"));
-    REQUIRE(f.admin.countdown() == 5);
+    REQUIRE(f.admin.event()->countdown() == 5);
 }
 
 TEST_CASE("the tick replaces a broken event together with a box edit", "[admin][box]")
