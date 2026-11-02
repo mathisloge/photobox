@@ -318,6 +318,43 @@ TEST_CASE("a removed target's uploads are forgotten once", "[box][storage]")
     REQUIRE(rig.fakes.built.back().forget_targets.empty());
 }
 
+TEST_CASE("a target that comes back after a failed build keeps its uploads", "[box][storage]")
+{
+    ControllerRig rig{withTwoTargets};
+    const auto both = rig.controller.snapshot().box;
+    auto without = both;
+    std::erase_if(without.storage, [](const Pbox::StorageTargetSettings &target) { return target.id == "cloud"; });
+    rig.fakes.build_fails = true;
+    // The change fails, so it gives no list of problems.
+    ControllerRig::Result failed{rig};
+    rig.start(failed, rig.controller.applyBox(without));
+    REQUIRE_FALSE(failed.problems.has_value());
+    rig.fakes.build_fails = false;
+    REQUIRE(rig.apply(rig.controller.applyBox(both)).empty());
+    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+}
+
+TEST_CASE("a removed target's uploads go from every other event, so a new target with its id gets none",
+          "[box][storage]")
+{
+    ControllerRig rig{withTwoTargets};
+    const auto first_event = rig.controller.snapshot().event_id;
+    const auto first_queue = rig.dir.path() / "events" / first_event / "uploads.txt";
+    writeText(first_queue, "cloud\tphotos/a.jpg\nnas\tphotos/a.jpg\n");
+    writeText(rig.dir.path() / "events" / first_event / "photos" / "a.jpg", "x");
+    // The fake storage on the new event holds no queue, so the old event is the one that counts here.
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+    auto box = rig.controller.snapshot().box;
+    std::erase_if(box.storage, [](const Pbox::StorageTargetSettings &target) { return target.id == "cloud"; });
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    std::ifstream in{first_queue};
+    const std::string queue{std::istreambuf_iterator<char>{in}, {}};
+    REQUIRE_FALSE(queue.contains("cloud"));
+    REQUIRE(queue.contains("nas\tphotos/a.jpg"));
+    // The photo stays, and it can be sent again.
+    REQUIRE(fs::exists(rig.dir.path() / "events" / first_event / "photos" / "a.jpg"));
+}
+
 TEST_CASE("a target that stays keeps its uploads", "[box][storage]")
 {
     ControllerRig rig{withTwoTargets};

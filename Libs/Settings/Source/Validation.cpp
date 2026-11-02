@@ -177,7 +177,7 @@ void requireHttpUrl(std::vector<SettingsProblem> &problems, const std::string &f
     // Text that is broken gets its own problem below, and one is enough for the admin to act on.
     else if (simdjson::validate_utf8(url.data(), url.size()) and not readsAsHttpUrl(url))
     {
-        add(problems, field, "must be a valid address, with no spaces, user name or query");
+        add(problems, field, "must be a valid address, with no spaces, umlauts, user name or query");
     }
     requireText(problems, field, url);
 }

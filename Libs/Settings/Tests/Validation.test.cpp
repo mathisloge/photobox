@@ -294,10 +294,12 @@ TEST_CASE("a host with a space or a backslash is refused", "[settings][validatio
         return problemsOf(withTargets({{.id = "cloud", .webdav = webdav(std::move(url))}}));
     };
     const std::vector<std::pair<std::string, std::string>> refused{
-        {"storage[0].webdav.url", "must be a valid address, with no spaces, user name or query"}};
+        {"storage[0].webdav.url", "must be a valid address, with no spaces, umlauts, user name or query"}};
     REQUIRE(url_problem("https://clo ud/dav") == refused);
     REQUIRE(url_problem("https://clo\\ud/dav") == refused);
     REQUIRE(url_problem("https://anna:geheim@cloud/dav") == refused);
+    REQUIRE(url_problem("https://cloud/dav/Grüße") == refused);
+    REQUIRE(url_problem("https://cloud/dav/Gr%C3%BC%C3%9Fe").empty());
     const auto device = [](std::string url) {
         return Pbox::EspHomeSettings{.id = "a", .kind = Pbox::EspHomeKind::Buzzer, .url = std::move(url)};
     };

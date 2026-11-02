@@ -42,7 +42,12 @@ TEST_CASE("a host with a space or a backslash is refused", "[net][url]")
 
 TEST_CASE("a refused address never shows its user and password", "[net][url]")
 {
-    for (const auto *address : {"ftp://anna:geheim@x/y", "https://anna:geheim@x/y", "https://anna:geh eim@x/y"})
+    for (const auto *address : {"ftp://anna:geheim@x/y",
+                                "https://anna:geheim@x/y",
+                                "https://anna:geh eim@x/y",
+                                "cloud:geheim@nas",
+                                "https:///anna:geheim@nas",
+                                "https://geheim%20x/y"})
     {
         CAPTURE(address);
         try

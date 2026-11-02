@@ -332,6 +332,65 @@ TEST_CASE("a removed target's uploads are forgotten", "[storage]")
     REQUIRE(queue.contains("a\t"));
 }
 
+TEST_CASE("a closed event forgets a removed target's uploads too", "[storage]")
+{
+    const Folder folder;
+    {
+        Rig rig{folder.event};
+        rig.keep("1", "shot-1");
+    }
+    Pbox::forgetUploads(folder.event, {"b"});
+    const auto queue = textOf(folder.event / "uploads.txt");
+    REQUIRE_FALSE(queue.contains("b\t"));
+    REQUIRE(queue.contains("a\tphotos/2026-11-14_20-15-03_single_shot-1.jpg"));
+    // An event without a queue gets none.
+    const auto other = folder.dir.path() / "events" / "ohne-fotos";
+    std::filesystem::create_directories(other);
+    Pbox::forgetUploads(other, {"b"});
+    REQUIRE_FALSE(std::filesystem::exists(other / "uploads.txt"));
+}
+
+// The queue may hold copies that wait for targets, so a save must never replace what could not be read.
+TEST_CASE("a queue that cannot be read is never overwritten", "[storage]")
+{
+    const Folder folder;
+    const auto file = folder.event / "uploads.txt";
+    std::filesystem::create_directories(folder.event);
+    std::ofstream{file} << "cloud\tphotos/lost.jpg\n";
+    std::filesystem::permissions(file, std::filesystem::perms::none);
+    // Root may read anything, so the file would simply open there.
+    if (std::ifstream{file}.good())
+    {
+        std::filesystem::permissions(file, std::filesystem::perms::owner_all);
+        SKIP("The tests run as root, so nothing is unreadable");
+    }
+    {
+        Rig rig{folder.event};
+        rig.keep("1", "shot-1");
+        rig.storage.resend("a");
+        rig.thread.runReady();
+    }
+    std::filesystem::permissions(file, std::filesystem::perms::owner_all);
+    REQUIRE(textOf(file) == "cloud\tphotos/lost.jpg\n");
+}
+
+TEST_CASE("a closed event's queue that cannot be read stays too", "[storage]")
+{
+    const Folder folder;
+    const auto file = folder.event / "uploads.txt";
+    std::filesystem::create_directories(folder.event);
+    std::ofstream{file} << "b\tphotos/lost.jpg\n";
+    std::filesystem::permissions(file, std::filesystem::perms::none);
+    if (std::ifstream{file}.good())
+    {
+        std::filesystem::permissions(file, std::filesystem::perms::owner_all);
+        SKIP("The tests run as root, so nothing is unreadable");
+    }
+    Pbox::forgetUploads(folder.event, {"b"});
+    std::filesystem::permissions(file, std::filesystem::perms::owner_all);
+    REQUIRE(textOf(file) == "b\tphotos/lost.jpg\n");
+}
+
 TEST_CASE("a target left in box.json keeps its uploads", "[storage]")
 {
     const Folder folder;

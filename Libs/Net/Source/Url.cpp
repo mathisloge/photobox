@@ -43,15 +43,16 @@ std::string encodeSegment(std::string_view segment)
 
 HttpAddress parseHttpUrl(std::string_view url)
 {
+    // What was typed may hold a password in any form, so the messages never repeat it.
     const auto parsed = boost::urls::parse_uri(url);
     if (not parsed)
     {
-        throw std::invalid_argument{std::format("'{}' cannot be read as an address", withoutUserInfo(url))};
+        throw std::invalid_argument{"The address cannot be read"};
     }
     const std::string_view scheme = parsed->scheme();
     if (scheme != "http" and scheme != "https")
     {
-        throw std::invalid_argument{std::format("'{}' is not an http:// or https:// address", withoutUserInfo(url))};
+        throw std::invalid_argument{"The address must start with http:// or https://"};
     }
     // A user name in the address would end up in error messages, and the box sends it on its own.
     if (parsed->has_userinfo() or parsed->has_query() or parsed->has_fragment())
@@ -68,7 +69,7 @@ HttpAddress parseHttpUrl(std::string_view url)
     // A percent sign would reach the name lookup as it is, and no server is called that.
     if (address.host.contains('%'))
     {
-        throw std::invalid_argument{std::format("'{}' names no server", url)};
+        throw std::invalid_argument{"The address names no server"};
     }
     if (parsed->has_port())
     {
@@ -83,7 +84,7 @@ HttpAddress parseHttpUrl(std::string_view url)
                         std::ranges::all_of(address.port, [](char c) { return c >= '0' and c <= '9'; });
     if (address.host.empty() or not digits or std::stoi(address.port) < 1 or std::stoi(address.port) > 65535)
     {
-        throw std::invalid_argument{std::format("'{}' names no server", url)};
+        throw std::invalid_argument{"The address names no server"};
     }
     std::string_view path = parsed->encoded_path();
     while (path.ends_with('/'))

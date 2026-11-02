@@ -96,6 +96,10 @@ struct FakeDevices
 
     BuiltDevices build(const DeviceContext &context)
     {
+        if (build_fails)
+        {
+            throw std::runtime_error{"the devices could not be built"};
+        }
         auto &record = built.emplace_back(Built{.event_folder = context.event_folder,
                                                 .event_id = context.event_id,
                                                 .data_folder = context.data_folder,
@@ -134,6 +138,8 @@ struct FakeDevices
     std::string wifi_join{"WIFI:T:nopass;S:Photobox;;"};
     /// The printers the admin is offered, and the paper sizes of each by its name.
     std::vector<PrinterQueue> queues;
+    /// Makes the next sets of devices fail to build.
+    bool build_fails{false};
     /// Makes the printer list fail, as when CUPS breaks off.
     bool printers_fail{false};
     std::map<std::string, std::vector<PaperSize>> paper;

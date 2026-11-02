@@ -11,6 +11,7 @@
 #include <utility>
 #include <Pbox/Devices/Cups/Queues.hpp>
 #include <Pbox/Logging/Logger.hpp>
+#include <Pbox/Storage/EventStorage.hpp>
 
 DEFINE_LOGGER(box);
 
@@ -237,11 +238,12 @@ exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, B
 {
     const bool devices_changed = devicesOf(box) != devicesOf(store_.box());
     auto removed = removedTargets(store_.box(), box);
+    auto kept = box.storage;
     if (auto saved = store_.saveBox(std::move(box), broken); not saved)
     {
         co_return std::move(saved.error());
     }
-    std::ranges::move(removed, std::back_inserter(forget_targets_));
+    forgetTargets(removed, kept);
     // Published at once, so a new PIN works even while the guests are still busy.
     publishSnapshot({});
     if (not devices_changed)
@@ -249,6 +251,28 @@ exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, B
         co_return std::vector<SettingsProblem>{};
     }
     co_return co_await replaceDevices();
+}
+
+void BoxController::forgetTargets(const std::vector<std::string> &removed,
+                                  const std::vector<StorageTargetSettings> &kept)
+{
+    // The open event is the new storage's to clean, because the old one still holds its queue.
+    std::ranges::copy(removed, std::back_inserter(forget_targets_));
+    // A target that came back while a failed build left it here is wanted again.
+    std::erase_if(forget_targets_,
+                  [&](const std::string &id) { return std::ranges::contains(kept, id, &StorageTargetSettings::id); });
+    if (removed.empty())
+    {
+        return;
+    }
+    // A later target may get the same id, and it must not receive the photos of another event.
+    for (const auto &event : store_.events())
+    {
+        if (event.id != store_.currentEventId())
+        {
+            forgetUploads(store_.eventFolder(event.id), removed);
+        }
+    }
 }
 
 exec::task<BoxController::Outcome> BoxController::switchEventNow(std::string id, BrokenFile broken)

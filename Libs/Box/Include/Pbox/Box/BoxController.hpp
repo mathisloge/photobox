@@ -198,6 +198,7 @@ class BoxController
     exec::task<Outcome> replaceDevices();
     /// The box's detach, with its stop turned into false, so the caller can tidy up first.
     exec::task<bool> detach();
+    void forgetTargets(const std::vector<std::string> &removed, const std::vector<StorageTargetSettings> &kept);
     exec::task<void> shutDownAll();
     DeviceContext context() const;
     /// The event as the core runs it, with the Wi-Fi text of these devices.
@@ -219,7 +220,7 @@ class BoxController
     SettingsStore store_;
     BuiltDevices devices_;
     std::map<std::string, std::string> buzzer_sessions_;
-    // The targets the last saved box removed, until a new storage has dropped their uploads.
+    // The targets a saved box removed, until a new storage has dropped their uploads.
     std::vector<std::string> forget_targets_;
     bool busy_{false};
     std::optional<Photobox> photobox_;

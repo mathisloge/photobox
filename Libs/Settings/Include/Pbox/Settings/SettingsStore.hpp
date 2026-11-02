@@ -62,6 +62,8 @@ class SettingsStore
     const std::string &currentEventId() const noexcept;
     /// Where the current event keeps its file, and later its templates, fonts and photos.
     std::filesystem::path eventFolder() const;
+    /// The folder of any event, such as one from events().
+    std::filesystem::path eventFolder(const std::string &id) const;
     /**
      * What is wrong in the files, with paths relative to the root.
      *

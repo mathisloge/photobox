@@ -51,6 +51,30 @@ std::filesystem::path freeName(const std::filesystem::path &folder, const std::s
 }
 } // namespace
 
+void forgetUploads(const std::filesystem::path &event_folder, const std::vector<std::string> &targets)
+{
+    const auto file = event_folder / kQueueFile;
+    std::error_code error;
+    if (not std::filesystem::exists(file, error))
+    {
+        return;
+    }
+    auto loaded = loadUploadQueue(file, event_folder, {}, {targets.begin(), targets.end()});
+    if (not loaded.readable)
+    {
+        LOG_WARNING(logger_storage(), "The upload queue {} could not be read, so it is left as it is", file.string());
+        return;
+    }
+    try
+    {
+        saveUploadQueue(file, loaded.uploads);
+    }
+    catch (const std::exception &failure)
+    {
+        LOG_ERROR(logger_storage(), "The upload queue {} could not be saved: {}", file.string(), failure.what());
+    }
+}
+
 namespace Detail
 {
 /// The part of a keep the storage needs to finish it.

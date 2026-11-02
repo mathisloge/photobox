@@ -39,6 +39,15 @@ struct EventStorageOptions
     std::vector<std::string> forget_targets{};
 };
 
+/**
+ * Drops the waiting uploads of removed targets from an event that is not open.
+ *
+ * A later target may get a removed target's id, and it must not receive
+ * another event's photos then. The photos stay in the event folder. A queue
+ * that cannot be read stays as it is. Must not run on the event that is open.
+ */
+void forgetUploads(const std::filesystem::path &event_folder, const std::vector<std::string> &targets);
+
 /// A target and the name the upload queue knows it by.
 using NamedTarget = std::pair<std::string, std::unique_ptr<StorageTarget>>;
 

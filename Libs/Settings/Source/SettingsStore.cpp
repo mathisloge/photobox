@@ -139,7 +139,12 @@ const std::string &SettingsStore::currentEventId() const noexcept
 
 std::filesystem::path SettingsStore::eventFolder() const
 {
-    return root_ / kEventsFolder / box_.current_event;
+    return eventFolder(box_.current_event);
+}
+
+std::filesystem::path SettingsStore::eventFolder(const std::string &id) const
+{
+    return root_ / kEventsFolder / id;
 }
 
 std::span<const SettingsProblem> SettingsStore::problems() const noexcept
