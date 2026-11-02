@@ -31,6 +31,8 @@ namespace Pbox
 struct PhotoboxConfig
 {
     std::vector<SessionDescription> sessions;
+    /// Tells events apart, so the photos of one are not shown at the next.
+    std::string event_id{};
     GuestLook look{};
     std::chrono::seconds countdown{3};
     std::chrono::seconds preview_duration{6};
@@ -204,6 +206,7 @@ class Photobox
     void handlePrint(PrintJob job);
     void handleHealth(DeviceHealth health);
     void sessionPublished(SessionView view);
+    void rememberShot(std::uint64_t preview_id);
     void sessionFinished(SessionHost &host);
     /// Destroys a session once it has ended and nothing it started is still running.
     void retireIfDone(SessionHost &host);

@@ -351,6 +351,11 @@ void Photobox::configure(PhotoboxConfig config)
 
 void Photobox::applyConfig(PhotoboxConfig config)
 {
+    // The guests of another event should not find these photos on the screen.
+    if (config.event_id != config_.event_id)
+    {
+        state_.recent_preview_ids.clear();
+    }
     config_ = std::move(config);
     state_.sessions = config_.sessions;
     state_.look = config_.look;
@@ -593,9 +598,27 @@ void Photobox::sessionPublished(SessionView view)
         LOG_ERROR(logger_photobox(), "A session tried to show the idle screen, which is ignored");
         return;
     }
+    if (view.screen == GuestScreen::Presentation and view.preview_id.has_value())
+    {
+        rememberShot(*view.preview_id);
+    }
     state_.screen = view.screen;
     state_.session = std::move(view);
     publish();
+}
+
+void Photobox::rememberShot(std::uint64_t preview_id)
+{
+    // The presentation is published again with each added copy, and it stays one photo.
+    if (std::ranges::contains(state_.recent_preview_ids, preview_id))
+    {
+        return;
+    }
+    state_.recent_preview_ids.push_back(preview_id);
+    if (state_.recent_preview_ids.size() > kRecentShots)
+    {
+        state_.recent_preview_ids.erase(state_.recent_preview_ids.begin());
+    }
 }
 
 void Photobox::sessionFinished(SessionHost &host)

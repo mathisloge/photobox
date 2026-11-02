@@ -258,6 +258,69 @@ TEST_CASE("a single photo is kept before it is shown", "[presenter][storage]")
     REQUIRE(std::vector<std::byte>(printed.begin(), printed.end()) == box.photo_bytes);
 }
 
+TEST_CASE("the screen knows when the next round starts", "[presenter]")
+{
+    SECTION("after the time guests have to look at the result")
+    {
+        Presenting box;
+        REQUIRE(box.last().session.next_round_in == 6s);
+        const auto revision = box.last().session.next_round_revision;
+        REQUIRE(revision > 0);
+
+        // The same time again, so only the revision tells the screen to start over.
+        box.press();
+        REQUIRE(box.last().session.print->copies == 1);
+        REQUIRE(box.last().session.next_round_in == 6s);
+        REQUIRE(box.last().session.next_round_revision == revision + 1);
+    }
+
+    SECTION("only when the copies print, which restarts nothing")
+    {
+        Presenting box;
+        box.press();
+        const auto revision = box.last().session.next_round_revision;
+        box.advance(4s);
+        REQUIRE(box.last().session.print->sent);
+        REQUIRE(box.last().session.next_round_revision == revision);
+    }
+
+    SECTION("after the longer download time when guests can scan a code")
+    {
+        Pbox::Testing::ManualRuntime manual;
+        Pbox::Testing::TestCamera camera;
+        Pbox::Testing::TestStorage storage;
+        Pbox::Testing::TestShare share;
+        Pbox::Photobox photobox{manual.runtime(),
+                                {.camera = camera, .services = {.storage = &storage, .share = &share}},
+                                twoSessions({.mode = PrintMode::Off})};
+        std::vector<Pbox::GuestState> states;
+        photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.startSession("single");
+        manual.executor.runReady();
+        manual.executor.advanceBy(3s);
+        camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+        manual.executor.runReady();
+        REQUIRE(states.back().screen == GuestScreen::Presentation);
+        REQUIRE(states.back().session.next_round_in == 45s);
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+    }
+
+    SECTION("nothing is announced before the presentation")
+    {
+        Pbox::Testing::ManualRuntime manual;
+        Pbox::Testing::TestCamera camera;
+        Pbox::Photobox photobox{manual.runtime(), {.camera = camera}, twoSessions({.mode = PrintMode::Off})};
+        std::vector<Pbox::GuestState> states;
+        photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+        photobox.startSession("single");
+        manual.executor.runReady();
+        REQUIRE(states.back().screen == GuestScreen::Countdown);
+        REQUIRE(states.back().session.next_round_in == 0s);
+        REQUIRE(states.back().session.next_round_revision == 0);
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+    }
+}
+
 TEST_CASE("a download keeps the result up long enough to scan", "[presenter][phone]")
 {
     Pbox::Testing::ManualRuntime manual;

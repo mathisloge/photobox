@@ -48,8 +48,8 @@ void Presenter::show(PixelBuffer preview, EncodedImage printable)
             restartConfirmTimer();
         }
     }
-    context_.publish(view_);
     restartEndTimer();
+    context_.publish(view_);
 }
 
 bool Presenter::press()
@@ -131,6 +131,8 @@ void Presenter::restartEndTimer()
     {
         duration = std::max(duration, context_.timings().download_duration);
     }
+    view_.next_round_in = duration;
+    ++view_.next_round_revision;
     context_.after(duration, [this, phase = ++end_phase_] {
         if (phase == end_phase_)
         {

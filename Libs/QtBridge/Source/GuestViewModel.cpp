@@ -4,6 +4,9 @@
 
 #include "Pbox/Ui/GuestViewModel.hpp"
 #include <QPointer>
+#include <QVariantMap>
+#include <algorithm>
+#include <utility>
 #include "Pbox/Ui/PreviewImageProvider.hpp"
 #include "Pbox/Ui/QrImageProvider.hpp"
 
@@ -34,11 +37,28 @@ GuestViewModel::Screen toScreen(GuestScreen screen)
     }
     return GuestViewModel::Screen::Idle;
 }
+
+QString previewAddress(std::uint64_t id)
+{
+    return QStringLiteral("image://%1/%2").arg(QLatin1StringView{PreviewImageProvider::kProviderId}).arg(id);
+}
+
+QStringList previewAddresses(const std::vector<std::uint64_t> &ids)
+{
+    QStringList addresses;
+    addresses.reserve(static_cast<qsizetype>(ids.size()));
+    for (const auto id : ids)
+    {
+        addresses.append(previewAddress(id));
+    }
+    return addresses;
+}
 } // namespace
 
 GuestViewModel::GuestViewModel(Photobox &photobox, PreviewImageProvider &previews, QObject *parent)
     : QObject{parent}
     , photobox_{photobox}
+    , previews_{&previews}
     , dispatcher_{this}
     , sessions_{this}
     , live_view_{this}
@@ -190,6 +210,45 @@ bool GuestViewModel::anyBuzzer() const
     return any_buzzer_;
 }
 
+QStringList GuestViewModel::recentShots() const
+{
+    return recent_shots_;
+}
+
+QStringList GuestViewModel::stackedShots() const
+{
+    return stacked_shots_;
+}
+
+QVariantList GuestViewModel::slotBoxes() const
+{
+    QVariantList boxes;
+    boxes.reserve(static_cast<qsizetype>(slot_boxes_.size()));
+    for (const auto &box : slot_boxes_)
+    {
+        boxes.append(QVariantMap{{QStringLiteral("x"), box.x},
+                                 {QStringLiteral("y"), box.y},
+                                 {QStringLiteral("width"), box.width},
+                                 {QStringLiteral("height"), box.height}});
+    }
+    return boxes;
+}
+
+double GuestViewModel::collageAspect() const
+{
+    return collage_aspect_;
+}
+
+int GuestViewModel::nextRoundMs() const
+{
+    return next_round_ms_;
+}
+
+int GuestViewModel::nextRoundRevision() const
+{
+    return next_round_revision_;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -203,6 +262,8 @@ void GuestViewModel::apply(const GuestState &state)
     {
         Q_EMIT anyBuzzerChanged();
     }
+    // Before the screen changes, so the new screen finds its shots and slots in place.
+    applyStoryboard(state);
 
     if (const auto screen = toScreen(state.screen); screen != screen_)
     {
@@ -214,11 +275,7 @@ void GuestViewModel::apply(const GuestState &state)
         countdown_ = state.session.countdown_remaining;
         Q_EMIT countdownChanged();
     }
-    const auto source = state.session.preview_id.has_value()
-                            ? QStringLiteral("image://%1/%2")
-                                  .arg(QLatin1StringView{PreviewImageProvider::kProviderId})
-                                  .arg(*state.session.preview_id)
-                            : QString{};
+    const auto source = state.session.preview_id.has_value() ? previewAddress(*state.session.preview_id) : QString{};
     if (source != preview_source_)
     {
         preview_source_ = source;
@@ -245,6 +302,46 @@ void GuestViewModel::apply(const GuestState &state)
     {
         paused_ = state.paused;
         Q_EMIT pausedChanged();
+    }
+}
+
+void GuestViewModel::applyStoryboard(const GuestState &state)
+{
+    if (auto recent = previewAddresses(state.recent_preview_ids); recent != recent_shots_)
+    {
+        // A few collages bring more previews than the provider keeps, and the idle screen still shows these.
+        if (previews_ != nullptr)
+        {
+            previews_->keepForTable(state.recent_preview_ids);
+        }
+        recent_shots_ = std::move(recent);
+        Q_EMIT recentShotsChanged();
+    }
+    if (auto stacked = previewAddresses(state.session.shot_preview_ids); stacked != stacked_shots_)
+    {
+        stacked_shots_ = std::move(stacked);
+        Q_EMIT stackedShotsChanged();
+    }
+    if (state.session.slot_boxes != slot_boxes_)
+    {
+        slot_boxes_ = state.session.slot_boxes;
+        Q_EMIT slotBoxesChanged();
+    }
+    if (state.session.collage_aspect != collage_aspect_)
+    {
+        collage_aspect_ = state.session.collage_aspect;
+        Q_EMIT collageAspectChanged();
+    }
+    if (const auto ms = static_cast<int>(state.session.next_round_in.count()); ms != next_round_ms_)
+    {
+        next_round_ms_ = ms;
+        Q_EMIT nextRoundMsChanged();
+    }
+    // A wrapped count still differs from the one before, which is all the screen looks at.
+    if (const auto revision = static_cast<int>(state.session.next_round_revision); revision != next_round_revision_)
+    {
+        next_round_revision_ = revision;
+        Q_EMIT nextRoundRevisionChanged();
     }
 }
 

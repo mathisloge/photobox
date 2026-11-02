@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -199,6 +200,34 @@ TEST_CASE("an automatic collage takes every shot and assembles", "[collage]")
     REQUIRE(f.last().session.shot == 0);
     REQUIRE(f.last().session.shots == 0);
     REQUIRE(f.last().session.shot_preview_ids.empty());
+}
+
+TEST_CASE("a collage says where its slots are", "[collage]")
+{
+    auto collage = Pbox::CollageTemplate::fromSvg(std::string{kTwoSlots});
+    REQUIRE(collage.has_value());
+    // The admin chose to take the right slot first, against the order of the document.
+    auto slots = collage->slots(std::vector<std::string>{"photo2", "photo1"});
+    REQUIRE(slots.has_value());
+    const auto first_x = slots->front().box.x;
+    const auto second_x = slots->back().box.x;
+    REQUIRE(first_x > second_x);
+    Pbox::PhotoboxConfig config{.sessions = {{.id = "duo", .name = "Collage", .color_rgb = 0x00897B}},
+                                .preview_size = {320, 240}};
+    config.session_types.emplace("duo",
+                                 Pbox::collageSession({.collage = std::move(*collage), .slots = std::move(*slots)}));
+
+    Fixture f{std::move(config)};
+    f.start();
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    REQUIRE(f.last().session.slot_boxes.size() == 2);
+    REQUIRE(f.last().session.slot_boxes.front().x == first_x);
+    REQUIRE(f.last().session.slot_boxes.back().x == second_x);
+    REQUIRE(std::abs(f.last().session.collage_aspect - 1.5) <= 0.01);
+
+    f.takeShot(solid({255, 0, 0}));
+    REQUIRE(f.last().screen == GuestScreen::ShotPreview);
+    REQUIRE(f.last().session.slot_boxes.size() == 2);
 }
 
 TEST_CASE("a collage prints the collage", "[collage][print]")

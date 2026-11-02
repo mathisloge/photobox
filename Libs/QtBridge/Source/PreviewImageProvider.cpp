@@ -3,13 +3,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Ui/PreviewImageProvider.hpp"
+#include <algorithm>
+#include <iterator>
 #include <memory>
+#include <utility>
 
 namespace Pbox::Ui
 {
 namespace
 {
-constexpr std::size_t kKeptPreviews{2};
+constexpr std::size_t kKeptPreviews{12};
 
 // The QImage takes the buffer over and frees it when Qt's last copy of the
 // image goes away, so pixels are never copied.
@@ -44,10 +47,16 @@ void PreviewImageProvider::store(std::uint64_t id, PixelBuffer image)
     auto adopted = adopt(std::move(image));
     const std::scoped_lock lock{mutex_};
     images_.insert_or_assign(id, std::move(adopted));
-    while (images_.size() > kKeptPreviews)
+    for (auto it = images_.begin(); images_.size() > kKeptPreviews and it != images_.end();)
     {
-        images_.erase(images_.begin());
+        it = std::ranges::contains(table_, it->first) ? std::next(it) : images_.erase(it);
     }
+}
+
+void PreviewImageProvider::keepForTable(std::vector<std::uint64_t> ids)
+{
+    const std::scoped_lock lock{mutex_};
+    table_ = std::move(ids);
 }
 
 QImage PreviewImageProvider::requestImage(const QString &id, QSize *size, const QSize & /*requested_size*/)

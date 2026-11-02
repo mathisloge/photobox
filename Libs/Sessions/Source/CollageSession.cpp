@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Sessions/CollageSession.hpp"
+#include <algorithm>
 #include <expected>
 #include <format>
+#include <iterator>
 #include <utility>
 #include <Pbox/Collage/Render.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
@@ -48,6 +50,8 @@ class CollageSession final : public Session
     {
         view_.shot = 1;
         view_.shots = static_cast<int>(plan_.slots.size());
+        view_.collage_aspect = plan_.collage.aspect();
+        std::ranges::transform(plan_.slots, std::back_inserter(view_.slot_boxes), &CollageSlot::box);
     }
 
     void start() override

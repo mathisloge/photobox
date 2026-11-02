@@ -5,9 +5,15 @@
 #include <QCoreApplication>
 #include <QSignalSpy>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
+#include <Pbox/Sessions/CollageSession.hpp>
 #include <Pbox/Testing/Drive.hpp>
 #include <Pbox/Testing/ManualExecutor.hpp>
 #include <Pbox/Testing/Sessions.hpp>
@@ -127,17 +133,150 @@ TEST_CASE("startSession from QML reaches the core", "[viewmodel]")
     REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Countdown);
 }
 
-TEST_CASE("the provider keeps only the two newest previews", "[viewmodel]")
+TEST_CASE("twelve previews stay available", "[viewmodel]")
+{
+    Pbox::Ui::PreviewImageProvider provider;
+    for (std::uint64_t id = 1; id <= 12; ++id)
+    {
+        provider.store(id, Pbox::makeTestPattern({4, 4}, 1));
+    }
+    QSize size;
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("1"), &size, {}).isNull());
+
+    // The thirteenth pushes out the oldest.
+    provider.store(13, Pbox::makeTestPattern({4, 4}, 1));
+    REQUIRE(provider.requestImage(QStringLiteral("1"), &size, {}).isNull());
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("2"), &size, {}).isNull());
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("13"), &size, {}).isNull());
+    REQUIRE(provider.requestImage(QStringLiteral("garbage"), &size, {}).isNull());
+}
+
+TEST_CASE("the shots on the table outlast the previews that came after them", "[viewmodel]")
 {
     Pbox::Ui::PreviewImageProvider provider;
     provider.store(1, Pbox::makeTestPattern({4, 4}, 1));
-    provider.store(2, Pbox::makeTestPattern({4, 4}, 2));
-    provider.store(3, Pbox::makeTestPattern({4, 4}, 3));
+    provider.store(2, Pbox::makeTestPattern({4, 4}, 1));
+    provider.keepForTable({1});
+    for (std::uint64_t id = 3; id <= 30; ++id)
+    {
+        provider.store(id, Pbox::makeTestPattern({4, 4}, 1));
+    }
     QSize size;
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("1"), &size, {}).isNull());
+    REQUIRE(provider.requestImage(QStringLiteral("2"), &size, {}).isNull());
+    REQUIRE_FALSE(provider.requestImage(QStringLiteral("30"), &size, {}).isNull());
+
+    // Off the table it is the oldest again, so the next preview pushes it out.
+    provider.keepForTable({});
+    provider.store(31, Pbox::makeTestPattern({4, 4}, 1));
     REQUIRE(provider.requestImage(QStringLiteral("1"), &size, {}).isNull());
-    REQUIRE_FALSE(provider.requestImage(QStringLiteral("2"), &size, {}).isNull());
-    REQUIRE_FALSE(provider.requestImage(QStringLiteral("3"), &size, {}).isNull());
-    REQUIRE(provider.requestImage(QStringLiteral("garbage"), &size, {}).isNull());
+}
+
+TEST_CASE("the last shots become image sources on the table", "[viewmodel]")
+{
+    Fixture f;
+    QSignalSpy spy{&f.view_model, &GuestViewModel::recentShotsChanged};
+    REQUIRE(f.view_model.recentShots().isEmpty());
+
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    f.settle();
+    const auto presented = f.view_model.previewSource();
+    REQUIRE(f.view_model.recentShots() == QStringList{presented});
+    REQUIRE(spy.count() == 1);
+
+    f.advance(6s);
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Idle);
+    REQUIRE(f.view_model.recentShots() == QStringList{presented});
+    REQUIRE(spy.count() == 1);
+
+    // Later previews do not take a shot off the table while it lies there.
+    const auto id = presented.mid(QStringLiteral("image://pbox-preview/").size());
+    for (std::uint64_t later = 1'000; later < 1'020; ++later)
+    {
+        f.provider.store(later, Pbox::makeTestPattern({4, 4}, 1));
+    }
+    QSize size;
+    REQUIRE_FALSE(f.provider.requestImage(id, &size, {}).isNull());
+}
+
+TEST_CASE("the time to the next round follows the session", "[viewmodel]")
+{
+    Fixture f;
+    QSignalSpy time_spy{&f.view_model, &GuestViewModel::nextRoundMsChanged};
+    QSignalSpy revision_spy{&f.view_model, &GuestViewModel::nextRoundRevisionChanged};
+    REQUIRE(f.view_model.nextRoundMs() == 0);
+
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    f.settle();
+    REQUIRE(f.view_model.nextRoundMs() == 6000);
+    REQUIRE(f.view_model.nextRoundRevision() == 1);
+    REQUIRE(time_spy.count() == 1);
+    REQUIRE(revision_spy.count() == 1);
+
+    // The time stays the same, so only the revision says that it started over.
+    f.view_model.press();
+    f.settle();
+    REQUIRE(f.view_model.nextRoundMs() == 6000);
+    REQUIRE(f.view_model.nextRoundRevision() == 2);
+    REQUIRE(time_spy.count() == 1);
+    REQUIRE(revision_spy.count() == 2);
+
+    f.advance(6s);
+    REQUIRE(f.view_model.nextRoundMs() == 0);
+    REQUIRE(f.view_model.nextRoundRevision() == 0);
+}
+
+TEST_CASE("a collage's slots and shots reach the screen", "[viewmodel]")
+{
+    constexpr std::string_view two_slots = R"(<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm"
+         viewBox="0 0 150 100">
+      <image id="photo1" x="10" y="10" width="60" height="80"/>
+      <image id="photo2" x="80" y="10" width="60" height="80"/>
+    </svg>)";
+    auto collage = Pbox::CollageTemplate::fromSvg(std::string{two_slots});
+    REQUIRE(collage.has_value());
+    auto slots = collage->slots(std::vector<std::string>{"photo2", "photo1"});
+    REQUIRE(slots.has_value());
+    Pbox::PhotoboxConfig config{.sessions = {{.id = "duo", .name = "Collage"}}, .preview_size = {320, 240}};
+    config.session_types.emplace("duo",
+                                 Pbox::collageSession({.collage = std::move(*collage), .slots = std::move(*slots)}));
+
+    Fixture f;
+    f.photobox.configure(std::move(config));
+    f.settle();
+    QSignalSpy boxes_spy{&f.view_model, &GuestViewModel::slotBoxesChanged};
+    QSignalSpy aspect_spy{&f.view_model, &GuestViewModel::collageAspectChanged};
+    QSignalSpy stack_spy{&f.view_model, &GuestViewModel::stackedShotsChanged};
+
+    f.view_model.startSession(QStringLiteral("duo"));
+    f.settle();
+    REQUIRE(boxes_spy.count() == 1);
+    REQUIRE(aspect_spy.count() == 1);
+    REQUIRE(std::abs(f.view_model.collageAspect() - 1.5) <= 0.01);
+    const auto boxes = f.view_model.slotBoxes();
+    REQUIRE(boxes.size() == 2);
+    const auto first = boxes.front().toMap();
+    REQUIRE(std::abs(first.value(QStringLiteral("x")).toDouble() - 80.0 / 150.0) <= 0.01);
+    REQUIRE(std::abs(first.value(QStringLiteral("y")).toDouble() - 0.1) <= 0.01);
+    REQUIRE(std::abs(first.value(QStringLiteral("width")).toDouble() - 0.4) <= 0.01);
+    REQUIRE(std::abs(first.value(QStringLiteral("height")).toDouble() - 0.8) <= 0.01);
+    REQUIRE(f.view_model.stackedShots().isEmpty());
+
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    f.settle();
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::ShotPreview);
+    REQUIRE(f.view_model.stackedShots() == QStringList{f.view_model.previewSource()});
+    REQUIRE(stack_spy.count() == 1);
+    // A later state of the same session repeats its slots, which is no change.
+    REQUIRE(boxes_spy.count() == 1);
+    REQUIRE(aspect_spy.count() == 1);
 }
 
 TEST_CASE("camera readiness follows the camera health", "[viewmodel]")

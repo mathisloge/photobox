@@ -74,6 +74,7 @@ PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem
         }
         config.session_types.emplace(session.id, std::move(type));
     }
+    config.event_id = event_folder.filename().string();
     config.look = {.event_name = event.name,
                    .paper_rgb = event.theme.paper.rgb,
                    .ink_rgb = event.theme.ink.rgb,

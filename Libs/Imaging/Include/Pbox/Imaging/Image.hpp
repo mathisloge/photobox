@@ -18,6 +18,16 @@ struct Size
     bool operator==(const Size &) const = default;
 };
 
+/// Where a part of a picture lies, in fractions of the picture, so it holds for any size the picture is drawn at.
+struct SlotBox
+{
+    double x{};
+    double y{};
+    double width{};
+    double height{};
+    bool operator==(const SlotBox &) const = default;
+};
+
 /// Borrowed, tightly packed RGBA8888 pixels. The row stride is always width * 4.
 struct ImageView
 {

@@ -97,7 +97,10 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
         {
             continue;
         }
-        slots.push_back({.id = element.getAttribute("id"), .size = size});
+        slots.push_back(
+            {.id = element.getAttribute("id"),
+             .size = size,
+             .box = {.x = box.x / width, .y = box.y / height, .width = box.w / width, .height = box.h / height}});
     }
     // Only embedded images travel with the template. A linked file would be
     // looked up next to the running box and silently vanish from prints.
@@ -122,6 +125,11 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
 Size CollageTemplate::printSize() const noexcept
 {
     return print_size_;
+}
+
+double CollageTemplate::aspect() const noexcept
+{
+    return static_cast<double>(print_size_.width) / print_size_.height;
 }
 
 std::vector<std::string> CollageTemplate::slotIds() const

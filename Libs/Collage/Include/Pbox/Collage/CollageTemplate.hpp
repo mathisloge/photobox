@@ -27,6 +27,8 @@ struct CollageSlot
     std::string id;
     /// The slot's size in pixels at print size.
     Size size;
+    /// Where the slot lies in the template, as it is drawn.
+    SlotBox box{};
     bool operator==(const CollageSlot &) const = default;
 };
 
@@ -52,6 +54,8 @@ class CollageTemplate
 
     /// Capped at 4000 pixels on the longer side, so a mistaken template cannot exhaust memory.
     Size printSize() const noexcept;
+    /// The template's width over its height.
+    double aspect() const noexcept;
     /// Every slot in document order, for the admin to choose from.
     std::vector<std::string> slotIds() const;
     /**

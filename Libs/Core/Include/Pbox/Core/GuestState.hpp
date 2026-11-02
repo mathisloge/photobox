@@ -4,6 +4,7 @@
 
 #pragma once
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -13,6 +14,9 @@
 
 namespace Pbox
 {
+/// How many of the last presented photos guests see on the idle screen.
+inline constexpr std::size_t kRecentShots{5};
+
 /// A session guests can start, shown as one button in the session's colour.
 struct SessionDescription
 {
@@ -80,6 +84,14 @@ struct SessionView
     std::vector<std::uint64_t> shot_preview_ids{};
     /// Set while guests can ask for prints, or after they did.
     std::optional<PrintOffer> print{};
+    /// Where each photo of a collage goes, in the order they are taken. Empty for a session without slots.
+    std::vector<SlotBox> slot_boxes{};
+    /// The collage's width over its height. 0 for a session without slots.
+    double collage_aspect{0.0};
+    /// How long the presentation stays from now on. 0 until it shows. The screen counts down on its own.
+    std::chrono::milliseconds next_round_in{0};
+    /// Raised each time next_round_in starts over, which may be with the same time.
+    std::uint64_t next_round_revision{0};
 };
 
 /// What guests need to take the photos of the presented session home on their phone.
@@ -110,6 +122,8 @@ struct GuestState
     GuestScreen screen{GuestScreen::Idle};
     std::vector<SessionDescription> sessions;
     GuestLook look{};
+    /// The presented photos of the last sessions, newest last, at most kRecentShots. Another event starts empty.
+    std::vector<std::uint64_t> recent_preview_ids{};
     std::optional<std::string> active_session;
     /// What the running session shows, passed on as it is. Reset to its defaults while idle, where only screen counts.
     SessionView session{};

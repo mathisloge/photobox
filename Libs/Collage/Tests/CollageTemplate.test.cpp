@@ -25,6 +25,17 @@ bool near(Pbox::Size actual, Pbox::Size expected)
 {
     return std::abs(actual.width - expected.width) <= 1 and std::abs(actual.height - expected.height) <= 1;
 }
+
+bool near(double actual, double expected)
+{
+    return std::abs(actual - expected) <= 0.01;
+}
+
+bool near(const Pbox::SlotBox &actual, const Pbox::SlotBox &expected)
+{
+    return near(actual.x, expected.x) and near(actual.y, expected.y) and near(actual.width, expected.width) and
+           near(actual.height, expected.height);
+}
 } // namespace
 
 TEST_CASE("the print size follows the physical size at 300 dpi", "[collage][template]")
@@ -53,6 +64,21 @@ TEST_CASE("transformed slots are measured where they are drawn", "[collage][temp
     const auto slots = loaded("transformed.svg").slots(std::vector<std::string>{"photo"});
     REQUIRE(slots.has_value());
     REQUIRE(near(slots->front().size, {591, 591}));
+}
+
+TEST_CASE("a slot knows where it lies", "[collage][template]")
+{
+    const auto collage = loaded("two-slots.svg");
+    REQUIRE(near(collage.aspect(), 1.5));
+    const auto slots = collage.slots(std::vector<std::string>{"photo1", "photo2"});
+    REQUIRE(slots.has_value());
+    REQUIRE(near(slots->at(0).box, {.x = 10.0 / 150.0, .y = 0.1, .width = 0.4, .height = 0.8}));
+    REQUIRE(near(slots->at(1).box, {.x = 80.0 / 150.0, .y = 0.1, .width = 0.4, .height = 0.8}));
+
+    // The group moves the slot by (20, 10) and halves it, in a drawing of 100 × 50.
+    const auto moved = loaded("transformed.svg").slots(std::vector<std::string>{"photo"});
+    REQUIRE(moved.has_value());
+    REQUIRE(near(moved->front().box, {.x = 0.2, .y = 0.2, .width = 0.5, .height = 1.0}));
 }
 
 TEST_CASE("a missing slot is named", "[collage][template]")

@@ -85,6 +85,8 @@ TEST_CASE("event settings become the core config", "[settings][config]")
     REQUIRE(config.capture_timeout == 12s);
     REQUIRE(config.camera_recovery_timeout == 40s);
     REQUIRE(config.preview_size == Pbox::Size{1280, 720});
+    // The box tells events apart by their folder, which keeps its name for good.
+    REQUIRE(config.event_id == folder.path.filename().string());
 }
 
 TEST_CASE("sessions carry their print rules", "[settings][config][print]")

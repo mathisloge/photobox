@@ -5,9 +5,13 @@
 #pragma once
 #include <QColor>
 #include <QObject>
+#include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
+#include <QVariantList>
 #include <optional>
+#include <vector>
 #include <Pbox/Core/Photobox.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include "GuiDispatcher.hpp"
@@ -68,6 +72,18 @@ class GuestViewModel : public QObject
     Q_PROPERTY(QUrl titleFont READ titleFont NOTIFY lookChanged FINAL)
     /// Whether a buzzer on the box starts a session, so guests can be told about it.
     Q_PROPERTY(bool anyBuzzer READ anyBuzzer NOTIFY anyBuzzerChanged FINAL)
+    /// The images of the last presented photos, newest last. The idle screen lays them on its table.
+    Q_PROPERTY(QStringList recentShots READ recentShots NOTIFY recentShotsChanged FINAL)
+    /// The images of the running session's photos so far.
+    Q_PROPERTY(QStringList stackedShots READ stackedShots NOTIFY stackedShotsChanged FINAL)
+    /// Where each photo of a collage goes, as maps of x, y, width and height in fractions of the collage.
+    Q_PROPERTY(QVariantList slotBoxes READ slotBoxes NOTIFY slotBoxesChanged FINAL)
+    /// The collage's width over its height. 0 for a session without slots.
+    Q_PROPERTY(double collageAspect READ collageAspect NOTIFY collageAspectChanged FINAL)
+    /// How long the presentation stays from when nextRoundRevision last changed. The screen runs its own timer from it.
+    Q_PROPERTY(int nextRoundMs READ nextRoundMs NOTIFY nextRoundMsChanged FINAL)
+    /// Changes each time the presentation's time starts over, which may be with the same nextRoundMs.
+    Q_PROPERTY(int nextRoundRevision READ nextRoundRevision NOTIFY nextRoundRevisionChanged FINAL)
 
   public:
     enum class Screen
@@ -113,11 +129,23 @@ class GuestViewModel : public QObject
     QColor accentColor() const;
     QUrl titleFont() const;
     bool anyBuzzer() const;
+    QStringList recentShots() const;
+    QStringList stackedShots() const;
+    QVariantList slotBoxes() const;
+    double collageAspect() const;
+    int nextRoundMs() const;
+    int nextRoundRevision() const;
 
   Q_SIGNALS:
     void screenChanged();
     void lookChanged();
     void anyBuzzerChanged();
+    void recentShotsChanged();
+    void stackedShotsChanged();
+    void slotBoxesChanged();
+    void collageAspectChanged();
+    void nextRoundMsChanged();
+    void nextRoundRevisionChanged();
     void countdownChanged();
     void previewSourceChanged();
     void cameraReadyChanged();
@@ -136,10 +164,13 @@ class GuestViewModel : public QObject
 
   private:
     void apply(const GuestState &state);
+    void applyStoryboard(const GuestState &state);
     void applyPrintOffer(const PrintOffer &offer, bool offered);
     void applyPhoneOffer(const std::optional<PhoneOffer> &offer);
 
     Photobox &photobox_;
+    // The QML engine owns the provider and may delete it first during shutdown.
+    QPointer<PreviewImageProvider> previews_;
     GuiDispatcher dispatcher_;
     SessionListModel sessions_;
     LiveViewBridge live_view_;
@@ -161,5 +192,11 @@ class GuestViewModel : public QObject
     bool paused_{false};
     GuestLook look_;
     bool any_buzzer_{false};
+    QStringList recent_shots_;
+    QStringList stacked_shots_;
+    std::vector<SlotBox> slot_boxes_;
+    double collage_aspect_{0.0};
+    int next_round_ms_{0};
+    int next_round_revision_{0};
 };
 } // namespace Pbox::Ui

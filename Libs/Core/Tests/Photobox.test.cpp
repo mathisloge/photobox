@@ -79,6 +79,27 @@ Pbox::EncodedImage cameraPhoto()
 {
     return Pbox::encodeJpeg(Pbox::makeTestPattern({3000, 2000}, 1).view());
 }
+
+// One session from the start to the idle screen. Returns what it presented.
+std::uint64_t wholeSession(Fixture &f)
+{
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({300, 200}, 1).view()));
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
+    const auto presented = f.last().session.preview_id.value();
+    f.advance(6s);
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    return presented;
+}
+
+Pbox::PhotoboxConfig eventConfig(std::string event_id)
+{
+    auto config = Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}});
+    config.event_id = std::move(event_id);
+    return config;
+}
 } // namespace
 
 TEST_CASE("starts idle and lists the sessions", "[photobox]")
@@ -1608,6 +1629,93 @@ TEST_CASE("a photo still being written holds the swap", "[photobox][swap]")
     box.manual.executor.runReady();
     box.manual.executor.advanceBy(kQuietCheck);
     REQUIRE(swap.old.has_value());
+}
+
+TEST_CASE("the last shots are remembered", "[photobox]")
+{
+    Fixture f;
+    std::vector<std::uint64_t> presented;
+    for (int session = 0; session < 7; ++session)
+    {
+        presented.push_back(wholeSession(f));
+    }
+    REQUIRE(f.last().recent_preview_ids == std::vector<std::uint64_t>(presented.begin() + 2, presented.end()));
+    REQUIRE(f.last().recent_preview_ids.size() == Pbox::kRecentShots);
+}
+
+TEST_CASE("a shot on the presentation screen counts once however often that screen changes", "[photobox]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestPrinter printer;
+    auto config = Pbox::PhotoboxConfig{.sessions = {{.id = "single", .name = "Einzelfoto"}}};
+    config.session_types.emplace("single", Pbox::singleSession({.mode = Pbox::PrintMode::OnRequest}));
+    Pbox::Photobox photobox{manual.runtime(), {.camera = camera, .services = {.printer = &printer}}, std::move(config)};
+    std::vector<Pbox::GuestState> states;
+    photobox.addObserver([&](const Pbox::GuestState &state) { states.push_back(state); });
+    photobox.startSession("single");
+    manual.executor.runReady();
+    manual.executor.advanceBy(3s);
+    camera.completeCapture(cameraPhoto());
+    manual.executor.runReady();
+    photobox.press();
+    manual.executor.runReady();
+    REQUIRE(states.back().session.print->copies == 1);
+    REQUIRE(states.back().recent_preview_ids.size() == 1);
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
+}
+
+TEST_CASE("a session that ended before its presentation leaves nothing", "[photobox]")
+{
+    Fixture f;
+    f.start();
+    f.advance(3s);
+    f.camera.failCapture(std::make_exception_ptr(std::runtime_error{"lens cap"}));
+    f.manual.executor.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Idle);
+    REQUIRE(f.last().recent_preview_ids.empty());
+}
+
+TEST_CASE("another event starts with an empty table", "[photobox]")
+{
+    Fixture f;
+    f.photobox.configure(eventConfig("hochzeit"));
+    f.manual.executor.runReady();
+    static_cast<void>(wholeSession(f));
+    REQUIRE(f.last().recent_preview_ids.size() == 1);
+
+    SECTION("at once while nothing runs")
+    {
+        f.photobox.configure(eventConfig("firmenfeier"));
+        f.manual.executor.runReady();
+        REQUIRE(f.last().recent_preview_ids.empty());
+    }
+
+    SECTION("after a running session, which still belongs to the old event")
+    {
+        f.start();
+        f.photobox.configure(eventConfig("firmenfeier"));
+        f.manual.executor.runReady();
+        f.advance(3s);
+        f.camera.completeCapture(cameraPhoto());
+        f.manual.executor.runReady();
+        REQUIRE(f.last().screen == GuestScreen::Presentation);
+        REQUIRE(f.last().recent_preview_ids.size() == 2);
+        f.advance(6s);
+        REQUIRE(f.last().screen == GuestScreen::Idle);
+        REQUIRE(f.last().recent_preview_ids.empty());
+    }
+}
+
+TEST_CASE("the same event keeps its table across a reconfigure", "[photobox]")
+{
+    Fixture f;
+    f.photobox.configure(eventConfig("hochzeit"));
+    f.manual.executor.runReady();
+    const auto shot = wholeSession(f);
+    f.photobox.configure(eventConfig("hochzeit"));
+    f.manual.executor.runReady();
+    REQUIRE(f.last().recent_preview_ids == std::vector<std::uint64_t>{shot});
 }
 
 TEST_CASE("the look reaches guests", "[photobox]")
