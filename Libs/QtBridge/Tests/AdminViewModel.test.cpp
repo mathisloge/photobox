@@ -749,3 +749,62 @@ TEST_CASE("a locked menu picks no template and makes no preview", "[admin][colla
     REQUIRE_FALSE(f.admin.sessions()->data(f.admin.sessions()->index(0), AdminSessionModel::IsCollageRole).toBool());
     REQUIRE_FALSE(f.admin.previewingCollage());
 }
+
+TEST_CASE("a picked template takes the last answer with it", "[admin][collage]")
+{
+    AdminRig f;
+    Pbox::Ui::CollagePreviewProvider previews;
+    f.admin.setCollagePreviews(&previews);
+    useCollage(f);
+
+    SECTION("a preview of the template before")
+    {
+        f.admin.previewSession(0);
+        f.settle();
+        REQUIRE_FALSE(f.admin.collagePreview().isEmpty());
+        f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+        REQUIRE(f.admin.collagePreview().isEmpty());
+    }
+
+    SECTION("a problem with the template before")
+    {
+        f.admin.useTemplate(0, QStringLiteral("templates/gone.svg"));
+        f.settle();
+        REQUIRE_FALSE(f.admin.collageProblem().isEmpty());
+        f.admin.useTemplate(0, QStringLiteral("templates/a.svg"));
+        f.settle();
+        REQUIRE(f.admin.collageProblem().isEmpty());
+        REQUIRE(listOf(*f.admin.sessions(), AdminSessionModel::SlotsRole).size() == 3);
+    }
+}
+
+TEST_CASE("a preview still on its way shows nothing after a discard", "[admin][collage]")
+{
+    AdminRig f;
+    Pbox::Ui::CollagePreviewProvider previews;
+    f.admin.setCollagePreviews(&previews);
+    useCollage(f);
+    f.admin.previewSession(0);
+    REQUIRE(f.admin.previewingCollage());
+    f.admin.discard();
+    f.settle();
+    REQUIRE_FALSE(f.admin.previewingCollage());
+    REQUIRE(f.admin.collagePreview().isEmpty());
+    REQUIRE(f.admin.collageSession().isEmpty());
+    REQUIRE(f.admin.collageProblem().isEmpty());
+}
+
+TEST_CASE("another template keeps how the photos start and drops the slots", "[admin][collage]")
+{
+    AdminRig f;
+    useCollage(f);
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), 1, AdminSessionModel::CaptureModeRole));
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("templates/b.svg"), AdminSessionModel::TemplateRole));
+    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::CaptureModeRole).toInt() == 1);
+    REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole).isEmpty());
+    // The same file keeps what was chosen.
+    REQUIRE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("x")}, AdminSessionModel::SlotsRole));
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("templates/b.svg"), AdminSessionModel::TemplateRole));
+    REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == QStringList{QStringLiteral("x")});
+}

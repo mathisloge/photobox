@@ -19,17 +19,6 @@ constexpr int kSlotQuality = 92;
 constexpr int kCollageQuality = 95;
 constexpr std::uint32_t kWhite = 0xFFFFFFFF;
 
-EncodedImage renderAt(const CollageTemplate &collage, std::span<const SlotPhoto> photos, Size size);
-} // namespace
-
-EncodedImage prepareSlotPhoto(std::span<const std::byte> camera_jpeg, Size slot)
-{
-    const auto pixels = decodeJpegScaled(camera_jpeg, slot);
-    return encodeJpeg(pixels.view(), kSlotQuality);
-}
-
-namespace
-{
 EncodedImage renderAt(const CollageTemplate &collage, std::span<const SlotPhoto> photos, Size size)
 {
     // Each render works on its own document, so renders never share state.
@@ -65,6 +54,12 @@ EncodedImage renderAt(const CollageTemplate &collage, std::span<const SlotPhoto>
     return encodeJpeg(view, kCollageQuality);
 }
 } // namespace
+
+EncodedImage prepareSlotPhoto(std::span<const std::byte> camera_jpeg, Size slot)
+{
+    const auto pixels = decodeJpegScaled(camera_jpeg, slot);
+    return encodeJpeg(pixels.view(), kSlotQuality);
+}
 
 EncodedImage renderCollage(const CollageTemplate &collage, std::span<const SlotPhoto> photos)
 {

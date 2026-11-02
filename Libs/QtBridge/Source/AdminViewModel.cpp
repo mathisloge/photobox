@@ -523,6 +523,9 @@ void AdminViewModel::useTemplate(int row, const QString &relative_path)
         return;
     }
     sessions_.setData(sessions_.index(row), relative_path, AdminSessionModel::TemplateRole);
+    // What was shown is about the template before.
+    ++collage_edits_;
+    setCollageAnswer({}, {}, {});
     readSlotsOf(sessions_.sessions()[static_cast<std::size_t>(row)], ChooseSlots::All);
 }
 
@@ -611,8 +614,13 @@ void AdminViewModel::previewSession(int row)
         scope_,
         dispatcher_,
         controller_.previewCollage(*session.collage),
-        [this, session_id = session.id](std::expected<EncodedImage, std::string> preview) {
+        [this, session_id = session.id, edits = collage_edits_](std::expected<EncodedImage, std::string> preview) {
             previewing_collage_ = false;
+            if (edits != collage_edits_)
+            {
+                Q_EMIT collageChanged();
+                return;
+            }
             if (not preview.has_value())
             {
                 setCollageAnswer(
@@ -811,6 +819,7 @@ void AdminViewModel::reload()
     // What the camera was given until now is saved or taken back.
     camera_.forgetChanges();
     // An answer about a collage as it was edited says nothing about the one just saved.
+    ++collage_edits_;
     setCollageAnswer({}, {}, {});
     // The snapshot brings the saved files' own problems, so they show next to their fields from the first look on.
     saved_ = controller_.snapshot();

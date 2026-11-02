@@ -248,10 +248,15 @@ bool AdminSessionModel::setData(const QModelIndex &index, const QVariant &value,
         {
             session.collage.reset();
         }
-        else if (not session.collage.has_value() or session.collage->template_file != wanted)
+        else if (not session.collage.has_value())
         {
-            // The slots of another template mean nothing here.
             session.collage = CollageSettings{.template_file = wanted, .slots = {}};
+        }
+        else if (session.collage->template_file != wanted)
+        {
+            // The slots of another template mean nothing here. How the photos start has nothing to do with it.
+            session.collage->template_file = wanted;
+            session.collage->slots.clear();
         }
         available_slots_.erase(session.id);
         Q_EMIT dataChanged(index, index, {TemplateRole, IsCollageRole, SlotsRole, CaptureModeRole, AvailableSlotsRole});

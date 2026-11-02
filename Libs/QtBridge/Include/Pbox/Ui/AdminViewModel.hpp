@@ -10,6 +10,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -270,6 +271,8 @@ class AdminViewModel : public QObject
     QString collage_preview_;
     QString collage_problem_;
     bool previewing_collage_{false};
+    // Raised by a pick and a reload, so a preview made from what was before does not show when it comes.
+    std::uint64_t collage_edits_{0};
     QTimer lock_tick_;
     QTimer idle_;
     exec::async_scope scope_;

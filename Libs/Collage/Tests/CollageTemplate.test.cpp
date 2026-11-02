@@ -91,6 +91,25 @@ TEST_CASE("an image without a size is not a slot", "[collage][template]")
     REQUIRE_FALSE(collage->slots(empty).has_value());
 }
 
+TEST_CASE("an image without a size may link to a file", "[collage][template]")
+{
+    const auto collage = Pbox::CollageTemplate::fromSvg(
+        R"(<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50">)"
+        R"(<image id="first" x="0" y="0" width="20" height="20"/>)"
+        R"(<image id="empty" href="missing.png" x="10" y="10" width="0" height="20"/></svg>)");
+    REQUIRE(collage.has_value());
+    const std::vector<std::string> first{"first"};
+    REQUIRE(collage->slots(first).has_value());
+}
+
+TEST_CASE("a template too small for a pixel has no size", "[collage][template]")
+{
+    const auto collage =
+        Pbox::CollageTemplate::fromSvg(R"(<svg xmlns="http://www.w3.org/2000/svg" width="0.01" height="50"></svg>)");
+    REQUIRE_FALSE(collage.has_value());
+    REQUIRE(collage.error() == "the template has no size");
+}
+
 TEST_CASE("huge templates are capped", "[collage][template]")
 {
     const auto collage = Pbox::CollageTemplate::fromSvg(

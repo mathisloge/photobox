@@ -81,6 +81,11 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
     }
     const double scale = std::min(kPrintScale, kLongestSide / std::max(width, height));
     const Size print_size{rounded(width * scale), rounded(height * scale)};
+    // Too small to come out as even one pixel, so there is nothing to print.
+    if (print_size.width <= 0 or print_size.height <= 0)
+    {
+        return std::unexpected(std::string{"the template has no size"});
+    }
 
     std::vector<CollageSlot> slots;
     for (const auto &element : document->querySelectorAll("image[id]"))
@@ -99,6 +104,12 @@ std::expected<CollageTemplate, std::string> CollageTemplate::fromSvg(std::string
     std::vector<std::string> linked_images;
     for (const auto &element : document->querySelectorAll("image"))
     {
+        // An image without a size draws nothing, so its file is not missed in a print.
+        const auto box = element.getGlobalBoundingBox();
+        if (rounded(box.w * scale) <= 0 or rounded(box.h * scale) <= 0)
+        {
+            continue;
+        }
         const auto href = element.getAttribute("href");
         if (not href.empty() and not href.starts_with("data:"))
         {
