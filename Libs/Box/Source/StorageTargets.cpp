@@ -24,25 +24,34 @@ struct BuiltTarget
 };
 
 /// Builds a target from an entry of its own kind. Entries of other kinds give no target.
-using TargetKind = BuiltTarget (*)(const StorageTargetSettings &settings);
+using TargetKind = BuiltTarget (*)(const StorageTargetSettings &settings, const std::filesystem::path &data_folder);
 
-BuiltTarget webdav(const StorageTargetSettings &settings)
+BuiltTarget webdav(const StorageTargetSettings &settings, const std::filesystem::path &data_folder)
 {
     if (not settings.webdav.has_value())
     {
         return {};
     }
     const auto &webdav = *settings.webdav;
-    return {.target = std::make_unique<WebDavTarget>(
-                WebDavOptions{.url = webdav.url, .user = webdav.user, .password = webdav.password}),
-            .where = webdav.url};
+    return {.target = std::make_unique<WebDavTarget>(webDavOptionsFrom(webdav, data_folder)), .where = webdav.url};
 }
 
 // A new kind of target adds its settings and one function here.
 constexpr std::array<TargetKind, 1> kTargetKinds{&webdav};
 } // namespace
 
+WebDavOptions webDavOptionsFrom(const WebDavSettings &settings, const std::filesystem::path &data_folder)
+{
+    WebDavOptions options{.url = settings.url, .user = settings.user, .password = settings.password};
+    if (settings.ca_file.has_value())
+    {
+        options.ca_file = data_folder / *settings.ca_file;
+    }
+    return options;
+}
+
 std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSettings> &settings,
+                                            const std::filesystem::path &data_folder,
                                             std::vector<DeviceStatus> &left_out)
 {
     std::vector<NamedTarget> targets;
@@ -53,7 +62,7 @@ std::vector<NamedTarget> makeStorageTargets(const std::vector<StorageTargetSetti
         {
             try
             {
-                auto built = kind(entry);
+                auto built = kind(entry, data_folder);
                 if (built.target != nullptr)
                 {
                     LOG_INFO(logger_storage_targets(), "Uploading to {} ({})", entry.id, built.where);

@@ -29,6 +29,8 @@ struct DeviceStatus
     DeviceHealth health{DeviceHealth::Connecting};
     /// Such as how many photos wait, or why the device could not be built.
     std::string detail{};
+    /// How many photos wait for a storage target.
+    std::size_t waiting{0};
     bool operator==(const DeviceStatus &) const = default;
 };
 } // namespace Pbox

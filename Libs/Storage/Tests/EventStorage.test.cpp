@@ -58,8 +58,10 @@ std::exception_ptr offline()
 // An event storage with the targets "a" and "b", run on a manual storage thread.
 struct Rig
 {
-    explicit Rig(const std::filesystem::path &event_folder)
-        : storage{Pbox::ExecutorScheduler{thread}, {.event_folder = event_folder, .event_id = "mein-event"}, targets()}
+    explicit Rig(const std::filesystem::path &event_folder, std::vector<std::string> forget = {})
+        : storage{Pbox::ExecutorScheduler{thread},
+                  {.event_folder = event_folder, .event_id = "mein-event", .forget_targets = std::move(forget)},
+                  targets()}
     {
         thread.runReady();
     }
@@ -310,6 +312,74 @@ TEST_CASE("a photo deleted while it waits is dropped", "[storage]")
     rig.thread.advanceBy(10s);
     // The next try skips the deleted photo and goes on with the one behind it.
     REQUIRE(rig.a->oldestUpload().remote_path == "mein-event/2026-11-14_20-15-03_single_shot-2.jpg");
+}
+
+TEST_CASE("a removed target's uploads are forgotten", "[storage]")
+{
+    const Folder folder;
+    {
+        Rig rig{folder.event};
+        rig.keep("1", "shot-1");
+        rig.keep("2", "shot-2");
+        REQUIRE(rig.storage.backlog().at("b") == 2);
+    }
+    Rig rig{folder.event, {"b"}};
+    REQUIRE(rig.storage.backlog().at("b") == 0);
+    REQUIRE(rig.storage.backlog().at("a") == 2);
+    REQUIRE(rig.b->pendingUploads() == 0);
+    const auto queue = textOf(folder.event / "uploads.txt");
+    REQUIRE_FALSE(queue.contains("b\t"));
+    REQUIRE(queue.contains("a\t"));
+}
+
+TEST_CASE("a target left in box.json keeps its uploads", "[storage]")
+{
+    const Folder folder;
+    {
+        Rig rig{folder.event};
+        rig.keep("1", "shot-1");
+        rig.keep("2", "shot-2");
+    }
+    Rig rig{folder.event};
+    REQUIRE(rig.storage.backlog().at("a") == 2);
+    REQUIRE(rig.storage.backlog().at("b") == 2);
+    REQUIRE(textOf(folder.event / "uploads.txt").contains("b\t"));
+}
+
+TEST_CASE("resend queues every photo once more", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("1", "shot-1");
+    rig.keep("2", "shot-2");
+    rig.keep("3", "shot-3");
+    // Two have reached the target, and one still waits for it.
+    for (int done = 0; done < 2; ++done)
+    {
+        rig.b->completeUpload();
+        rig.thread.runReady();
+    }
+    REQUIRE(rig.storage.backlog().at("b") == 1);
+    const auto a_before = rig.storage.backlog().at("a");
+    // A file still being written is no photo yet.
+    std::ofstream{folder.event / "photos" / "half.jpg.tmp"} << "x";
+    rig.storage.resend("b");
+    rig.thread.runReady();
+    REQUIRE(rig.storage.backlog().at("b") == 3);
+    REQUIRE(rig.storage.backlog().at("a") == a_before);
+    // It survives a restart like any other upload.
+    REQUIRE(textOf(folder.event / "uploads.txt").contains("b\tphotos/2026-11-14_20-15-03_single_shot-1.jpg"));
+}
+
+TEST_CASE("resend to an unknown target or without photos changes nothing", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.storage.resend("a");
+    rig.storage.resend("nope");
+    rig.thread.runReady();
+    REQUIRE(rig.storage.backlog().at("a") == 0);
+    REQUIRE_FALSE(rig.storage.backlog().contains("nope"));
 }
 
 TEST_CASE("uploads wait while their target is not set up", "[storage]")

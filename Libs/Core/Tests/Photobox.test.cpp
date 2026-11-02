@@ -1197,6 +1197,9 @@ class ElsewhereStorage final : public Pbox::PhotoStorage
                stdexec::upon_stopped([]() noexcept { return Pbox::KeptPhoto{}; });
     }
 
+    void resend(std::string /*target_id*/) override
+    {}
+
     Pbox::ShutdownSender shutdown() override
     {
         return stdexec::just();

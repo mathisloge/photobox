@@ -278,9 +278,11 @@ TEST_CASE("storage targets round-trip", "[settings][json][storage]")
                                              .webdav = Pbox::WebDavSettings{
                                                  .url = "https://cloud.example.org/remote.php/dav/files/anna/Fotobox",
                                                  .user = "anna",
-                                                 .password = "abcde-fghij"}}}};
+                                                 .password = "abcde-fghij",
+                                                 .ca_file = "certificates/nas.pem"}}}};
     const auto json = toJson(box);
     REQUIRE(json.contains("\"password\": \"abcde-fghij\""));
+    REQUIRE(json.contains("\"ca_file\": \"certificates/nas.pem\""));
     const auto back = parseBoxSettings(json);
     REQUIRE(back.has_value());
     REQUIRE(*back == box);

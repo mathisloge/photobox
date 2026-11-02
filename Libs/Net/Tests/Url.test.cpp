@@ -30,8 +30,44 @@ TEST_CASE("bad addresses are refused", "[net][url]")
     REQUIRE_THROWS_AS(Pbox::parseHttpUrl("http://cloud:99999999999/x"), std::invalid_argument);
 }
 
+TEST_CASE("a host with a space or a backslash is refused", "[net][url]")
+{
+    REQUIRE_THROWS_AS(Pbox::parseHttpUrl("https://clo ud/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseHttpUrl("https://clo\\ud/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseHttpUrl("https://clo%20ud/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseHttpUrl("https://[::1]/x"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseHttpUrl("https://cloud/x#y"), std::invalid_argument);
+    REQUIRE_THROWS_AS(Pbox::parseHttpUrl("HTTPS://cloud/x"), std::invalid_argument);
+}
+
+TEST_CASE("a refused address never shows its user and password", "[net][url]")
+{
+    for (const auto *address : {"ftp://anna:geheim@x/y", "https://anna:geheim@x/y", "https://anna:geh eim@x/y"})
+    {
+        CAPTURE(address);
+        try
+        {
+            Pbox::parseHttpUrl(address);
+            FAIL("the address was taken");
+        }
+        catch (const std::invalid_argument &error)
+        {
+            REQUIRE_FALSE(std::string_view{error.what()}.contains("geheim"));
+            REQUIRE_FALSE(std::string_view{error.what()}.contains("geh eim"));
+        }
+    }
+}
+
+TEST_CASE("a path keeps what was written, without a trailing slash", "[net][url]")
+{
+    REQUIRE(Pbox::parseHttpUrl("https://cloud/a%20b/c//").base_path == "/a%20b/c");
+    REQUIRE(Pbox::parseHttpUrl("http://192.168.4.1:8080/").base_path.empty());
+    REQUIRE(Pbox::parseHttpUrl("http://192.168.4.1:8080/").host == "192.168.4.1");
+}
+
 TEST_CASE("segments are percent-encoded", "[net][url]")
 {
+    REQUIRE(Pbox::encodeSegment("Grüße/1:2") == "Gr%C3%BC%C3%9Fe%2F1%3A2");
     REQUIRE(Pbox::encodeSegment("Status Light") == "Status%20Light");
     REQUIRE(Pbox::encodeSegment("a-b_c.d~e") == "a-b_c.d~e");
 }

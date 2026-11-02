@@ -44,10 +44,12 @@ BuiltDevices buildDevices(const DeviceContext &context)
             context.printer_thread,
             CupsPrinterOptions{.destination = printer->destination, .options = printer->options});
     }
-    devices.storage = std::make_unique<EventStorage>(
-        context.storage_thread,
-        EventStorageOptions{.event_folder = context.event_folder, .event_id = context.event_id},
-        makeStorageTargets(context.box.storage, devices.left_out));
+    devices.storage =
+        std::make_unique<EventStorage>(context.storage_thread,
+                                       EventStorageOptions{.event_folder = context.event_folder,
+                                                           .event_id = context.event_id,
+                                                           .forget_targets = context.forget_targets},
+                                       makeStorageTargets(context.box.storage, context.data_folder, devices.left_out));
     addPhoneDownload(devices, context.box, context.event_folder);
     addPeripherals(devices, context.box.esphome);
     return devices;

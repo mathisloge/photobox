@@ -195,7 +195,8 @@ void EventStorage::open()
     {
         ids.insert(target.id);
     }
-    auto loaded = loadUploadQueue(options_.event_folder / kQueueFile, options_.event_folder, ids);
+    const std::set<std::string> forget{options_.forget_targets.begin(), options_.forget_targets.end()};
+    auto loaded = loadUploadQueue(options_.event_folder / kQueueFile, options_.event_folder, ids, forget);
     for (const auto &note : loaded.notes)
     {
         LOG_WARNING(logger_storage(), "{}", note);
@@ -251,11 +252,62 @@ void EventStorage::queue(const std::string &file)
     startIdleTargets();
 }
 
+void EventStorage::resend(std::string target_id)
+{
+    scope_.spawn(stdexec::schedule(storage_thread_) |
+                 stdexec::then([this, target_id = std::move(target_id)]() noexcept { queueEverything(target_id); }));
+}
+
+void EventStorage::queueEverything(const std::string &target_id)
+{
+    if (std::ranges::none_of(targets_, [&](const Target &target) { return target.id == target_id; }))
+    {
+        LOG_WARNING(logger_storage(), "The photos cannot be sent again to '{}', which is not set up", target_id);
+        return;
+    }
+    std::vector<std::string> files;
+    try
+    {
+        // A folder that is not there yet just has no photos.
+        const auto folder = options_.event_folder / kPhotoFolder;
+        if (std::filesystem::exists(folder))
+        {
+            for (const auto &entry : std::filesystem::directory_iterator{folder})
+            {
+                // A file still being written has this ending until it is complete.
+                if (entry.is_regular_file() and entry.path().extension() != ".tmp")
+                {
+                    files.push_back(std::format("{}/{}", kPhotoFolder, entry.path().filename().string()));
+                }
+            }
+        }
+    }
+    catch (const std::filesystem::filesystem_error &error)
+    {
+        // Half a list would send only some of the photos, and nobody would notice.
+        LOG_ERROR(logger_storage(), "The photos could not be sent again: {}", error.what());
+        return;
+    }
+    // Their names start with the time they were taken, so this is the order they were kept in.
+    std::ranges::sort(files);
+    for (auto &file : files)
+    {
+        if (not std::ranges::contains(queue_, std::pair{target_id, file}))
+        {
+            queue_.emplace_back(target_id, std::move(file));
+        }
+    }
+    save();
+    updateBacklog();
+    startIdleTargets();
+}
+
 void EventStorage::save()
 {
     // A queue that could not be read is kept as it is, so its copies are not lost.
     if (not queue_readable_)
     {
+        LOG_WARNING(logger_storage(), "The upload queue was not saved, because it could not be read when it opened");
         return;
     }
     std::vector<QueuedUpload> uploads;

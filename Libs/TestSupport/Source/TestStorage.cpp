@@ -124,6 +124,11 @@ void TestStorage::failPart(std::string part)
     fail_part_ = std::move(part);
 }
 
+void TestStorage::resend(std::string target_id)
+{
+    resent.push_back(std::move(target_id));
+}
+
 ShutdownSender TestStorage::shutdown()
 {
     return stdexec::just();

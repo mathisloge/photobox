@@ -22,9 +22,11 @@ struct HttpAddress
 /**
  * Takes "http[s]://host[:port][/path]" apart.
  *
- * A user name, a query, an IPv6 address or a port outside 1 to 65535 is
- * refused, because a user name would end up in error messages and the box
- * logs in on its own. Throws std::invalid_argument.
+ * A user name, a query, a fragment, an IPv6 address or a port outside 1 to
+ * 65535 is refused, because a user name would end up in error messages and
+ * the box logs in on its own. So is what is no valid address, such as a host
+ * with a space or a backslash. Throws std::invalid_argument, whose message
+ * never holds a user name or password.
  */
 HttpAddress parseHttpUrl(std::string_view url);
 

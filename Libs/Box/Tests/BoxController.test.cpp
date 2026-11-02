@@ -290,6 +290,67 @@ TEST_CASE("waiting photos show as detail", "[box][status]")
     REQUIRE(cloud != rows.end());
     REQUIRE(cloud->kind == Pbox::DeviceKind::StorageTarget);
     REQUIRE(cloud->detail == "2 Fotos warten");
+    REQUIRE(cloud->waiting == 2);
+}
+
+namespace
+{
+void withTwoTargets(const fs::path &root)
+{
+    writeText(root / "box.json",
+              R"({"storage": [{"id": "cloud", "webdav": {"url": "https://a/dav", "user": "box", "password": "x"}},
+                        {"id": "nas", "webdav": {"url": "https://b/dav", "user": "box", "password": "x"}}]})");
+}
+} // namespace
+
+TEST_CASE("a removed target's uploads are forgotten once", "[box][storage]")
+{
+    ControllerRig rig{withTwoTargets};
+    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+    REQUIRE(rig.fakes.built.back().data_folder == rig.dir.path());
+    auto box = rig.controller.snapshot().box;
+    std::erase_if(box.storage, [](const Pbox::StorageTargetSettings &target) { return target.id == "cloud"; });
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.fakes.built.back().forget_targets == std::vector<std::string>{"cloud"});
+    // The next set of devices has nothing more to forget.
+    box.storage.front().webdav->user = "anders";
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+}
+
+TEST_CASE("a target that stays keeps its uploads", "[box][storage]")
+{
+    ControllerRig rig{withTwoTargets};
+    auto box = rig.controller.snapshot().box;
+    box.storage.front().webdav->user = "anders";
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+}
+
+TEST_CASE("a refused box forgets nothing", "[box][storage]")
+{
+    ControllerRig rig{withTwoTargets};
+    const auto built = rig.fakes.built.size();
+    auto box = rig.controller.snapshot().box;
+    box.storage.front().id = "Bad Id";
+    REQUIRE_FALSE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.fakes.built.size() == built);
+    // A later change that goes through must not carry the refused one's removal.
+    auto saved = rig.controller.snapshot().box;
+    saved.storage.front().webdav->user = "anders";
+    REQUIRE(rig.apply(rig.controller.applyBox(saved)).empty());
+    REQUIRE(rig.fakes.built.back().forget_targets.empty());
+}
+
+TEST_CASE("resend asks the storage for that target", "[box][storage]")
+{
+    ControllerRig rig{withTwoTargets};
+    rig.controller.resend("nas");
+    REQUIRE(rig.fakes.resent == std::vector<std::string>{"nas"});
+    rig.shutDown();
+    // The storage is gone by now, so this must not reach it.
+    rig.controller.resend("cloud");
+    REQUIRE(rig.fakes.resent == std::vector<std::string>{"nas"});
 }
 
 TEST_CASE("a device left out shows why", "[box][status]")

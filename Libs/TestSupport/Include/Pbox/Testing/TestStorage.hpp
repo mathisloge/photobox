@@ -32,6 +32,7 @@ class TestStorage final : public PhotoStorage
     ~TestStorage() override;
 
     KeepSender keep(EncodedImage image, PhotoName name) override;
+    void resend(std::string target_id) override;
     ShutdownSender shutdown() override;
 
     /// The next keep waits until release().
@@ -45,6 +46,8 @@ class TestStorage final : public PhotoStorage
 
     std::vector<PhotoName> kept;
     std::vector<std::vector<std::byte>> bytes;
+    /// The targets it was asked to send everything to again.
+    std::vector<std::string> resent;
 
   private:
     friend struct Detail::HeldKeep;

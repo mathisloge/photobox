@@ -4,6 +4,7 @@
 
 #pragma once
 #include <filesystem>
+#include <istream>
 #include <set>
 #include <string>
 #include <vector>
@@ -35,10 +36,23 @@ struct LoadedQueue
  * that cannot be read, are dropped, so a stale entry never blocks the others.
  * Lines for a target that is not set up right now are kept. A typo in
  * box.json must not cost the copies that still wait for that target.
+ * Lines for a target in forget are dropped, because the admin removed it.
  */
 LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
                             const std::filesystem::path &event_folder,
-                            const std::set<std::string> &targets);
+                            const std::set<std::string> &targets,
+                            const std::set<std::string> &forget = {});
+
+/**
+ * Reads the lines of a queue that is open already.
+ *
+ * A read error keeps the lines read so far and marks the queue unreadable, so
+ * the lines behind the error are not overwritten.
+ */
+LoadedQueue readUploadQueue(std::istream &in,
+                            const std::filesystem::path &event_folder,
+                            const std::set<std::string> &targets,
+                            const std::set<std::string> &forget = {});
 
 /// Replaces the queue file atomically. Throws std::filesystem::filesystem_error.
 void saveUploadQueue(const std::filesystem::path &queue_file, const std::vector<QueuedUpload> &uploads);

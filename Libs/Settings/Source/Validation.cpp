@@ -47,8 +47,8 @@ void requireText(std::vector<SettingsProblem> &problems, std::string field, std:
     }
 }
 
-// The template must live in the event folder, so the event can be copied as a whole.
-bool insideEventFolder(const std::filesystem::path &file)
+// A file named in the settings must live in its folder, so the folder can be copied as a whole.
+bool staysInsideItsFolder(const std::filesystem::path &file)
 {
     // A name like "." or "templates/" points at a folder, not a file.
     const auto name = file.filename();
@@ -84,19 +84,31 @@ void requireId(std::vector<SettingsProblem> &problems,
 }
 
 // The devices the box talks to and its own download server speak plain http only.
+// The connection takes the address apart with the same rules, so nothing passes here that fails there.
+bool readsAsHttpUrl(std::string_view url)
+{
+    try
+    {
+        parseHttpUrl(url);
+        return true;
+    }
+    catch (const std::invalid_argument &)
+    {
+        return false;
+    }
+}
+
 void requirePlainHttpUrl(std::vector<SettingsProblem> &problems, const std::string &field, const std::string &url)
 {
+    const auto before = problems.size();
     requireText(problems, field, url);
     if (not url.starts_with("http://"))
     {
         add(problems, field, "must start with http://");
         return;
     }
-    try
-    {
-        parseHttpUrl(url);
-    }
-    catch (const std::invalid_argument &)
+    // Text that is broken already has its problem, and one is enough for the admin to act on.
+    if (problems.size() == before and not readsAsHttpUrl(url))
     {
         add(problems, field, "must be http:// and a name or IPv4 address, with no user name or query");
     }
@@ -162,6 +174,11 @@ void requireHttpUrl(std::vector<SettingsProblem> &problems, const std::string &f
     {
         add(problems, field, "must name a server");
     }
+    // Text that is broken gets its own problem below, and one is enough for the admin to act on.
+    else if (simdjson::validate_utf8(url.data(), url.size()) and not readsAsHttpUrl(url))
+    {
+        add(problems, field, "must be a valid address, with no spaces, user name or query");
+    }
     requireText(problems, field, url);
 }
 
@@ -178,6 +195,14 @@ void validateWebDav(std::vector<SettingsProblem> &problems, const std::string &p
         add(problems, path + ".password", "must not be empty");
     }
     requireText(problems, path + ".password", webdav.password);
+    if (webdav.ca_file.has_value())
+    {
+        requireText(problems, path + ".ca_file", webdav.ca_file->generic_string());
+        if (not staysInsideItsFolder(*webdav.ca_file))
+        {
+            add(problems, path + ".ca_file", "must be a file inside the data folder");
+        }
+    }
 }
 
 void validateStorageTarget(std::vector<SettingsProblem> &problems,
@@ -203,7 +228,7 @@ void validateCollage(std::vector<SettingsProblem> &problems, const std::string &
     {
         add(problems, path + ".template_file", "must not be empty");
     }
-    else if (not insideEventFolder(collage.template_file))
+    else if (not staysInsideItsFolder(collage.template_file))
     {
         add(problems, path + ".template_file", "must be a file inside the event folder");
     }

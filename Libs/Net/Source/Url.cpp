@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <format>
 #include <stdexcept>
+#include <boost/url/encode.hpp>
 #include <boost/url/parse.hpp>
+#include <boost/url/rfc/unreserved_chars.hpp>
 #include <boost/url/url.hpp>
 
 namespace Pbox
@@ -36,51 +38,45 @@ std::string withoutUserInfo(std::string_view address)
 
 std::string encodeSegment(std::string_view segment)
 {
-    std::string encoded;
-    for (const char c : segment)
-    {
-        const auto byte = static_cast<unsigned char>(c);
-        const bool unreserved = (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or
-                                c == '-' or c == '_' or c == '.' or c == '~';
-        encoded += unreserved ? std::string(1, c) : std::format("%{:02X}", byte);
-    }
-    return encoded;
+    return boost::urls::encode(segment, boost::urls::unreserved_chars);
 }
 
 HttpAddress parseHttpUrl(std::string_view url)
 {
-    HttpAddress address;
-    std::string_view rest;
-    if (url.starts_with("https://"))
+    const auto parsed = boost::urls::parse_uri(url);
+    if (not parsed)
     {
-        address.tls = true;
-        rest = url.substr(8);
+        throw std::invalid_argument{std::format("'{}' cannot be read as an address", withoutUserInfo(url))};
     }
-    else if (url.starts_with("http://"))
+    const std::string_view scheme = parsed->scheme();
+    if (scheme != "http" and scheme != "https")
     {
-        rest = url.substr(7);
+        throw std::invalid_argument{std::format("'{}' is not an http:// or https:// address", withoutUserInfo(url))};
+    }
+    // A user name in the address would end up in error messages, and the box sends it on its own.
+    if (parsed->has_userinfo() or parsed->has_query() or parsed->has_fragment())
+    {
+        throw std::invalid_argument{"The address must not hold a user name, a query or a fragment"};
+    }
+    if (parsed->host_type() == boost::urls::host_type::ipv6 or parsed->host_type() == boost::urls::host_type::ipvfuture)
+    {
+        throw std::invalid_argument{"The address must not hold an IPv6 address"};
+    }
+    HttpAddress address;
+    address.tls = scheme == "https";
+    address.host = std::string{std::string_view{parsed->encoded_host()}};
+    // A percent sign would reach the name lookup as it is, and no server is called that.
+    if (address.host.contains('%'))
+    {
+        throw std::invalid_argument{std::format("'{}' names no server", url)};
+    }
+    if (parsed->has_port())
+    {
+        address.port = std::string{std::string_view{parsed->port()}};
     }
     else
-    {
-        throw std::invalid_argument{std::format("'{}' is not an http:// or https:// address", url)};
-    }
-    const auto slash = rest.find('/');
-    const auto authority = rest.substr(0, slash);
-    auto path = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash);
-    // A user name in the address would end up in error messages, and the box sends it on its own.
-    if (authority.contains('@') or authority.contains('[') or rest.contains('?') or rest.contains('#'))
-    {
-        throw std::invalid_argument{"The address must not hold a user name, a query or an IPv6 address"};
-    }
-    const auto colon = authority.rfind(':');
-    address.host = std::string{authority.substr(0, colon)};
-    if (colon == std::string_view::npos)
     {
         address.port = address.tls ? "443" : "80";
-    }
-    else
-    {
-        address.port = std::string{authority.substr(colon + 1)};
     }
     // A port is a number from 1 to 65535. A longer digit string would not even fit an int.
     const bool digits = not address.port.empty() and address.port.size() <= 5 and
@@ -89,6 +85,7 @@ HttpAddress parseHttpUrl(std::string_view url)
     {
         throw std::invalid_argument{std::format("'{}' names no server", url)};
     }
+    std::string_view path = parsed->encoded_path();
     while (path.ends_with('/'))
     {
         path.remove_suffix(1);

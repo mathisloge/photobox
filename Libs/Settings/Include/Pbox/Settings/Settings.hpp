@@ -99,6 +99,8 @@ struct WebDavSettings
     std::string user;
     /// For Nextcloud an app password, so the account password never sits on the box.
     std::string password;
+    /// A certificate authority to trust instead of the system's, relative to the data folder.
+    std::optional<std::filesystem::path> ca_file{};
     bool operator==(const WebDavSettings &) const = default;
 };
 

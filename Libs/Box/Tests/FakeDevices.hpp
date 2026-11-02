@@ -37,6 +37,8 @@ struct FakeDevices
     {
         std::filesystem::path event_folder;
         std::string event_id;
+        std::filesystem::path data_folder;
+        std::vector<std::string> forget_targets;
         TestPrinter *printer{nullptr};
         TestShare *share{nullptr};
         std::vector<TestBuzzer *> buzzers{};
@@ -70,6 +72,11 @@ struct FakeDevices
             return inner_.keep(std::move(image), std::move(name));
         }
 
+        void resend(std::string target_id) override
+        {
+            fakes_.resent.push_back(std::move(target_id));
+        }
+
         ShutdownSender shutdown() override
         {
             built_.storage_shut_down = true;
@@ -89,7 +96,10 @@ struct FakeDevices
 
     BuiltDevices build(const DeviceContext &context)
     {
-        auto &record = built.emplace_back(Built{.event_folder = context.event_folder, .event_id = context.event_id});
+        auto &record = built.emplace_back(Built{.event_folder = context.event_folder,
+                                                .event_id = context.event_id,
+                                                .data_folder = context.data_folder,
+                                                .forget_targets = context.forget_targets});
         BuiltDevices devices;
         auto printer = std::make_unique<TestPrinter>();
         auto share = std::make_unique<TestShare>();
@@ -114,6 +124,8 @@ struct FakeDevices
     std::map<std::filesystem::path, int> live_storages;
     /// Each set gets one test buzzer per id.
     std::vector<std::string> buzzer_ids;
+    /// The targets any storage was asked to send everything to again.
+    std::vector<std::string> resent;
     /// What every storage reports as waiting.
     std::map<std::string, std::size_t> backlog;
     /// True once two storages ran on one folder at the same time.

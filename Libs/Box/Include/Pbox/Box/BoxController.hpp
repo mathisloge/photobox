@@ -175,6 +175,9 @@ class BoxController
     /// Copies a picked file to its place, on the settings thread, where the settings files are written too.
     ImportSender importFile(std::filesystem::path source, ImportPlace place);
 
+    /// Queues every photo of the event for one storage target again. Safe to call from any thread.
+    void resend(std::string target_id);
+
     /// The box first, then every device together. The camera is main's. No other call is allowed afterwards.
     ShutdownSender shutdown();
 
@@ -216,6 +219,8 @@ class BoxController
     SettingsStore store_;
     BuiltDevices devices_;
     std::map<std::string, std::string> buzzer_sessions_;
+    // The targets the last saved box removed, until a new storage has dropped their uploads.
+    std::vector<std::string> forget_targets_;
     bool busy_{false};
     std::optional<Photobox> photobox_;
     mutable std::mutex snapshot_mutex_;

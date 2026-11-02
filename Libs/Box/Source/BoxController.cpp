@@ -218,15 +218,30 @@ BoxSettings devicesOf(BoxSettings box)
     box.current_event.clear();
     return box;
 }
+
+std::vector<std::string> removedTargets(const BoxSettings &before, const BoxSettings &after)
+{
+    std::vector<std::string> removed;
+    for (const auto &target : before.storage)
+    {
+        if (not std::ranges::contains(after.storage, target.id, &StorageTargetSettings::id))
+        {
+            removed.push_back(target.id);
+        }
+    }
+    return removed;
+}
 } // namespace
 
 exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, BrokenFile broken)
 {
     const bool devices_changed = devicesOf(box) != devicesOf(store_.box());
+    auto removed = removedTargets(store_.box(), box);
     if (auto saved = store_.saveBox(std::move(box), broken); not saved)
     {
         co_return std::move(saved.error());
     }
+    std::ranges::move(removed, std::back_inserter(forget_targets_));
     // Published at once, so a new PIN works even while the guests are still busy.
     publishSnapshot({});
     if (not devices_changed)
@@ -278,6 +293,8 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     try
     {
         devices_ = options_.build_devices(context());
+        // The new storage dropped their uploads when it opened, so a later set must not be told again.
+        forget_targets_.clear();
         followStatusOf(devices_);
         auto prepared = prepare(devices_);
         warnUnknownTriggers(prepared.config, devices_);
@@ -405,7 +422,9 @@ DeviceContext BoxController::context() const
             .event_folder = store_.eventFolder(),
             .event_id = store_.currentEventId(),
             .printer_thread = options_.printer_thread,
-            .storage_thread = options_.storage_thread};
+            .storage_thread = options_.storage_thread,
+            .data_folder = options_.data_folder,
+            .forget_targets = forget_targets_};
 }
 
 PreparedEvent BoxController::prepare(const BuiltDevices &devices) const
@@ -477,10 +496,21 @@ std::vector<DeviceStatus> BoxController::status() const
             if (row.kind == DeviceKind::StorageTarget and waiting != backlog.end() and waiting->second > 0)
             {
                 row.detail = std::format("{} Fotos warten", waiting->second);
+                row.waiting = waiting->second;
             }
         }
     }
     return rows;
+}
+
+void BoxController::resend(std::string target_id)
+{
+    // The rows' lock also guards the storage's lifetime, because it is let go of before the storage stops.
+    const std::scoped_lock lock{status_mutex_};
+    if (storage_for_status_ != nullptr)
+    {
+        storage_for_status_->resend(std::move(target_id));
+    }
 }
 
 void BoxController::setStatusObserver(std::move_only_function<void()> changed)

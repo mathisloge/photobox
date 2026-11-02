@@ -49,7 +49,7 @@ photobox_add_tests(
         Tests/FileImport.test.cpp
         Tests/Peripherals.test.cpp
         Tests/StorageTargets.test.cpp
-    LIBS Photobox::Box Photobox::Storage Photobox::TestSupport
+    LIBS Photobox::Box Photobox::Storage Photobox::WebDavTarget Photobox::TestSupport
 )
 if(TARGET BoxTests)
     # The storage targets' kind table is checked directly.

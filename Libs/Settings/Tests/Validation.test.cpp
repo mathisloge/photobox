@@ -288,6 +288,39 @@ TEST_CASE("an ESPHome device needs an id and an address", "[settings][validation
                 {"esphome[0].url", "must be http:// and a name or IPv4 address, with no user name or query"}});
 }
 
+TEST_CASE("a host with a space or a backslash is refused", "[settings][validation][storage]")
+{
+    const auto url_problem = [](std::string url) {
+        return problemsOf(withTargets({{.id = "cloud", .webdav = webdav(std::move(url))}}));
+    };
+    const std::vector<std::pair<std::string, std::string>> refused{
+        {"storage[0].webdav.url", "must be a valid address, with no spaces, user name or query"}};
+    REQUIRE(url_problem("https://clo ud/dav") == refused);
+    REQUIRE(url_problem("https://clo\\ud/dav") == refused);
+    REQUIRE(url_problem("https://anna:geheim@cloud/dav") == refused);
+    const auto device = [](std::string url) {
+        return Pbox::EspHomeSettings{.id = "a", .kind = Pbox::EspHomeKind::Buzzer, .url = std::move(url)};
+    };
+    REQUIRE(problemsOf(Pbox::BoxSettings{.esphome = {device("http://clo ud")}}) ==
+            std::vector<std::pair<std::string, std::string>>{
+                {"esphome[0].url", "must be http:// and a name or IPv4 address, with no user name or query"}});
+}
+
+TEST_CASE("a CA file stays inside the data folder", "[settings][validation][storage]")
+{
+    const auto ca_problem = [](std::filesystem::path file) {
+        auto settings = webdav();
+        settings.ca_file = std::move(file);
+        return problemsOf(withTargets({{.id = "cloud", .webdav = std::move(settings)}}));
+    };
+    REQUIRE(ca_problem("certificates/nas.pem").empty());
+    const std::vector<std::pair<std::string, std::string>> refused{
+        {"storage[0].webdav.ca_file", "must be a file inside the data folder"}};
+    REQUIRE(ca_problem("/etc/ssl/nas.pem") == refused);
+    REQUIRE(ca_problem("../nas.pem") == refused);
+    REQUIRE(ca_problem("") == refused);
+}
+
 TEST_CASE("a buzzer belongs to one session", "[settings][validation][esphome]")
 {
     Pbox::EventSettings event;

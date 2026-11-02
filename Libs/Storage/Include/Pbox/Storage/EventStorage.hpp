@@ -35,6 +35,8 @@ struct EventStorageOptions
     std::chrono::seconds first_retry{10};
     /// The longest wait between two tries, so a target that is back is found soon.
     std::chrono::seconds max_retry{600};
+    /// Targets the admin removed. Their lines are dropped from the queue when it opens.
+    std::vector<std::string> forget_targets{};
 };
 
 /// A target and the name the upload queue knows it by.
@@ -76,6 +78,9 @@ class EventStorage final : public PhotoStorage
     /// How many uploads wait for each target. Safe to call from any thread.
     std::map<std::string, std::size_t> backlog() const override;
 
+    /// Queues every photo in the event folder for this target, on the storage thread. Safe to call from any thread.
+    void resend(std::string target_id) override;
+
   private:
     friend struct Detail::PendingKeep;
 
@@ -92,6 +97,7 @@ class EventStorage final : public PhotoStorage
     /// Returns the saved file relative to the event folder, or nothing when it could not be written.
     std::optional<std::string> write(const EncodedImage &image, const PhotoName &name);
     void queue(const std::string &file);
+    void queueEverything(const std::string &target_id);
     void save();
     void startIdleTargets();
     exec::task<void> runTarget(Target &target);

@@ -65,6 +65,13 @@ class PhotoStorage
     }
 
     /**
+     * Queues every photo of the event for one target, skipping those already waiting for it.
+     *
+     * For a target that lost its copies. Safe to call from any thread, and the work happens later.
+     */
+    virtual void resend(std::string target_id) = 0;
+
+    /**
      * Must complete before the storage is destroyed. No other call is allowed afterwards.
      *
      * The stop is asked for as soon as this is called, so several devices can stop together.

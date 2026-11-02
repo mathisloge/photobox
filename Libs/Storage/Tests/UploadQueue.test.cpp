@@ -4,6 +4,8 @@
 
 #include "UploadQueue.hpp"
 #include <fstream>
+#include <streambuf>
+#include <string>
 #include <Pbox/Testing/TempDir.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -14,6 +16,26 @@ void touch(const std::filesystem::path &file)
     std::filesystem::create_directories(file.parent_path());
     std::ofstream{file} << "x";
 }
+
+// Gives its text and then fails, as a disk does when it breaks halfway through a file.
+class BreakingBuffer final : public std::streambuf
+{
+  public:
+    explicit BreakingBuffer(std::string text)
+        : text_{std::move(text)}
+    {
+        setg(text_.data(), text_.data(), text_.data() + text_.size());
+    }
+
+  protected:
+    int_type underflow() override
+    {
+        throw std::ios_base::failure{"the disk broke"};
+    }
+
+  private:
+    std::string text_;
+};
 } // namespace
 
 TEST_CASE("the queue round-trips", "[storage][queue]")
@@ -61,4 +83,29 @@ TEST_CASE("an unreadable queue is marked", "[storage][queue]")
     std::filesystem::create_directories(dir.path() / "uploads.txt");
     const auto loaded = Pbox::loadUploadQueue(dir.path() / "uploads.txt", dir.path(), {"cloud"});
     REQUIRE_FALSE(loaded.readable);
+}
+
+TEST_CASE("a queue file cut by a read error keeps what it read", "[storage][queue]")
+{
+    const Pbox::Testing::TempDir dir;
+    touch(dir.path() / "photos" / "a.jpg");
+    touch(dir.path() / "photos" / "b.jpg");
+    BreakingBuffer buffer{"cloud\tphotos/a.jpg\ncloud\tphotos/b.jpg\ncloud\tphotos/c"};
+    std::istream in{&buffer};
+    const auto loaded = Pbox::readUploadQueue(in, dir.path(), {"cloud"});
+    REQUIRE(loaded.uploads.size() == 2);
+    // The file still holds the lines behind the error, so it must not be replaced.
+    REQUIRE_FALSE(loaded.readable);
+    REQUIRE(loaded.notes.size() == 1);
+}
+
+TEST_CASE("lines of a removed target are dropped", "[storage][queue]")
+{
+    const Pbox::Testing::TempDir dir;
+    touch(dir.path() / "photos" / "a.jpg");
+    Pbox::saveUploadQueue(dir.path() / "uploads.txt",
+                          {{.target = "cloud", .file = "photos/a.jpg"}, {.target = "nas", .file = "photos/a.jpg"}});
+    const auto loaded = Pbox::loadUploadQueue(dir.path() / "uploads.txt", dir.path(), {"nas"}, {"cloud"});
+    REQUIRE(loaded.uploads == std::vector<Pbox::QueuedUpload>{{.target = "nas", .file = "photos/a.jpg"}});
+    REQUIRE(loaded.readable);
 }

@@ -11,7 +11,8 @@ namespace Pbox
 {
 LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
                             const std::filesystem::path &event_folder,
-                            const std::set<std::string> &targets)
+                            const std::set<std::string> &targets,
+                            const std::set<std::string> &forget)
 {
     LoadedQueue queue;
     std::error_code error;
@@ -29,6 +30,16 @@ LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
             std::format("The upload queue {} cannot be read, so it is left as it is", queue_file.string()));
         return queue;
     }
+    return readUploadQueue(in, event_folder, targets, forget);
+}
+
+LoadedQueue readUploadQueue(std::istream &in,
+                            const std::filesystem::path &event_folder,
+                            const std::set<std::string> &targets,
+                            const std::set<std::string> &forget)
+{
+    LoadedQueue queue;
+    std::error_code error;
     std::string line;
     while (std::getline(in, line))
     {
@@ -43,6 +54,12 @@ LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
             continue;
         }
         QueuedUpload upload{.target = line.substr(0, tab), .file = line.substr(tab + 1)};
+        if (forget.contains(upload.target))
+        {
+            queue.notes.push_back(std::format(
+                "An upload of '{}' to '{}' was dropped, because that target was removed", upload.file, upload.target));
+            continue;
+        }
         if (not std::filesystem::is_regular_file(event_folder / upload.file, error))
         {
             queue.notes.push_back(std::format(
@@ -55,6 +72,11 @@ LoadedQueue loadUploadQueue(const std::filesystem::path &queue_file,
                 "An upload of '{}' to '{}' waits until that target is set up again", upload.file, upload.target));
         }
         queue.uploads.push_back(std::move(upload));
+    }
+    if (in.bad())
+    {
+        queue.readable = false;
+        queue.notes.emplace_back("The upload queue could not be read to its end, so it is left as it is");
     }
     return queue;
 }
