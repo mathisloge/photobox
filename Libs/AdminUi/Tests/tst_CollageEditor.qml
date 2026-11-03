@@ -176,6 +176,18 @@ TestCase {
         compare(stubAdmin.collage.usedRow, 2);
     }
 
+    function test_a_font_for_the_template_goes_to_the_fonts_and_says_so() {
+        const editor = createTemporaryObject(editorComponent, testCase);
+        const button = findChild(editor, "pickCollageFont");
+        compare(button.place, 2);
+        compare(findChild(editor, "addedFont").visible, false);
+        button.copying = true;
+        stubAdmin.imported("fonts/schoen.ttf", 2);
+        tryVerify(() => findChild(editor, "addedFont").text.includes("fonts/schoen.ttf"));
+        compare(findChild(editor, "addedFont").visible, true);
+        compare(stubAdmin.collage.usedTemplate, "");
+    }
+
     function test_no_collage_clears_the_template() {
         const editor = createTemporaryObject(editorComponent, testCase);
         const fields = findChild(editor, "collageFields");

@@ -11,10 +11,14 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 #include <Pbox/Collage/CollageTemplate.hpp>
+#include <Pbox/Collage/Render.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Imaging/TestPattern.hpp>
+#include <Pbox/Logging/LogBuffer.hpp>
+#include <Pbox/Logging/Logger.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "FakeDevices.hpp"
 
@@ -514,6 +518,108 @@ TEST_CASE("a broken template is a problem, not a throw", "[box][collage]")
     const auto unknown = previewOf(rig, {.template_file = "templates/a.svg", .slots = {"nope"}});
     REQUIRE_FALSE(unknown.has_value());
     REQUIRE(unknown.error().contains("nope"));
+}
+
+namespace
+{
+constexpr std::string_view kTextSvg =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm" viewBox="0 0 150 100">)"
+    R"(<text font-family="Great Vibes" font-size="30" x="10" y="60">Anna</text></svg>)";
+const fs::path kFont{PBOX_BOX_TEST_FONT};
+
+// lunasvg's font table belongs to the whole process. CTest gives each case its own one, so a case starts without fonts.
+const Pbox::CollageSettings kTextCollage{.template_file = "templates/text.svg", .slots = {}};
+
+void withFonts(const fs::path &root)
+{
+    writeText(root / "box.json", R"({"current_event": "fest"})");
+    writeText(root / "events" / "fest" / "event.json", R"({"sessions": [{"id": "a", "name": "A"}]})");
+    writeText(root / "events" / "fest" / "templates" / "text.svg", kTextSvg);
+}
+
+bool logHasLine(std::string_view part)
+{
+    // A line reaches the buffer only once quill's backend has written it.
+    for (int attempt = 0; attempt < 500; ++attempt)
+    {
+        if (std::ranges::any_of(Pbox::recentLogLines(), [&](const std::string &line) { return line.contains(part); }))
+        {
+            return true;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    return false;
+}
+} // namespace
+
+TEST_CASE("an event's fonts are known when the box starts", "[box][fonts]")
+{
+    // The log's backend only runs once it was started, and these tests do not start it otherwise.
+    Pbox::setupLogging();
+    // Rendered before the box starts, so the font is not known yet.
+    const auto template_without = Pbox::CollageTemplate::fromSvg(std::string{kTextSvg});
+    REQUIRE(template_without.has_value());
+    const auto without = Pbox::renderCollagePreview(*template_without, {}, template_without->printSize());
+
+    ControllerRig rig{[](const fs::path &root) {
+        withFonts(root);
+        const auto fonts = root / "events" / "fest" / "fonts";
+        fs::create_directories(fonts);
+        fs::copy_file(kFont, fonts / "great-vibes.ttf");
+        writeText(fonts / "broken.ttf", "This is plain text.");
+    }};
+    const auto preview = previewOf(rig, kTextCollage);
+    REQUIRE(preview.has_value());
+    const auto with = Pbox::renderCollagePreview(*template_without, {}, template_without->printSize());
+    REQUIRE_FALSE(std::ranges::equal(without.bytes(), with.bytes()));
+    REQUIRE(logHasLine("broken.ttf"));
+}
+
+TEST_CASE("a picked font counts at once", "[box][fonts]")
+{
+    ControllerRig rig{[](const fs::path &root) { withFonts(root); }};
+    const auto before = previewOf(rig, kTextCollage);
+    REQUIRE(before.has_value());
+
+    std::optional<std::expected<fs::path, std::string>> answer;
+    exec::async_scope scope;
+    scope.spawn(rig.controller.importFile(kFont, Pbox::ImportPlace::Fonts) |
+                stdexec::then([&](auto imported) noexcept { answer.emplace(std::move(imported)); }) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    rig.settle();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(answer.has_value());
+    REQUIRE(answer->has_value());
+
+    const auto after = previewOf(rig, kTextCollage);
+    REQUIRE(after.has_value());
+    REQUIRE_FALSE(std::ranges::equal(before->bytes(), after->bytes()));
+}
+
+TEST_CASE("a switched event brings its fonts", "[box][fonts]")
+{
+    ControllerRig rig{[](const fs::path &root) { withFonts(root); }};
+    const auto before = previewOf(rig, kTextCollage);
+    REQUIRE(before.has_value());
+
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+    const auto event = rig.dir.path() / "events" / "hochzeit";
+    writeText(event / "templates" / "text.svg", kTextSvg);
+    fs::create_directories(event / "fonts");
+    fs::copy_file(kFont, event / "fonts" / "great-vibes.ttf");
+    REQUIRE(rig.apply(rig.controller.switchEvent("fest")).empty());
+    REQUIRE(rig.apply(rig.controller.switchEvent("hochzeit")).empty());
+
+    const auto after = previewOf(rig, kTextCollage);
+    REQUIRE(after.has_value());
+    REQUIRE_FALSE(std::ranges::equal(before->bytes(), after->bytes()));
+}
+
+TEST_CASE("an event without a fonts folder starts", "[box][fonts]")
+{
+    ControllerRig rig{[](const fs::path &root) { withFonts(root); }};
+    REQUIRE_FALSE(fs::exists(rig.dir.path() / "events" / "fest" / "fonts"));
+    REQUIRE(previewOf(rig, kTextCollage).has_value());
 }
 
 TEST_CASE("a session says whether it has a buzzer the box really has", "[box]")

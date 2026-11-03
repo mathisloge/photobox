@@ -70,6 +70,28 @@ ColumnLayout {
             visible: editor.isCollage
             onClicked: editor.session.templateFile = ""
         }
+        FilePickButton {
+            objectName: "pickCollageFont"
+            admin: editor.admin
+            place: 2
+            visible: editor.isCollage
+            nameFilters: [qsTr("Schriften (*.ttf *.otf)")]
+            text: qsTr("Schrift für die Vorlage hinzufügen …")
+            onClicked: {
+                copyProblem.text = "";
+                addedFont.text = "";
+            }
+            onCopied: relativePath => addedFont.text = qsTr("Hinzugefügt: %1").arg(relativePath)
+            onCopyFailed: message => copyProblem.text = message
+        }
+    }
+    Label {
+        id: addedFont
+        objectName: "addedFont"
+        Layout.fillWidth: true
+        visible: text !== ""
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
     }
     FieldProblem {
         id: copyProblem

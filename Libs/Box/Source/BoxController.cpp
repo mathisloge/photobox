@@ -8,7 +8,9 @@
 #include <exception>
 #include <format>
 #include <iterator>
+#include <system_error>
 #include <utility>
+#include <Pbox/Collage/CollageFonts.hpp>
 #include <Pbox/Collage/CollageTemplate.hpp>
 #include <Pbox/Collage/Render.hpp>
 #include <Pbox/Devices/Cups/Queues.hpp>
@@ -59,6 +61,7 @@ BoxController::BoxController(BoxControllerOptions options)
         LOG_WARNING(logger_box(), "Settings: {}", describe(problem));
     }
     LOG_INFO(logger_box(), "Running the event '{}'", store_.currentEventId());
+    loadEventFonts();
     devices_ = options_.build_devices(context());
     try
     {
@@ -323,6 +326,8 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     {
         co_return std::nullopt;
     }
+    // The event may be another one by now.
+    loadEventFonts();
     try
     {
         devices_ = options_.build_devices(context());
@@ -426,6 +431,10 @@ ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace
                 return std::unexpected(std::move(imported.error()));
             }
             LOG_INFO(logger_box(), "Copied {} to {}", source.string(), (folder_name / *imported).string());
+            if (place == ImportPlace::Fonts)
+            {
+                loadEventFonts();
+            }
             return folder_name / *imported;
         }));
 }
@@ -475,6 +484,36 @@ DeviceContext BoxController::context() const
             .printer_thread = options_.printer_thread,
             .storage_thread = options_.storage_thread,
             .data_folder = options_.data_folder};
+}
+
+void BoxController::loadEventFonts()
+{
+    // A folder that cannot be listed is the same as an empty one, because a font must never hold up the box.
+    std::error_code error;
+    std::vector<std::filesystem::path> files;
+    for (std::filesystem::directory_iterator file{store_.eventFolder() / "fonts", error}, end;
+         not error and file != end;
+         file.increment(error))
+    {
+        files.push_back(file->path());
+    }
+    // Which file wins when two bring the same family must not depend on the folder's order.
+    std::ranges::sort(files);
+    for (const auto &file : files)
+    {
+        if (not known_fonts_.insert(file).second)
+        {
+            continue;
+        }
+        if (const auto family = registerCollageFont(file); family)
+        {
+            LOG_INFO(logger_box(), "Collages know the font '{}'", *family);
+        }
+        else
+        {
+            LOG_WARNING(logger_box(), "A font was left out: {}", family.error());
+        }
+    }
 }
 
 PreparedEvent BoxController::prepare(const BuiltDevices &devices) const

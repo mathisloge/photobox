@@ -50,9 +50,19 @@ photobox_add_tests(
         Tests/FileImport.test.cpp
         Tests/Peripherals.test.cpp
         Tests/StorageTargets.test.cpp
-    LIBS Photobox::Box Photobox::Storage Photobox::WebDavTarget Photobox::TestSupport
+    LIBS
+        Photobox::Box
+        Photobox::Storage
+        Photobox::WebDavTarget
+        Photobox::TestSupport
+        Photobox::Logging2
 )
 if(TARGET BoxTests)
     # The storage targets' kind table is checked directly.
     target_include_directories(BoxTests PRIVATE Source)
+    target_compile_definitions(
+        BoxTests
+        PRIVATE
+            PBOX_BOX_TEST_FONT="${PROJECT_SOURCE_DIR}/Libs/GuestUi/Fonts/GreatVibes-Regular.ttf"
+    )
 endif()

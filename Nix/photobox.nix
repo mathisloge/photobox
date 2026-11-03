@@ -18,6 +18,7 @@
   quill-log,
   lunasvg,
   plutovg,
+  freetype,
   libgphoto2,
   libjpeg_turbo,
   cups,
@@ -80,6 +81,7 @@ stdenv.mkDerivation (finalAttrs: {
     quill-log
     lunasvg
     plutovg
+    freetype
     libgphoto2
     libjpeg_turbo
     libusb1
