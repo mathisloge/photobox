@@ -30,14 +30,14 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxBox
-    PUBLIC Photobox::Core2 Photobox::Settings2
+    PUBLIC Photobox::Core Photobox::Settings
     PRIVATE
         Photobox::Storage
         Photobox::CupsPrinter
         Photobox::WebDavTarget
         Photobox::EspHome
         Photobox::Download
-        Photobox::Logging2
+        Photobox::Logging
         Photobox::Net
         Photobox::Files
 )
@@ -55,7 +55,7 @@ photobox_add_tests(
         Photobox::Storage
         Photobox::WebDavTarget
         Photobox::TestSupport
-        Photobox::Logging2
+        Photobox::Logging
 )
 if(TARGET BoxTests)
     # The storage targets' kind table is checked directly.

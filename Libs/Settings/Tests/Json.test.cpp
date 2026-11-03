@@ -315,7 +315,7 @@ TEST_CASE("Wi-Fi and phone download round-trip", "[settings][json][phone]")
     REQUIRE(*back == box);
 }
 
-TEST_CASE("plan 7 files have no Wi-Fi and no phone download", "[settings][json][phone]")
+TEST_CASE("older files have no Wi-Fi and no phone download", "[settings][json][phone]")
 {
     const auto old = parseBoxSettings(R"({"current_event": "x"})");
     REQUIRE(old.has_value());

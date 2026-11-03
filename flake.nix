@@ -49,10 +49,7 @@
           system = pkgs.stdenv.hostPlatform.system;
         in
         {
-          # The new app has no install rules yet.
-          photobox = self.packages.${system}.default.overrideAttrs {
-            installPhase = "mkdir -p $out";
-          };
+          photobox = self.packages.${system}.default;
           devShell = self.devShells.${system}.default;
         }
       );

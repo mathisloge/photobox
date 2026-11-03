@@ -41,7 +41,7 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxTestSupport
-    PUBLIC Photobox::Core2 Photobox::Sessions
+    PUBLIC Photobox::Core Photobox::Sessions
 )
 
 photobox_add_tests(

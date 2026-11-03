@@ -26,8 +26,8 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxSessions
-    PUBLIC Photobox::Core2 Photobox::Collage
-    PRIVATE Photobox::Logging2
+    PUBLIC Photobox::Core Photobox::Collage
+    PRIVATE Photobox::Logging
 )
 
 photobox_add_tests(

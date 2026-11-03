@@ -124,6 +124,6 @@ stdenv.mkDerivation (finalAttrs: {
     homepage = "https://github.com/mathisloge/photobox";
     license = lib.licenses.gpl3Plus;
     platforms = lib.platforms.linux;
-    mainProgram = "PhotoboxApp";
+    mainProgram = "Photobox";
   };
 })

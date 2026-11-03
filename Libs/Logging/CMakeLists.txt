@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-add_library(PhotoboxLogging2 STATIC)
-add_library(Photobox::Logging2 ALIAS PhotoboxLogging2)
-photobox_library(PhotoboxLogging2)
+add_library(PhotoboxLogging STATIC)
+add_library(Photobox::Logging ALIAS PhotoboxLogging)
+photobox_library(PhotoboxLogging)
 
 target_sources(
-    PhotoboxLogging2
+    PhotoboxLogging
     PUBLIC
         FILE_SET headers
             TYPE HEADERS
@@ -21,7 +21,7 @@ target_sources(
         Source/RecentLogSink.hpp
         Source/StartLevel.hpp
 )
-target_link_libraries(PhotoboxLogging2 PUBLIC quill::quill)
+target_link_libraries(PhotoboxLogging PUBLIC quill::quill)
 
 # quill drops log calls below this level when compiling. The trace lines that
 # follow a problem step by step use TRACE_L1, so they stay in and are turned on
@@ -37,7 +37,7 @@ set_property(
         STRINGS TRACE_L3 TRACE_L2 TRACE_L1 DEBUG INFO WARNING ERROR CRITICAL
 )
 target_compile_definitions(
-    PhotoboxLogging2
+    PhotoboxLogging
     PUBLIC
         QUILL_COMPILE_ACTIVE_LOG_LEVEL=QUILL_COMPILE_ACTIVE_LOG_LEVEL_${PHOTOBOX_LOG_COMPILE_LEVEL}
 )
@@ -48,7 +48,7 @@ photobox_add_tests(
         Tests/LogBuffer.test.cpp
         Tests/Logger.test.cpp
         Tests/StartLevel.test.cpp
-    LIBS Photobox::Logging2
+    LIBS Photobox::Logging
 )
 if(TARGET LoggingTests)
     # The level parsing is checked directly, because the environment is read once per process.

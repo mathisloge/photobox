@@ -88,7 +88,8 @@ struct SessionView
     std::vector<SlotBox> slot_boxes{};
     /// The collage's width over its height. 0 for a session without slots.
     double collage_aspect{0.0};
-    /// How long the presentation stays from now on. 0 until it shows. The screen counts down on its own.
+    /// How long the presentation stays from when next_round_revision last changed. 0 until it shows. The screen counts
+    /// down on its own.
     std::chrono::milliseconds next_round_in{0};
     /// Raised each time next_round_in starts over, which may be with the same time.
     std::uint64_t next_round_revision{0};

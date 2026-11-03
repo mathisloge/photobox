@@ -27,8 +27,8 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxCupsPrinter
-    PUBLIC Photobox::Core2
-    PRIVATE PkgConfig::cups Photobox::Logging2 Photobox::Net
+    PUBLIC Photobox::Core
+    PRIVATE PkgConfig::cups Photobox::Logging Photobox::Net
 )
 
 if(BUILD_TESTING)

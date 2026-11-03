@@ -23,8 +23,8 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxStorage
-    PUBLIC Photobox::Core2
-    PRIVATE Photobox::Files Photobox::Logging2
+    PUBLIC Photobox::Core
+    PRIVATE Photobox::Files Photobox::Logging
 )
 
 photobox_add_tests(

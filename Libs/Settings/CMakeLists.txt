@@ -2,13 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The legacy tree still owns Photobox::Settings until plan 10.
-add_library(PhotoboxSettings2 STATIC)
-add_library(Photobox::Settings2 ALIAS PhotoboxSettings2)
-photobox_library(PhotoboxSettings2)
+add_library(PhotoboxSettings STATIC)
+add_library(Photobox::Settings ALIAS PhotoboxSettings)
+photobox_library(PhotoboxSettings)
 
 target_sources(
-    PhotoboxSettings2
+    PhotoboxSettings
     PUBLIC
         FILE_SET headers
             TYPE HEADERS
@@ -39,8 +38,8 @@ set_source_files_properties(
         COMPILE_DEFINITIONS SIMDJSON_STATIC_REFLECTION=0
 )
 target_link_libraries(
-    PhotoboxSettings2
-    PUBLIC Photobox::Core2 Photobox::Sessions Photobox::Collage
+    PhotoboxSettings
+    PUBLIC Photobox::Core Photobox::Sessions Photobox::Collage
     PRIVATE Photobox::Files Photobox::Net simdjson::simdjson ICU::uc ICU::i18n
 )
 
@@ -52,7 +51,7 @@ photobox_add_tests(
         Tests/PhotoboxConfig.test.cpp
         Tests/SettingsStore.test.cpp
         Tests/Validation.test.cpp
-    LIBS Photobox::Settings2 Photobox::TestSupport
+    LIBS Photobox::Settings Photobox::TestSupport
 )
 if(TARGET Settings2Tests)
     # The tests also check the helpers that are not part of the public headers.

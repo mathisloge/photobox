@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-add_library(PhotoboxCore2 STATIC)
-add_library(Photobox::Core2 ALIAS PhotoboxCore2)
-photobox_library(PhotoboxCore2)
+add_library(PhotoboxCore STATIC)
+add_library(Photobox::Core ALIAS PhotoboxCore)
+photobox_library(PhotoboxCore)
 
 target_sources(
-    PhotoboxCore2
+    PhotoboxCore
     PUBLIC
         FILE_SET headers
             TYPE HEADERS
@@ -41,9 +41,9 @@ target_sources(
         Source/QrCode.cpp
 )
 target_link_libraries(
-    PhotoboxCore2
+    PhotoboxCore
     PUBLIC STDEXEC::stdexec Photobox::Imaging
-    PRIVATE Boost::headers Photobox::Logging2 PkgConfig::qrcodegen
+    PRIVATE Boost::headers Photobox::Logging PkgConfig::qrcodegen
 )
 
 photobox_add_tests(
@@ -54,5 +54,5 @@ photobox_add_tests(
         Tests/Photobox.test.cpp
         Tests/QrCode.test.cpp
         Tests/Scheduler.test.cpp
-    LIBS Photobox::Core2 Photobox::TestSupport
+    LIBS Photobox::Core Photobox::TestSupport
 )

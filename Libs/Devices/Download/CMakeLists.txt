@@ -22,8 +22,8 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxDownload
-    PUBLIC Photobox::Core2
-    PRIVATE Photobox::Net Boost::headers OpenSSL::Crypto Photobox::Logging2
+    PUBLIC Photobox::Core
+    PRIVATE Photobox::Net Boost::headers OpenSSL::Crypto Photobox::Logging
 )
 
 photobox_add_tests(

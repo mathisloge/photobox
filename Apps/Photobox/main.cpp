@@ -122,11 +122,14 @@ constexpr Pbox::Size kPreviewSize{1920, 1080};
 int run(int argc, char *argv[])
 {
     QGuiApplication app{argc, argv};
+    // The settings folder is named after this, so it must not follow the program's name.
     QCoreApplication::setApplicationName(QStringLiteral("Photobox"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(PHOTOBOX_VERSION));
     Pbox::Ui::installGuestTranslation(app);
 
     QCommandLineParser parser;
     parser.addHelpOption();
+    parser.addVersionOption();
     const QCommandLineOption fullscreen_option{QStringList{QStringLiteral("f"), QStringLiteral("fullscreen")},
                                                QStringLiteral("Show the guest screen in fullscreen.")};
     const QCommandLineOption camera_option{

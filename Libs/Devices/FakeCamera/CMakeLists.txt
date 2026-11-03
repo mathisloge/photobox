@@ -15,7 +15,7 @@ target_sources(
             FILES Include/Pbox/Devices/FakeCamera.hpp
     PRIVATE Source/FakeCamera.cpp
 )
-target_link_libraries(PhotoboxFakeCamera PUBLIC Photobox::Core2)
+target_link_libraries(PhotoboxFakeCamera PUBLIC Photobox::Core)
 
 photobox_add_tests(
     FakeCameraTests

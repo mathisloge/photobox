@@ -2,28 +2,33 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Named PhotoboxNext until the old app is removed.
-qt_add_executable(PhotoboxNext main.cpp)
-target_compile_options(PhotoboxNext PRIVATE -Wall -Wextra -Wpedantic)
-add_sanitizers(PhotoboxNext)
+qt_add_executable(Photobox main.cpp)
+target_compile_options(Photobox PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(
+    Photobox
+    PRIVATE PHOTOBOX_VERSION="${PROJECT_VERSION}"
+)
+add_sanitizers(Photobox)
 target_link_libraries(
-    PhotoboxNext
+    Photobox
     PRIVATE
         Qt6::Gui
         Qt6::Quick
         Photobox::Box
-        Photobox::Core2
+        Photobox::Core
         Photobox::FakeCamera
         Photobox::GPhoto2Camera
         Photobox::GuestUi
         Photobox::GuestUiPlugin
         Photobox::AdminUi
         Photobox::AdminUiPlugin
-        Photobox::Logging2
+        Photobox::Logging
         Photobox::QtBridge
         Photobox::QtBridgePlugin
-        Photobox::Settings2
+        Photobox::Settings
 )
+
+install(TARGETS Photobox RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(BUILD_TESTING)
     # Every test brings its own settings folder in the build tree, so the app
@@ -31,25 +36,37 @@ if(BUILD_TESTING)
     set(test_data "${CMAKE_CURRENT_BINARY_DIR}/test-data")
     # Every run starts from empty folders, so an old run cannot hide a first-start bug.
     add_test(
-        NAME PhotoboxNext.cleanTestData
+        NAME Photobox.cleanTestData
         COMMAND ${CMAKE_COMMAND} -E rm -rf ${test_data}
     )
     set_tests_properties(
-        PhotoboxNext.cleanTestData
+        Photobox.cleanTestData
         PROPERTIES FIXTURES_SETUP photobox_test_data
     )
     add_test(
-        NAME PhotoboxNext.smoke
+        NAME Photobox.smoke
         COMMAND
-            PhotoboxNext --camera fake --data ${test_data}/smoke --quit-after-ms
+            Photobox --camera fake --data ${test_data}/smoke --quit-after-ms
             3000
     )
     add_test(
-        NAME PhotoboxNext.cleanFailure
+        NAME Photobox.cleanFailure
         COMMAND
-            ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext>
+            ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:Photobox>
             -DDATA=${test_data}/clean-failure -P
             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCleanFailure.cmake
+    )
+    add_test(NAME Photobox.version COMMAND Photobox --version)
+    set_tests_properties(
+        Photobox.version
+        PROPERTIES PASS_REGULAR_EXPRESSION "${PROJECT_VERSION}"
+    )
+    add_test(
+        NAME Photobox.defaultDataFolder
+        COMMAND
+            ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:Photobox>
+            -DXDG=${test_data}/xdg -P
+            ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectDefaultDataFolder.cmake
     )
     foreach(
         mode
@@ -57,9 +74,9 @@ if(BUILD_TESTING)
         ITEMS broken first developer collage printer storage buzzers phone
     )
         add_test(
-            NAME PhotoboxNext.${mode}Settings
+            NAME Photobox.${mode}Settings
             COMMAND
-                ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:PhotoboxNext>
+                ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:Photobox>
                 -DDATA=${test_data}/${mode} -DMODE=${mode}
                 -DTEMPLATE=${PROJECT_SOURCE_DIR}/Libs/Collage/Tests/Templates/two-slots.svg
                 -P
@@ -67,16 +84,18 @@ if(BUILD_TESTING)
         )
     endforeach()
     set_tests_properties(
-        PhotoboxNext.smoke
-        PhotoboxNext.cleanFailure
-        PhotoboxNext.brokenSettings
-        PhotoboxNext.firstSettings
-        PhotoboxNext.developerSettings
-        PhotoboxNext.collageSettings
-        PhotoboxNext.printerSettings
-        PhotoboxNext.storageSettings
-        PhotoboxNext.buzzersSettings
-        PhotoboxNext.phoneSettings
+        Photobox.smoke
+        Photobox.cleanFailure
+        Photobox.version
+        Photobox.defaultDataFolder
+        Photobox.brokenSettings
+        Photobox.firstSettings
+        Photobox.developerSettings
+        Photobox.collageSettings
+        Photobox.printerSettings
+        Photobox.storageSettings
+        Photobox.buzzersSettings
+        Photobox.phoneSettings
         PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             FIXTURES_REQUIRED photobox_test_data

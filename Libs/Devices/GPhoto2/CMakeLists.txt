@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The legacy tree already owns Photobox::GPhoto2.
 add_library(PhotoboxGPhoto2Camera STATIC)
 add_library(Photobox::GPhoto2Camera ALIAS PhotoboxGPhoto2Camera)
 photobox_library(PhotoboxGPhoto2Camera)
@@ -27,8 +26,8 @@ target_sources(
 )
 target_link_libraries(
     PhotoboxGPhoto2Camera
-    PUBLIC Photobox::Core2
-    PRIVATE PkgConfig::gphoto2 Photobox::Logging2
+    PUBLIC Photobox::Core
+    PRIVATE PkgConfig::gphoto2 Photobox::Logging
 )
 
 photobox_add_tests(

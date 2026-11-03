@@ -59,8 +59,8 @@ target_include_directories(
 )
 target_link_libraries(
     PhotoboxQtBridge
-    PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core2 Photobox::Box
-    PRIVATE Photobox::Logging2 Photobox::Net
+    PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core Photobox::Box
+    PRIVATE Photobox::Logging Photobox::Net
 )
 
 photobox_add_tests(
@@ -78,7 +78,7 @@ photobox_add_tests(
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
         Tests/StorageTargetModel.test.cpp
-    LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging2 Qt6::Test
+    LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging Qt6::Test
 )
 if(TARGET QtBridgeTests)
     # The admin's tests run a real controller on the fake devices of the Box tests.
