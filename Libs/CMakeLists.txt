@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+add_subdirectory(CrashHandler)
 add_subdirectory(Logging)
 add_subdirectory(Files)
 add_subdirectory(Net)

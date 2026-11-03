@@ -16,6 +16,7 @@ target_link_libraries(
         Qt6::Quick
         Photobox::Box
         Photobox::Core
+        Photobox::CrashHandler
         Photobox::FakeCamera
         Photobox::GPhoto2Camera
         Photobox::GuestUi
@@ -27,6 +28,9 @@ target_link_libraries(
         Photobox::QtBridgePlugin
         Photobox::Settings
 )
+
+# The crash handler starts it when the box crashes, so the box is not complete without it.
+add_dependencies(Photobox PhotoboxSignalTracer)
 
 install(TARGETS Photobox RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 

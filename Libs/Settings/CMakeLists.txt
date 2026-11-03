@@ -44,7 +44,7 @@ target_link_libraries(
 )
 
 photobox_add_tests(
-    Settings2Tests
+    SettingsTests
     SOURCES
         Tests/EventId.test.cpp
         Tests/Json.test.cpp
@@ -53,7 +53,7 @@ photobox_add_tests(
         Tests/Validation.test.cpp
     LIBS Photobox::Settings Photobox::TestSupport
 )
-if(TARGET Settings2Tests)
+if(TARGET SettingsTests)
     # The tests also check the helpers that are not part of the public headers.
-    target_include_directories(Settings2Tests PRIVATE Source)
+    target_include_directories(SettingsTests PRIVATE Source)
 endif()

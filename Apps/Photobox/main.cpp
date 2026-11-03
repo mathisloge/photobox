@@ -21,6 +21,7 @@
 #include <Pbox/Box/BoxController.hpp>
 #include <Pbox/Core/AsioExecutor.hpp>
 #include <Pbox/Core/Photobox.hpp>
+#include <Pbox/CrashHandler/CrashHandler.hpp>
 #include <Pbox/Devices/FakeCamera.hpp>
 #include <Pbox/Devices/GPhoto2/GPhoto2Camera.hpp>
 #include <Pbox/Logging/Logger.hpp>
@@ -309,8 +310,15 @@ int run(int argc, char *argv[])
 
 int main(int argc, char *argv[])
 {
+    // Before anything else, so a crash during the start leaves a trace too.
+    const auto crash_handler = Pbox::installCrashHandler(Pbox::besideThisProgram("PhotoboxSignalTracer"));
     Pbox::setupLogging();
     Pbox::Ui::installQtMessageHandler();
+    // The box runs on without it, because a guest's evening matters more than a trace.
+    if (not crash_handler)
+    {
+        LOG_WARNING(logger_app(), "A crash would leave no stack trace: {}", crash_handler.error().message());
+    }
 
     // Without a handler GCC may terminate without unwinding, and the shutdown
     // guards below would never run.
