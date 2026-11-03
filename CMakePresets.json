@@ -46,7 +46,7 @@
             "name": "asan",
             "inherits": "developer",
             "displayName": "AddressSanitizer + UBSan",
-            "description": "Developer build with AddressSanitizer and UndefinedBehaviorSanitizer on the new libraries",
+            "description": "Developer build with AddressSanitizer and UndefinedBehaviorSanitizer",
             "cacheVariables": {
                 "SANITIZE_ADDRESS": true,
                 "SANITIZE_UNDEFINED": true
@@ -56,7 +56,7 @@
             "name": "tsan",
             "inherits": "developer",
             "displayName": "ThreadSanitizer",
-            "description": "Developer build with ThreadSanitizer on the new libraries",
+            "description": "Developer build with ThreadSanitizer",
             "cacheVariables": {
                 "SANITIZE_THREAD": true
             }

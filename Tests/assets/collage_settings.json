@@ -1,8 +1,0 @@
-{
-    "automatic_capture": true,
-    "image_elements": [
-        "image-1",
-        "image-2"
-    ],
-    "seconds_between_capture": 1
-}

@@ -22,12 +22,6 @@ SPDX-FileCopyrightText = ["2013 Matthew Arsenault", "2015-2016 RWTH Aachen Unive
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "Tests/**"
-precedence = "aggregate"
-SPDX-FileCopyrightText = "2024 Mathis Logemann <mathisloge.opensource@pm.me>"
-SPDX-License-Identifier = "GPL-3.0-or-later"
-
-[[annotations]]
 path = "docs/**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Mathis Logemann <mathis.opensource@tuta.io>"

@@ -20,17 +20,9 @@ list(
     "${CMAKE_CURRENT_SOURCE_DIR}/CMake/Sanitizers"
 )
 include(CTest)
-include(GenerateExportHeader)
-include(Options)
 include(PhotoboxTargets)
 find_package(Sanitizers)
 
-declare_photobox_options()
-option(
-    PHOTOBOX_BUILD_LEGACY
-    "Build the old Photobox tree until the rewrite reaches parity"
-    ON
-)
 set(PHOTOBOX_VCAMERA_PREFIX
     ""
     CACHE PATH
@@ -44,7 +36,6 @@ option(
 
 find_package(Boost 1.86 CONFIG REQUIRED COMPONENTS url)
 find_package(fmt CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG REQUIRED)
 find_package(simdjson 5.1 CONFIG REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n)
 find_package(cpptrace CONFIG REQUIRED)
@@ -66,7 +57,6 @@ if(BUILD_TESTING)
     find_package(Catch2 3 CONFIG REQUIRED)
     list(APPEND CMAKE_MODULE_PATH "${Catch2_DIR}")
     include(Catch)
-    find_package(quite CONFIG QUIET)
     find_package(Qt6 6.12 REQUIRED COMPONENTS Test QuickTest)
 endif()
 
@@ -82,9 +72,7 @@ find_package(
         QuickControls2
         QuickDialogs2
         LinguistTools
-        Network
         Multimedia
-        PrintSupport
 )
 # Opts into every Qt CMake policy up to 6.12, among them the /qt/qml resource
 # prefix and target names in the QML module dependency keywords.
@@ -101,9 +89,6 @@ pkg_check_modules(qrcodegen REQUIRED IMPORTED_TARGET qrcodegen)
 
 add_subdirectory(Libs)
 add_subdirectory(Apps)
-if(PHOTOBOX_BUILD_LEGACY)
-    add_subdirectory(Photobox)
-endif()
 
 find_package(Doxygen OPTIONAL_COMPONENTS dot)
 if(DOXYGEN_FOUND)
@@ -124,8 +109,4 @@ if(DOXYGEN_FOUND)
         COMMENT "Generating API documentation with Doxygen"
         VERBATIM
     )
-endif()
-
-if(BUILD_TESTING)
-    #add_subdirectory(Tests)
 endif()

@@ -9,7 +9,7 @@
 # Turn them on with the SANITIZE_ADDRESS, SANITIZE_UNDEFINED, SANITIZE_THREAD
 # or SANITIZE_MEMORY cache options, then call add_sanitizers(<targets...>).
 # Targets that never call add_sanitizers stay untouched, so third-party code
-# and the legacy tree build exactly as before.
+# builds exactly as before.
 
 include_guard(GLOBAL)
 include(CheckCXXSourceCompiles)

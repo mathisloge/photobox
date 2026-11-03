@@ -10,7 +10,6 @@
   qt6,
   boost,
   fmt_12,
-  nlohmann_json,
   simdjson_5,
   icu,
   cpptrace,
@@ -24,7 +23,6 @@
   cups,
   gnutls,
   openssl,
-  libusb1,
   qrcodegen,
   catch2_3,
   libgphoto2-vcamera,
@@ -53,7 +51,6 @@ stdenv.mkDerivation (finalAttrs: {
       ../Libs
       ../Apps
       ../Documentation/Doxyfile.in
-      ../Photobox
     ];
   };
 
@@ -73,18 +70,17 @@ stdenv.mkDerivation (finalAttrs: {
     qt6.qtwayland
     boost
     fmt_12
-    nlohmann_json
     simdjson_5
     icu
     cpptrace
     stdexec
     quill-log
     lunasvg
+    # lunasvg's CMake config asks for it.
     plutovg
     freetype
     libgphoto2
     libjpeg_turbo
-    libusb1
     cups
     # cups.pc names gnutls, so pkg-config needs it to answer for cups.
     gnutls
