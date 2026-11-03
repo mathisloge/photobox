@@ -94,7 +94,6 @@ TestCase {
     function test_the_photo_stays_full_screen_between_shots_data() {
         return [
             { tag: "capturing", screen: GuestViewModel.Capturing },
-            { tag: "preview", screen: GuestViewModel.ShotPreview },
             { tag: "waiting", screen: GuestViewModel.WaitingForPress }
         ];
     }
@@ -106,6 +105,22 @@ TestCase {
         tryCompare(stage, "covering", true);
         verify(stage.visible);
         verify(findChild(screens, "shotStack").visible);
+    }
+
+    function test_a_shot_shown_big_lies_on_paper_instead_of_the_live_view() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const stage = findChild(screens, "liveStage");
+        stubGuest.screen = GuestViewModel.Countdown;
+        tryCompare(stage, "covering", true);
+        stubGuest.screen = GuestViewModel.ShotPreview;
+        verify(findChild(screens, "previewPaper").visible);
+        compare(stage.visible, false);
+        // It stays grown, so the next countdown has the live view at once.
+        verify(stage.fullScreen);
+        stubGuest.screen = GuestViewModel.Countdown;
+        compare(findChild(screens, "previewPaper").visible, false);
+        verify(stage.visible);
+        compare(stage.width, testCase.width);
     }
 
     function test_a_session_that_ends_during_the_move_shows_idle() {

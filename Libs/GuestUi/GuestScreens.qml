@@ -20,6 +20,7 @@ Item {
 
     readonly property bool presenting: guest.screen === GuestViewModel.Presentation
     readonly property bool assembling: guest.screen === GuestViewModel.Processing
+    readonly property bool shotBig: guest.screen === GuestViewModel.ShotPreview
     // The counter belongs to taking photos, not to the finished result.
     readonly property bool counting: guest.screen === GuestViewModel.Countdown || guest.screen === GuestViewModel.Capturing
                                      || guest.screen === GuestViewModel.ShotPreview
@@ -36,9 +37,17 @@ Item {
         fullScreen: root.guest.screen !== GuestViewModel.Idle
         acceptsInput: root.guest.screen === GuestViewModel.Idle && root.guest.cameraReady
         paused: root.guest.paused
-        // The sheet covers the live view while the box needs its strength for the collage.
-        visible: !root.presenting && !root.assembling && !root.covered
+        // The sheet covers the live view while the box needs its strength for the collage,
+        // and a shot shown big would only compete with it.
+        visible: !root.presenting && !root.assembling && !root.shotBig && !root.covered
         onSessionRequested: sessionId => root.sessionRequested(sessionId)
+    }
+
+    PaperBackground {
+        objectName: "previewPaper"
+        anchors.fill: parent
+        visible: root.shotBig
+        paper: root.theme.paper
     }
 
     ShotStack {
