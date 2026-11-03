@@ -18,10 +18,20 @@ ApplicationWindow {
     color: "black"
     title: qsTr("Photobox")
 
+    Theme {
+        id: guestTheme
+        guest: window.guest
+    }
+
     IdleScreen {
         id: idleScreen
         anchors.fill: parent
+        theme: guestTheme
         sessions: window.guest.sessions
+        shots: window.guest.recentShots
+        eventName: window.guest.eventName
+        anyBuzzer: window.guest.anyBuzzer
+        fullScreen: window.guest.screen !== GuestViewModel.Idle
         acceptsInput: window.guest.screen === GuestViewModel.Idle && window.guest.cameraReady
         paused: window.guest.paused
         // The admin menu covers it whole, so the live view does not draw behind it.
