@@ -20,8 +20,6 @@ Item {
 
     readonly property bool presenting: guest.screen === GuestViewModel.Presentation
     readonly property bool assembling: guest.screen === GuestViewModel.Processing
-    readonly property bool offeringPrints: presenting && guest.printOffered
-    readonly property bool offeringPhone: presenting && guest.phoneOffered
     // The counter belongs to taking photos, not to the finished result.
     readonly property bool counting: guest.screen === GuestViewModel.Countdown || guest.screen === GuestViewModel.Capturing
                                      || guest.screen === GuestViewModel.ShotPreview
@@ -60,44 +58,11 @@ Item {
         value: root.guest.screen === GuestViewModel.Countdown ? root.guest.countdown : 0
     }
 
-    PreviewScreen {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        // The blocks take the right third while either of them shows.
-        width: root.offeringPrints || root.offeringPhone ? parent.width * 2 / 3 : parent.width
-        source: root.presenting ? root.guest.previewSource : ""
+    Presentation {
+        anchors.fill: parent
         visible: root.presenting
-    }
-
-    Column {
-        id: blocks
-        anchors.right: parent.right
-        anchors.rightMargin: 32
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width / 3 - 64
-        spacing: 24
-
-        PrintBlock {
-            id: printBlock
-            width: parent.width
-            visible: root.offeringPrints
-            copies: root.guest.copies
-            maxCopies: root.guest.maxCopies
-            sent: root.guest.printSent
-            confirmMs: root.guest.printConfirmMs
-            onTapped: root.guest.press()
-        }
-
-        PhoneBlock {
-            width: parent.width
-            // Both blocks must fit the screen, so the codes take what the print block leaves.
-            maxHeight: root.height - 64 - (printBlock.visible ? printBlock.height + blocks.spacing : 0)
-            visible: root.offeringPhone
-            wifiSource: root.guest.wifiQrSource
-            downloadSource: root.guest.downloadQrSource
-            downloadUrl: root.guest.downloadUrl
-        }
+        guest: root.guest
+        theme: root.theme
     }
 
     ShotStatus {
@@ -117,6 +82,7 @@ Item {
         slotBoxes: root.guest.slotBoxes
         aspect: root.guest.collageAspect
         flightStart: shotStack.place
+        startTilts: shotStack.tilts
     }
 
     // Guests without a buzzer tap anywhere for the next photo.

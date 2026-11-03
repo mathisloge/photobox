@@ -2,9 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <QCoreApplication>
 #include <QObject>
 #include <QQmlEngine>
 #include <Pbox/Ui/CollagePreviewProvider.hpp>
+#include <Pbox/Ui/GuestTranslation.hpp>
 #include <Pbox/Ui/QrImageProvider.hpp>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
@@ -22,6 +24,11 @@ class Setup : public QObject
     Q_OBJECT
 
   public Q_SLOTS:
+    void applicationAvailable()
+    {
+        Pbox::Ui::installGuestTranslation(*QCoreApplication::instance());
+    }
+
     void qmlEngineAvailable(QQmlEngine *engine)
     {
         // The engine takes ownership of the provider.

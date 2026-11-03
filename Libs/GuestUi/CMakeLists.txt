@@ -6,7 +6,6 @@ qt_add_library(PhotoboxGuestUi STATIC)
 add_library(Photobox::GuestUi ALIAS PhotoboxGuestUi)
 photobox_library(PhotoboxGuestUi QT)
 
-# The plain look is temporary. The storyboard design replaces it in a later plan.
 qt_add_qml_module(
     PhotoboxGuestUi
     URI Photobox.Guest
@@ -18,15 +17,19 @@ qt_add_qml_module(
         IdleScreen.qml
         InstantPhoto.qml
         LiveStage.qml
+        NextRoundNote.qml
+        NumberedBlock.qml
         PaperBackground.qml
         PaperSheet.qml
         PhoneBlock.qml
+        Presentation.qml
         PreviewScreen.qml
         PrintBlock.qml
         ShotPhoto.qml
         ShotStack.qml
         ShotStatus.qml
         ShotsTable.qml
+        StepNumber.qml
         Theme.qml
         WaitingOverlay.qml
     RESOURCES
@@ -34,6 +37,14 @@ qt_add_qml_module(
     IMPORTS TARGET PhotoboxQtBridge TARGET PhotoboxAdminUi
 )
 add_library(Photobox::GuestUiPlugin ALIAS PhotoboxGuestUiplugin)
+
+# German is the source language, so only the forms that change with a number need an entry.
+set(QT_I18N_SOURCE_LANGUAGE de)
+qt_add_translations(
+    TARGETS PhotoboxGuestUi
+    SOURCE_TARGETS PhotoboxGuestUi
+    PLURALS_TS_FILE i18n/photobox_guest_de.ts
+)
 
 # Only QML lives here, so nothing reaches consumers through headers.
 target_link_libraries(

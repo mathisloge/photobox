@@ -80,6 +80,7 @@ find_package(
         Quick
         QuickControls2
         QuickDialogs2
+        LinguistTools
         Network
         Multimedia
         PrintSupport

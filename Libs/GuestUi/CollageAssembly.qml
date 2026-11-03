@@ -17,6 +17,7 @@ Item {
     property real aspect: 0
     // Where the stack lies, so the flights start where guests last saw the photos.
     property rect flightStart
+    property var startTilts: [0]
 
     readonly property alias pulsing: pulse.running
     readonly property bool hasSheet: aspect > 0 && slotBoxes.length > 0
@@ -80,7 +81,7 @@ Item {
             y: root.flightStart.y + (sheet.y + sheet.height * box.y - root.flightStart.y) * progress
             width: root.flightStart.width + (boxWidth - root.flightStart.width) * progress
             height: root.flightStart.height + (boxHeight - root.flightStart.height) * progress
-            rotation: (1 - progress) * (index % 2 === 0 ? -8 : 5)
+            rotation: (1 - progress) * root.startTilts[index % root.startTilts.length]
 
             SequentialAnimation {
                 running: true

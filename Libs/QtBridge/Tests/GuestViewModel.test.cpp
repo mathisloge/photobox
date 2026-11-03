@@ -585,11 +585,11 @@ TEST_CASE("the look and the buzzers reach the screens", "[viewmodel]")
 TEST_CASE("the real model has the names the guest screens use", "[guest]")
 {
     const auto &meta = Pbox::Ui::GuestViewModel::staticMetaObject;
-    for (const auto *name :
-         {"screen",         "cameraReady",   "paused",       "sessions",         "recentShots",   "stackedShots",
-          "slotBoxes",      "collageAspect", "eventName",    "anyBuzzer",        "previewSource", "countdown",
-          "shot",           "shots",         "printOffered", "copies",           "maxCopies",     "printSent",
-          "printConfirmMs", "phoneOffered",  "wifiQrSource", "downloadQrSource", "downloadUrl"})
+    for (const auto *name : {"screen",         "cameraReady",  "paused",        "sessions",         "recentShots",
+                             "stackedShots",   "slotBoxes",    "collageAspect", "nextRoundMs",      "nextRoundRevision",
+                             "eventName",      "anyBuzzer",    "previewSource", "countdown",        "shot",
+                             "shots",          "printOffered", "copies",        "maxCopies",        "printSent",
+                             "printConfirmMs", "phoneOffered", "wifiQrSource",  "downloadQrSource", "downloadUrl"})
     {
         CAPTURE(name);
         REQUIRE(meta.indexOfProperty(name) >= 0);

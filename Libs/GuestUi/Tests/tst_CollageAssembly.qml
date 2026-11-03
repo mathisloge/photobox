@@ -149,6 +149,11 @@ TestCase {
         compare(second.height, 120);
     }
 
+    function test_the_flight_starts_at_the_tilt_on_the_stack() {
+        const assembly = createTemporaryObject(assemblyComponent, testCase, { startTilts: [-8, 5, -3], shots: pixels.slice(0, 3), slotBoxes: fourBoxes });
+        compare(named(assembly, "assemblyPhoto")[2].rotation, -3);
+    }
+
     function test_the_pulse_runs_on_after_the_flights() {
         const assembly = createTemporaryObject(assemblyComponent, testCase, { shots: [pixels[0]], slotBoxes: fourBoxes });
         const photo = named(assembly, "assemblyPhoto")[0];
@@ -162,5 +167,7 @@ TestCase {
         const photo = named(assembly, "assemblyPhoto")[0];
         tryCompare(photo, "status", Image.Error);
         compare(photo.visible, false);
+        compare(named(assembly, "emptySlot").length, 4);
+        verify(named(assembly, "emptySlot")[0].visible);
     }
 }

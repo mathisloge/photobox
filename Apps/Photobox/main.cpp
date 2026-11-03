@@ -28,6 +28,7 @@
 #include <Pbox/Ui/AdminViewModel.hpp>
 #include <Pbox/Ui/Backend.hpp>
 #include <Pbox/Ui/CollagePreviewProvider.hpp>
+#include <Pbox/Ui/GuestTranslation.hpp>
 #include <Pbox/Ui/GuestViewModel.hpp>
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/QrImageProvider.hpp>
@@ -120,8 +121,9 @@ constexpr Pbox::Size kPreviewSize{1920, 1080};
 
 int run(int argc, char *argv[])
 {
-    const QGuiApplication app{argc, argv};
+    QGuiApplication app{argc, argv};
     QCoreApplication::setApplicationName(QStringLiteral("Photobox"));
+    Pbox::Ui::installGuestTranslation(app);
 
     QCommandLineParser parser;
     parser.addHelpOption();

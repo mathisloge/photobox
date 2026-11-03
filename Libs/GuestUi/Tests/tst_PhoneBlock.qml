@@ -18,11 +18,67 @@ TestCase {
     // "HELLO" as base64url, which the test's QR provider draws as a 21 module code.
     readonly property string helloCode: "image://qr/SEVMTE8"
 
+    QtObject {
+        id: stubTheme
+        property color paper: "#f2e9dc"
+        property color ink: "#4a3328"
+        property color accent: "#c2185b"
+        property string titleFamily: ""
+    }
+
     Component {
         id: blockComponent
         PhoneBlock {
             width: 420
+            theme: stubTheme
         }
+    }
+
+    // The two blocks as they lie on the presentation at 1280 x 720.
+    Component {
+        id: bothComponent
+        Column {
+            property alias printPart: printBlock
+            property alias phonePart: phoneBlock
+
+            width: 460
+            spacing: 24
+
+            PrintBlock {
+                id: printBlock
+                width: parent.width
+                theme: stubTheme
+                maxCopies: 4
+                confirmMs: 4000
+            }
+
+            PhoneBlock {
+                id: phoneBlock
+                width: parent.width
+                theme: stubTheme
+                maxHeight: 650 - printBlock.height - parent.spacing
+                wifiSource: testCase.helloCode
+                downloadSource: testCase.helloCode
+            }
+        }
+    }
+
+    function test_the_codes_keep_their_size_while_copies_are_counted() {
+        const both = createTemporaryObject(bothComponent, testCase);
+        const image = findChild(findChild(both.phonePart, "downloadCode"), "codeImage");
+        tryCompare(image, "status", Image.Ready);
+        const size = image.width;
+        both.printPart.copies = 1;
+        compare(image.width, size);
+        both.printPart.copies = 4;
+        compare(image.width, size);
+        both.printPart.sent = true;
+        compare(image.width, size);
+    }
+
+    function test_an_address_with_markup_is_shown_as_text() {
+        const block = createTemporaryObject(blockComponent, testCase, { downloadSource: helloCode, downloadUrl: "<b>box</b>" });
+        compare(findChild(block, "downloadUrl").textFormat, Text.PlainText);
     }
 
     function test_two_numbered_codes_with_wifi() {

@@ -45,6 +45,8 @@ TestCase {
         property string wifiQrSource: ""
         property string downloadQrSource: ""
         property string downloadUrl: ""
+        property int nextRoundMs: 0
+        property int nextRoundRevision: 0
 
         function press() {
         }
