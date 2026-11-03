@@ -102,6 +102,10 @@ stdenv.mkDerivation (finalAttrs: {
     (lib.cmakeBool "BUILD_TESTING" finalAttrs.doCheck)
   ]
   # libgphoto2's virtual camera lets the gphoto2 layer be tested without hardware.
+  # Qt's tools bring the usual CUPS along, whose ippeveprinter gives up in the build sandbox.
+  ++ lib.optional finalAttrs.doCheck (
+    lib.cmakeFeature "PHOTOBOX_IPPEVEPRINTER" "${lib.getBin cupsWithoutDnsSd}/bin/ippeveprinter"
+  )
   ++ lib.optional finalAttrs.doCheck (lib.cmakeFeature "PHOTOBOX_VCAMERA_PREFIX" "${libgphoto2-vcamera}");
 
   # Tests run the built binaries, so they need a native build.
