@@ -53,6 +53,8 @@
           # time of every check. The package itself still ships the old app until then.
           photobox = self.packages.${system}.default.overrideAttrs (old: {
             cmakeFlags = old.cmakeFlags ++ [ (pkgs.lib.cmakeBool "PHOTOBOX_BUILD_LEGACY" false) ];
+            # Only the old tree has install rules, and a check has nothing to ship anyway.
+            installPhase = "mkdir -p $out";
           });
           devShell = self.devShells.${system}.default;
         }
