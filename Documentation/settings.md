@@ -10,6 +10,8 @@ another one, for example a USB stick.
   events/
     <event id>/
       event.json        settings of one occasion
+      templates/        the event's collage templates
+      fonts/            the event's fonts
       photos/           every photo and collage of the event
       uploads.txt       copies still waiting for a storage target
       downloads.txt     every phone download page and its photos
@@ -223,6 +225,7 @@ accident.
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
 | `next_shot_timeout`       | Seconds a manual collage waits for the next press before it ends, 1 to 3600. |
 | `print_confirm_delay`     | Seconds after the last added copy before the copies print, 1 to 60. Keep it below `preview_duration`, or the screen moves on before the countdown ends. The copies still print. |
+| `theme`                   | The look: `paper`, `ink` and `accent` written as `"#RRGGBB"`, and `title_font`, a font for the event's name relative to the event folder. |
 | `sessions`                | The buttons guests can press, see below.                       |
 | `camera`                  | Camera values applied every time the camera connects, see below. |
 
@@ -268,6 +271,13 @@ Templates are drawn in Inkscape.
   the template, so the box reports it and leaves the collage out.
 - **Small placeholders:** the box decodes every image in the template each
   time it renders, so a small placeholder keeps that fast.
+- **Text and fonts:** text in a template uses the font its `font-family` names.
+  Every font in the event's `fonts/` folder is available under the family name
+  inside the font file, which is the name Inkscape shows. Add one with the
+  font button on the admin's collage page, or copy it there while the box is
+  stopped. A file that is no font is named in the log and left out. Text whose
+  font is not there may be missing from the collage, so check the preview.
+  Turning text into paths in Inkscape avoids fonts altogether.
 
 The camera values use these ids, whatever the camera calls them:
 `focusmode`, `iso`, `aperture`, `shutterspeed` and `exposurecompensation`.

@@ -109,3 +109,27 @@ SPDX-License-Identifier = "OFL-1.1"
 path = "Libs/GuestUi/i18n/**"
 SPDX-FileCopyrightText = "2026 Mathis Logemann <mathis.opensource@tuta.io>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "mkdocs.yml"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2024 Mathis Logemann <mathisloge.opensource@pm.me>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ".gitattributes"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2024 Mathis Logemann <mathisloge.opensource@pm.me>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ".claude/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Mathis Logemann <mathis.opensource@tuta.io>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "Libs/Collage/Tests/Golden/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Mathis Logemann <mathis.opensource@tuta.io>"
+SPDX-License-Identifier = "GPL-3.0-or-later"

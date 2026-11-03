@@ -60,15 +60,40 @@ cmake --workflow --preset developer
 ```
 
 This configures, builds and runs the tests in `build/developer`. Start the
-app from the build tree:
+app from the build tree, with a folder of its own and the fake camera:
 
 ```bash
-build/developer/runtime/PhotoboxApp --config Photobox/Settings/Tests/Assets/ProjectSettings.json
+build/developer/runtime/Photobox --camera fake --data /tmp/box
 ```
 
-Without `--config` the app reads `./photobox.json` and exits if it is missing.
-`Photobox/Settings/Tests/Assets/ProjectSettings.json` is a working example.
-Add `--dev` to use a mock camera instead of a real one.
+Without `--data` the app uses the application data folder of the user. See
+[Settings folder](settings.md) for what goes into that folder. The
+`photobox.json` of the old app is not read, so a box that ran it is set up
+again in the admin menu. `--config`, `--dev` and `--camera-led` are gone. The
+camera's light ring is one of the ESPHome devices in the box settings now.
+
+`PHOTOBOX_LOG_LEVEL` sets how much the log says, for example `TRACE_L1` to
+follow a problem step by step.
+
+The API documentation is built from the Doxygen comments, into
+`build/developer/docs/html`:
+
+```bash
+cmake --build --preset developer --target photobox_docs
+```
+
+The Nix check fails on any Doxygen warning, so run this before you push a
+change to a comment.
+
+Keep an eye on memory. A clean build of the whole tree takes several gigabytes
+per compiler at once, and VS Code's language servers work from
+`build/developer` at the same time. On a small machine, build in a folder of
+its own with fewer jobs:
+
+```bash
+cmake --preset developer -B build/gate -DQT_QML_GENERATE_QMLLS_INI=OFF
+cmake --build build/gate -j 2
+```
 
 A `build/` directory created outside the dev shell points at other compilers
 and libraries. Delete it once, then configure again from the dev shell.
@@ -77,7 +102,8 @@ and libraries. Delete it once, then configure again from the dev shell.
 
 ```bash
 nix build              # builds Photobox and runs its tests, result in ./result
-nix run . -- --config path/to/photobox.json
+nix run . -- --data path/to/folder
+nix build .#apiDocs    # the API documentation, in ./result
 ```
 
 To update the dependencies, update the lock file and check that everything
