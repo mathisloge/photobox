@@ -39,16 +39,22 @@ if(BUILD_TESTING AND NOT SANITIZE_ADDRESS AND NOT SANITIZE_THREAD)
         PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
     )
     target_link_libraries(CrashProbe PRIVATE Photobox::CrashHandler)
+    add_executable(CrashStuckTracer Tests/StuckTracer.cpp)
+    set_target_properties(
+        CrashStuckTracer
+        PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
+    )
     foreach(
         mode
         IN
-        ITEMS segv abort throw thread missing
+        ITEMS segv abort throw thread heap together missing stuck
     )
         add_test(
             NAME CrashHandler.${mode}
             COMMAND
                 ${CMAKE_COMMAND} -DPROBE=$<TARGET_FILE:CrashProbe>
-                -DTRACER=$<TARGET_FILE:PhotoboxSignalTracer> -DMODE=${mode} -P
+                -DTRACER=$<TARGET_FILE:PhotoboxSignalTracer>
+                -DSTUCK_TRACER=$<TARGET_FILE:CrashStuckTracer> -DMODE=${mode} -P
                 ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectCrashTrace.cmake
         )
     endforeach()
