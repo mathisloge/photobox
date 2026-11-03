@@ -67,9 +67,10 @@ TEST_CASE("any Wi-Fi name reaches the code byte for byte", "[qt][qr]")
     }
 }
 
-TEST_CASE("a text too long for a code gives no image", "[qt][qr]")
+// Qt writes the address of an image it does not get into the log, and this address holds the Wi-Fi password.
+TEST_CASE("a text too long for a code still gives an image", "[qt][qr]")
 {
     QrImageProvider provider;
     const auto image = provider.requestImage(idOf(QrImageProvider::source(QString(3000, u'x'))), nullptr, {});
-    REQUIRE(image.isNull());
+    REQUIRE_FALSE(image.isNull());
 }

@@ -210,6 +210,11 @@ bool GuestViewModel::anyBuzzer() const
     return any_buzzer_;
 }
 
+bool GuestViewModel::sessionBuzzer() const
+{
+    return session_buzzer_;
+}
+
 QStringList GuestViewModel::recentShots() const
 {
     return recent_shots_;
@@ -261,6 +266,13 @@ void GuestViewModel::apply(const GuestState &state)
     if (std::exchange(any_buzzer_, any_buzzer) != any_buzzer)
     {
         Q_EMIT anyBuzzerChanged();
+    }
+    const bool session_buzzer = std::ranges::any_of(state.sessions, [&state](const SessionDescription &session) {
+        return session.has_buzzer and state.active_session == session.id;
+    });
+    if (std::exchange(session_buzzer_, session_buzzer) != session_buzzer)
+    {
+        Q_EMIT sessionBuzzerChanged();
     }
     // Before the screen changes, so the new screen finds its shots and slots in place.
     applyStoryboard(state);

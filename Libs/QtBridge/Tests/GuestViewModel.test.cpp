@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -249,7 +251,10 @@ TEST_CASE("the time to the next round follows the session", "[viewmodel]")
     REQUIRE(f.view_model.nextRoundRevision() == 0);
 }
 
-TEST_CASE("a collage's slots and shots reach the screen", "[viewmodel]")
+namespace
+{
+// A collage of two photos whose slots lie in the other order than in the file.
+Pbox::PhotoboxConfig duoConfig()
 {
     constexpr std::string_view two_slots = R"(<svg xmlns="http://www.w3.org/2000/svg" width="150mm" height="100mm"
          viewBox="0 0 150 100">
@@ -263,9 +268,75 @@ TEST_CASE("a collage's slots and shots reach the screen", "[viewmodel]")
     Pbox::PhotoboxConfig config{.sessions = {{.id = "duo", .name = "Collage"}}, .preview_size = {320, 240}};
     config.session_types.emplace("duo",
                                  Pbox::collageSession({.collage = std::move(*collage), .slots = std::move(*slots)}));
+    return config;
+}
+} // namespace
 
+TEST_CASE("a collage that fails after a shot leaves nothing on the screens", "[viewmodel]")
+{
     Fixture f;
-    f.photobox.configure(std::move(config));
+    f.photobox.configure(duoConfig());
+    f.settle();
+    f.view_model.startSession(QStringLiteral("duo"));
+    f.settle();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    f.settle();
+    REQUIRE(f.view_model.stackedShots().size() == 1);
+    REQUIRE_FALSE(f.view_model.slotBoxes().isEmpty());
+
+    // A collage tries a failed photo once more, and only the second failure ends it.
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        for (int second = 0; second < 30 and f.view_model.screen() != GuestViewModel::Screen::Capturing; ++second)
+        {
+            f.advance(1s);
+        }
+        REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Capturing);
+        f.camera.failCapture(std::make_exception_ptr(std::runtime_error{"lens cap"}));
+        f.settle();
+    }
+    REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Idle);
+    REQUIRE(f.view_model.stackedShots().isEmpty());
+    REQUIRE(f.view_model.slotBoxes().isEmpty());
+    REQUIRE(f.view_model.collageAspect() == 0.0);
+    REQUIRE(f.view_model.nextRoundMs() == 0);
+}
+
+TEST_CASE("the print step names the buzzer only of the session on the screen", "[viewmodel]")
+{
+    Pbox::PhotoboxConfig config;
+    config.sessions = {{.id = "single", .name = "Einzelfoto", .has_buzzer = true},
+                       {.id = "other", .name = "Ohne Buzzer"}};
+    Fixture f;
+    f.photobox.configure(Pbox::Testing::withSingleSessions(std::move(config)));
+    f.settle();
+    REQUIRE(f.view_model.anyBuzzer());
+    REQUIRE_FALSE(f.view_model.sessionBuzzer());
+    QSignalSpy spy{&f.view_model, &GuestViewModel::sessionBuzzerChanged};
+
+    SECTION("a session without its own buzzer")
+    {
+        f.view_model.startSession(QStringLiteral("other"));
+        f.settle();
+        REQUIRE(f.view_model.anyBuzzer());
+        REQUIRE_FALSE(f.view_model.sessionBuzzer());
+        REQUIRE(spy.count() == 0);
+    }
+
+    SECTION("a session with its own buzzer")
+    {
+        f.view_model.startSession(QStringLiteral("single"));
+        f.settle();
+        REQUIRE(f.view_model.sessionBuzzer());
+        REQUIRE(spy.count() == 1);
+    }
+}
+
+TEST_CASE("a collage's slots and shots reach the screen", "[viewmodel]")
+{
+    Fixture f;
+    f.photobox.configure(duoConfig());
     f.settle();
     QSignalSpy boxes_spy{&f.view_model, &GuestViewModel::slotBoxesChanged};
     QSignalSpy aspect_spy{&f.view_model, &GuestViewModel::collageAspectChanged};
@@ -585,11 +656,12 @@ TEST_CASE("the look and the buzzers reach the screens", "[viewmodel]")
 TEST_CASE("the real model has the names the guest screens use", "[guest]")
 {
     const auto &meta = Pbox::Ui::GuestViewModel::staticMetaObject;
-    for (const auto *name : {"screen",         "cameraReady",  "paused",        "sessions",         "recentShots",
-                             "stackedShots",   "slotBoxes",    "collageAspect", "nextRoundMs",      "nextRoundRevision",
-                             "eventName",      "anyBuzzer",    "previewSource", "countdown",        "shot",
-                             "shots",          "printOffered", "copies",        "maxCopies",        "printSent",
-                             "printConfirmMs", "phoneOffered", "wifiQrSource",  "downloadQrSource", "downloadUrl"})
+    for (const auto *name : {"screen",       "cameraReady",    "paused",        "sessions",      "recentShots",
+                             "stackedShots", "slotBoxes",      "collageAspect", "nextRoundMs",   "nextRoundRevision",
+                             "eventName",    "anyBuzzer",      "sessionBuzzer", "previewSource", "countdown",
+                             "shot",         "shots",          "printOffered",  "copies",        "maxCopies",
+                             "printSent",    "printConfirmMs", "phoneOffered",  "wifiQrSource",  "downloadQrSource",
+                             "downloadUrl"})
     {
         CAPTURE(name);
         REQUIRE(meta.indexOfProperty(name) >= 0);

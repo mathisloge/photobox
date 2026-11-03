@@ -14,8 +14,8 @@ TestCase {
     width: 800
     height: 450
 
-    // One grey pixel, so the tests need no image file.
-    readonly property string shot: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=="
+    // A code from the same kind of provider the shots come from, so the test needs no image file.
+    readonly property string shot: "image://qr/c2hvdCAx"
 
     Component {
         id: tableComponent

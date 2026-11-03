@@ -30,6 +30,7 @@ TestCase {
         property var stackedShots: []
         property string eventName: "Anna & Ben"
         property bool anyBuzzer: false
+        property bool sessionBuzzer: false
         property var slotBoxes: []
         property real collageAspect: 0
         property string previewSource: ""
@@ -148,7 +149,7 @@ TestCase {
     }
 
     function test_a_photo_in_the_air_is_gone_from_the_next_screen(data) {
-        const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
+        const pixel = "image://qr/c2hvdCAx";
         const screens = createTemporaryObject(screensComponent, testCase);
         stubGuest.stackedShots = [pixel];
         stubGuest.previewSource = pixel;

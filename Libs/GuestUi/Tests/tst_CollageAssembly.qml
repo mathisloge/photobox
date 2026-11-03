@@ -14,14 +14,14 @@ TestCase {
     width: 800
     height: 450
 
-    // Six different grey pixels, so the tests need no image files.
+    // Six different codes from the same kind of provider the shots come from, so the tests need no image files.
     readonly property list<string> pixels: [
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGOQAwAAIAAfa4ND6wAAAABJRU5ErkJggg==",
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNwAwAASABHS1emogAAAABJRU5ErkJggg==",
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGPIAwAAcABvRwC7twAAAABJRU5ErkJggg==",
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGOYBgAAmACXII84hQAAAABJRU5ErkJggg==",
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGPYBwAAwAC/+MJJqwAAAABJRU5ErkJggg==",
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGN4BgAA6ADnJ9uH/gAAAABJRU5ErkJggg=="
+        "image://qr/c2hvdCAx",
+        "image://qr/c2hvdCAy",
+        "image://qr/c2hvdCAz",
+        "image://qr/c2hvdCA0",
+        "image://qr/c2hvdCA1",
+        "image://qr/c2hvdCA2"
     ]
 
     readonly property var fourBoxes: [

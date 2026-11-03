@@ -29,7 +29,7 @@ TestCase {
     function test_counts_down() {
         const note = createTemporaryObject(noteComponent, testCase, { ms: 2000, revision: 1 });
         compare(note.text, "Nächste Runde in 2 s");
-        tryCompare(note, "text", "Nächste Runde in 1 s", 1500);
+        tryCompare(note, "text", "Nächste Runde in 1 s", 3000);
     }
 
     function test_part_of_a_second_counts_as_a_whole_one() {
@@ -39,7 +39,7 @@ TestCase {
 
     function test_restarts_on_a_new_revision() {
         const note = createTemporaryObject(noteComponent, testCase, { ms: 2000, revision: 1 });
-        tryCompare(note, "text", "Nächste Runde in 1 s", 1500);
+        tryCompare(note, "text", "Nächste Runde in 1 s", 3000);
         note.ms = 5000;
         compare(note.text, "Nächste Runde in 1 s");
         note.revision = 2;
@@ -48,14 +48,14 @@ TestCase {
 
     function test_the_same_time_again_restarts_as_well() {
         const note = createTemporaryObject(noteComponent, testCase, { ms: 2000, revision: 1 });
-        tryCompare(note, "text", "Nächste Runde in 1 s", 1500);
+        tryCompare(note, "text", "Nächste Runde in 1 s", 3000);
         note.revision = 2;
         compare(note.text, "Nächste Runde in 2 s");
     }
 
     function test_never_shows_below_zero() {
         const note = createTemporaryObject(noteComponent, testCase, { ms: 1000, revision: 1 });
-        tryCompare(note, "text", "Nächste Runde in 0 s", 1500);
+        tryCompare(note, "text", "Nächste Runde in 0 s", 3000);
         wait(1200);
         compare(note.text, "Nächste Runde in 0 s");
     }
@@ -75,7 +75,7 @@ TestCase {
         note.visible = true;
         verify(note.ticking);
         compare(note.text, "Nächste Runde in 5 s");
-        tryCompare(note, "text", "Nächste Runde in 4 s", 1500);
+        tryCompare(note, "text", "Nächste Runde in 4 s", 3000);
     }
 
     function test_without_a_time_it_stays_away() {

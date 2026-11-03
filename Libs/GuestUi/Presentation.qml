@@ -68,7 +68,7 @@ Item {
             theme: root.theme
             unit: root.unit
             visible: root.printing
-            buzzer: root.guest.anyBuzzer
+            buzzer: root.guest.sessionBuzzer
             copies: root.guest.copies
             maxCopies: root.guest.maxCopies
             sent: root.guest.printSent

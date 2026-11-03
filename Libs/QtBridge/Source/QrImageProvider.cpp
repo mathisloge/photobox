@@ -30,9 +30,17 @@ QImage QrImageProvider::requestImage(const QString &id, QSize *size, const QSize
 {
     const auto text = QByteArray::fromBase64(id.toLatin1(), kEncoding);
     const auto code = encodeQr(std::string_view{text.constData(), static_cast<std::size_t>(text.size())});
+    // Qt writes the address of an image it does not get into the log, and this address may hold
+    // the Wi-Fi password. So a code that cannot be drawn is an empty white image instead.
     if (not code.has_value())
     {
-        return {};
+        QImage empty{1, 1, QImage::Format_Grayscale8};
+        empty.fill(255);
+        if (size != nullptr)
+        {
+            *size = empty.size();
+        }
+        return empty;
     }
     const int side = code->size + 2 * kQuietZone;
     QImage image{side, side, QImage::Format_Grayscale8};

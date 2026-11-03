@@ -14,8 +14,8 @@ TestCase {
     width: 900
     height: 800
 
-    // One white pixel, so the image loads without a provider.
-    readonly property string onePixel: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"
+    // A file, because a data address takes a path in Qt's image loader that leaks at exit.
+    readonly property string onePixel: Qt.resolvedUrl("one-pixel.svg")
 
     // Stands in for a row of the session model.
     QtObject {
@@ -210,8 +210,8 @@ TestCase {
         const preview = findChild(editor, "preview");
         mouseClick(findChild(editor, "previewCollage"));
         tryVerify(() => String(preview.source) === testCase.onePixel);
-        stubAdmin.collage.preview = testCase.onePixel + "2";
-        tryVerify(() => String(preview.source) === testCase.onePixel + "2");
+        stubAdmin.collage.preview = testCase.onePixel + "?2";
+        tryVerify(() => String(preview.source) === testCase.onePixel + "?2");
         compare(preview.cache, false);
     }
 

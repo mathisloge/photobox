@@ -72,6 +72,8 @@ class GuestViewModel : public QObject
     Q_PROPERTY(QUrl titleFont READ titleFont NOTIFY lookChanged FINAL)
     /// Whether a buzzer on the box starts a session, so guests can be told about it.
     Q_PROPERTY(bool anyBuzzer READ anyBuzzer NOTIFY anyBuzzerChanged FINAL)
+    /// Whether the session on the screen has its own buzzer. Another session's buzzer would end this one.
+    Q_PROPERTY(bool sessionBuzzer READ sessionBuzzer NOTIFY sessionBuzzerChanged FINAL)
     /// The images of the last presented photos, newest last. The idle screen lays them on its table.
     Q_PROPERTY(QStringList recentShots READ recentShots NOTIFY recentShotsChanged FINAL)
     /// The images of the running session's photos so far.
@@ -129,6 +131,7 @@ class GuestViewModel : public QObject
     QColor accentColor() const;
     QUrl titleFont() const;
     bool anyBuzzer() const;
+    bool sessionBuzzer() const;
     QStringList recentShots() const;
     QStringList stackedShots() const;
     QVariantList slotBoxes() const;
@@ -140,6 +143,7 @@ class GuestViewModel : public QObject
     void screenChanged();
     void lookChanged();
     void anyBuzzerChanged();
+    void sessionBuzzerChanged();
     void recentShotsChanged();
     void stackedShotsChanged();
     void slotBoxesChanged();
@@ -192,6 +196,7 @@ class GuestViewModel : public QObject
     bool paused_{false};
     GuestLook look_;
     bool any_buzzer_{false};
+    bool session_buzzer_{false};
     QStringList recent_shots_;
     QStringList stacked_shots_;
     std::vector<SlotBox> slot_boxes_;

@@ -8,6 +8,4 @@ Image {
     asynchronous: true
     cache: false
     fillMode: Image.PreserveAspectFit
-    sourceSize.width: width
-    sourceSize.height: height
 }

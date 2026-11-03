@@ -14,7 +14,7 @@ TestCase {
     width: 1280
     height: 720
 
-    readonly property string pixel: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGOQAwAAIAAfa4ND6wAAAABJRU5ErkJggg=="
+    readonly property string pixel: "image://qr/c2hvdCAx"
     // "HELLO" as base64url, which the test's QR provider draws as a 21 module code.
     readonly property string helloCode: "image://qr/SEVMTE8"
 
@@ -23,7 +23,7 @@ TestCase {
         property string previewSource: ""
         property bool printOffered: false
         property bool phoneOffered: false
-        property bool anyBuzzer: false
+        property bool sessionBuzzer: false
         property int copies: 0
         property int maxCopies: 4
         property bool printSent: false
@@ -188,6 +188,17 @@ TestCase {
         const picture = findChild(screen, "resultPicture");
         const note = findChild(screen, "nextRoundNote");
         verify(picture.y + picture.height <= note.y);
+    }
+
+    function test_the_print_step_follows_the_buzzer_of_this_session() {
+        stubGuest.printOffered = true;
+        stubGuest.sessionBuzzer = false;
+        const screen = create({ width: 1280, height: 720 });
+        const step = findChild(screen, "printFirstStepText");
+        verify(step.text.indexOf("Buzzer") < 0);
+        stubGuest.sessionBuzzer = true;
+        verify(step.text.indexOf("Buzzer") >= 0);
+        stubGuest.sessionBuzzer = false;
     }
 
     function test_the_time_to_the_next_round_shows() {
