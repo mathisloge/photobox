@@ -575,6 +575,25 @@ TEST_CASE("an event's fonts are known when the box starts", "[box][fonts]")
     REQUIRE(logHasLine("broken.ttf"));
 }
 
+TEST_CASE("a failed save shows on the status page", "[box]")
+{
+    ControllerRig rig;
+    const auto localRows = [&] {
+        return std::ranges::count(rig.controller.status(), Pbox::DeviceKind::LocalFolder, &Pbox::DeviceStatus::kind);
+    };
+    REQUIRE(localRows() == 0);
+
+    rig.fakes.saves_failing = true;
+    REQUIRE(localRows() == 1);
+    const auto rows = rig.controller.status();
+    const auto row = std::ranges::find(rows, Pbox::DeviceKind::LocalFolder, &Pbox::DeviceStatus::kind);
+    REQUIRE(row->health == Pbox::DeviceHealth::Error);
+    REQUIRE_FALSE(row->detail.empty());
+
+    rig.fakes.saves_failing = false;
+    REQUIRE(localRows() == 0);
+}
+
 TEST_CASE("a picked font counts at once", "[box][fonts]")
 {
     ControllerRig rig{[](const fs::path &root) { withFonts(root); }};
@@ -613,6 +632,25 @@ TEST_CASE("a switched event brings its fonts", "[box][fonts]")
     const auto after = previewOf(rig, kTextCollage);
     REQUIRE(after.has_value());
     REQUIRE_FALSE(std::ranges::equal(before->bytes(), after->bytes()));
+}
+
+TEST_CASE("a picked file that is no font is refused and not kept", "[box][fonts]")
+{
+    ControllerRig rig{[](const fs::path &root) { withFonts(root); }};
+    const auto stick = rig.dir.path() / "stick";
+    writeText(stick / "kaputt.ttf", "This is plain text.");
+
+    std::optional<std::expected<fs::path, std::string>> answer;
+    exec::async_scope scope;
+    scope.spawn(rig.controller.importFile(stick / "kaputt.ttf", Pbox::ImportPlace::Fonts) |
+                stdexec::then([&](auto imported) noexcept { answer.emplace(std::move(imported)); }) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    rig.settle();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(answer.has_value());
+    REQUIRE_FALSE(answer->has_value());
+    REQUIRE(answer->error().contains("kaputt.ttf"));
+    REQUIRE_FALSE(fs::exists(rig.dir.path() / "events" / "fest" / "fonts" / "kaputt.ttf"));
 }
 
 TEST_CASE("an event without a fonts folder starts", "[box][fonts]")

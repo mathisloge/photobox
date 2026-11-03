@@ -88,6 +88,11 @@ struct FakeDevices
             return fakes_.backlog;
         }
 
+        bool savesFailing() const override
+        {
+            return fakes_.saves_failing;
+        }
+
       private:
         FakeDevices &fakes_;
         Built &built_;
@@ -130,6 +135,8 @@ struct FakeDevices
     std::vector<std::string> resent;
     /// What every storage reports as waiting.
     std::map<std::string, std::size_t> backlog;
+    /// What every storage says about its last save.
+    bool saves_failing{false};
     /// True once two storages ran on one folder at the same time.
     bool overlapped{false};
     /// What the next sets report.

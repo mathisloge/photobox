@@ -64,6 +64,12 @@ class PhotoStorage
         return {};
     }
 
+    /// Whether the newest photo could not be saved, so the box may be keeping nothing. Safe to call from any thread.
+    virtual bool savesFailing() const
+    {
+        return false;
+    }
+
     /**
      * Queues every photo of the event for one target, skipping those already waiting for it.
      *

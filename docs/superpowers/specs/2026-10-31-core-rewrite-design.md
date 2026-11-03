@@ -1,7 +1,7 @@
 # Photobox rewrite: Qt-free core, admin menu, new guest UI
 
 Date: 2026-10-31
-Status: draft, awaiting approval
+Status: implemented
 
 ## Why
 

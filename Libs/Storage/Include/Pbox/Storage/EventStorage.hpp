@@ -86,6 +86,9 @@ class EventStorage final : public PhotoStorage
     /// How many uploads wait for each target. Safe to call from any thread.
     std::map<std::string, std::size_t> backlog() const override;
 
+    /// Whether the newest photo could not be written. Safe to call from any thread.
+    bool savesFailing() const override;
+
     /// Queues every photo in the event folder for this target, on the storage thread. Safe to call from any thread.
     void resend(std::string target_id) override;
 
@@ -123,6 +126,7 @@ class EventStorage final : public PhotoStorage
     // Keeping a photo must never be cut short, so its work runs under a token nobody stops.
     stdexec::inplace_stop_source never_stopped_;
     std::atomic_bool shut_down_{false};
+    std::atomic_bool saves_failing_{false};
     exec::async_scope scope_;
 };
 } // namespace Pbox

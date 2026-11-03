@@ -137,11 +137,11 @@ void onCrash(int signal_number, siginfo_t * /*info*/, void * /*context*/) noexce
     // A second crash, here or on another thread, must not wait for the first, because that could be waiting for itself.
     if (not crashing.test_and_set())
     {
+        // Whatever hangs from here on, even this write to a full pipe, the box still dies.
+        ::alarm(kTraceSeconds);
         writeToStderr("The photobox crashed.\n");
         // A tracer that is gone must not end this before the signal below names the real reason.
         ::signal(SIGPIPE, SIG_IGN);
-        // Whatever hangs from here on, the box still dies.
-        ::alarm(kTraceSeconds);
         printTrace();
     }
     // SA_RESETHAND put the default back, so the exit status names the signal.

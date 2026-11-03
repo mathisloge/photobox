@@ -17,6 +17,12 @@ another one, for example a USB stick.
       downloads.txt     every phone download page and its photos
 ```
 
+The event folder is the only copy of the photos, because the box removes each
+photo from the camera once it has it. If a photo cannot be saved, for example
+because the disk is full or the USB stick is gone, guests still see and print
+it, and the admin's status page shows a red row until a save works again. Check
+that page during an event.
+
 The files can be edited by hand while the box is stopped. The box does not
 watch them while it runs. A file that has a mistake is never overwritten on
 its own. The box runs on default settings for that part, writes the problem to
@@ -277,7 +283,10 @@ Templates are drawn in Inkscape.
   font button on the admin's collage page, or copy it there while the box is
   stopped. A file that is no font is named in the log and left out. Text whose
   font is not there may be missing from the collage, so check the preview.
-  Turning text into paths in Inkscape avoids fonts altogether.
+  Turning text into paths in Inkscape avoids fonts altogether. A font stays
+  known until the box restarts, also after switching events, so a template that
+  looks right after a switch may still lack a font in its own event. A new
+  event brings along the fonts of the event it was copied from.
 
 The camera values use these ids, whatever the camera calls them:
 `focusmode`, `iso`, `aperture`, `shutterspeed` and `exposurecompensation`.

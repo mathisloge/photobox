@@ -212,6 +212,11 @@ ShutdownSender EventStorage::shutdown()
                               stdexec::prop{stdexec::get_stop_token, never_stopped_.get_token()});
 }
 
+bool EventStorage::savesFailing() const
+{
+    return saves_failing_;
+}
+
 std::map<std::string, std::size_t> EventStorage::backlog() const
 {
     const std::scoped_lock lock{backlog_mutex_};
@@ -256,12 +261,14 @@ std::optional<std::string> EventStorage::write(const EncodedImage &image, const 
         }
         const auto file = freeName(folder, photoFileName(name));
         writeFileAtomically(file, image.bytes());
+        saves_failing_ = false;
         return std::format("{}/{}", kPhotoFolder, file.filename().string());
     }
     catch (const std::exception &error)
     {
         // The photo still goes back to the session, so it can be shown and printed.
         LOG_ERROR(logger_storage(), "A photo could not be saved: {}", error.what());
+        saves_failing_ = true;
         return std::nullopt;
     }
 }

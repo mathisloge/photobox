@@ -14,7 +14,7 @@ namespace Pbox
  * Prints a stack trace to stderr when the program crashes, then lets it die of the same signal.
  *
  * An uncaught exception ends in a crash too, after the standard library printed its message.
- * The program dies within seconds even when the tracer hangs, because a box that hangs helps no guest.
+ * When the trace hangs, the program dies of SIGALRM within seconds instead, because a box that hangs helps no guest.
  * Under a sanitizer this does nothing, because the sanitizer's own report says more.
  *
  * @param tracer The PhotoboxSignalTracer program, which turns the addresses into names.

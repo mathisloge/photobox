@@ -433,7 +433,16 @@ ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace
             LOG_INFO(logger_box(), "Copied {} to {}", source.string(), (folder_name / *imported).string());
             if (place == ImportPlace::Fonts)
             {
-                loadEventFonts();
+                // Refused here, so the admin never reports a font that would draw nothing.
+                const auto copy = base / folder_name / *imported;
+                if (const auto family = registerCollageFont(copy); not family)
+                {
+                    LOG_WARNING(logger_box(), "A picked font was refused: {}", family.error());
+                    std::error_code error;
+                    std::filesystem::remove(copy, error);
+                    return std::unexpected(family.error());
+                }
+                known_fonts_.insert(copy);
             }
             return folder_name / *imported;
         }));
@@ -596,6 +605,15 @@ std::vector<DeviceStatus> BoxController::status() const
                 row.detail = std::format("{} Fotos warten", waiting->second);
                 row.waiting = waiting->second;
             }
+        }
+        // The camera keeps no copy, so this is the one thing an operator must not miss.
+        if (storage_for_status_->savesFailing())
+        {
+            rows.push_back({.name = "Event-Ordner",
+                            .kind = DeviceKind::LocalFolder,
+                            .health = DeviceHealth::Error,
+                            .detail = "Das neueste Foto wurde nicht gespeichert. Ist der Speicher voll oder der "
+                                      "USB-Stick weg?"});
         }
     }
     return rows;

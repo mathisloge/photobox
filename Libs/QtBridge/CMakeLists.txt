@@ -86,4 +86,9 @@ if(TARGET QtBridgeTests)
         QtBridgeTests
         PRIVATE ${PROJECT_SOURCE_DIR}/Libs/Box/Tests
     )
+    target_compile_definitions(
+        QtBridgeTests
+        PRIVATE
+            PBOX_QTBRIDGE_TEST_FONT="${PROJECT_SOURCE_DIR}/Libs/GuestUi/Fonts/GreatVibes-Regular.ttf"
+    )
 endif()

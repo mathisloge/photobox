@@ -938,7 +938,7 @@ TEST_CASE("a picked font lands in the event's folder", "[admin][import]")
 {
     AdminRig f;
     const auto source = f.rig.dir.path() / "schoen.ttf";
-    Pbox::Testing::writeText(source, "font");
+    fs::copy_file(PBOX_QTBRIDGE_TEST_FONT, source);
     QSignalSpy imported{&f.admin, &AdminViewModel::imported};
     f.admin.importFile(QUrl::fromLocalFile(QString::fromStdString(source.string())), 2);
     f.settle();

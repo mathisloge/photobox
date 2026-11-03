@@ -18,6 +18,8 @@ enum class DeviceKind : std::uint8_t
     Buzzer,
     CameraLight,
     PhoneDownload,
+    /// The event's own folder. Only listed while photos cannot be saved to it.
+    LocalFolder,
 };
 
 /// One row of the admin's status page.

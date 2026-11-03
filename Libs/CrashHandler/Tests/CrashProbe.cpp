@@ -36,7 +36,8 @@ namespace
     constexpr std::size_t kBlockSize{4096};
     auto *block = static_cast<char *>(std::malloc(kBlockSize));
     // Keeps the block from merging with the free memory behind it.
-    [[maybe_unused]] auto *neighbour = std::malloc(kBlockSize);
+    static void *volatile neighbour;
+    neighbour = std::malloc(kBlockSize);
     *reinterpret_cast<std::size_t *>(block + malloc_usable_size(block)) = 0;
     std::free(block);
 }

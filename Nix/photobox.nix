@@ -109,6 +109,17 @@ stdenv.mkDerivation (finalAttrs: {
   # Tests run the built binaries, so they need a native build.
   doCheck = stdenv.buildPlatform.canExecute stdenv.hostPlatform;
 
+  # The only look at what really ships, with the wrapper and the tracer in place.
+  doInstallCheck = finalAttrs.doCheck;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    test -x $out/bin/PhotoboxSignalTracer
+    QT_QPA_PLATFORM=offscreen $out/bin/Photobox --version
+    QT_QPA_PLATFORM=offscreen $out/bin/Photobox --camera fake --data "$TMPDIR/installed" --quit-after-ms 3000
+    test -f "$TMPDIR/installed/events/mein-event/event.json"
+    runHook postInstallCheck
+  '';
+
   # Tests run the binaries before wrapQtAppsHook wraps them, so they need to be
   # told where Qt's plugins and QML modules live.
   preCheck = ''

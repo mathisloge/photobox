@@ -87,8 +87,9 @@ change to a comment.
 
 Keep an eye on memory. A clean build of the whole tree takes several gigabytes
 per compiler at once, and VS Code's language servers work from
-`build/developer` at the same time. On a small machine, build in a folder of
-its own with fewer jobs:
+`build/developer` at the same time. `qmlls` even builds there on its own, which
+`--no-cmake-calls` turns off. On a small machine, build in a folder of its own
+with fewer jobs:
 
 ```bash
 cmake --preset developer -B build/gate -DQT_QML_GENERATE_QMLLS_INI=OFF

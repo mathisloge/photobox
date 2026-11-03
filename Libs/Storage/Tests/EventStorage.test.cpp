@@ -281,6 +281,22 @@ TEST_CASE("an unwritable folder still hands the photo back", "[storage]")
     REQUIRE(rig.storage.backlog().at("a") == 0);
 }
 
+TEST_CASE("a failed save is told until a save works again", "[storage]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event);
+    std::ofstream{folder.event / "photos"} << "not a folder";
+    Rig rig{folder.event};
+    REQUIRE_FALSE(rig.storage.savesFailing());
+    rig.keep("photo");
+    REQUIRE(rig.storage.savesFailing());
+
+    std::filesystem::remove(folder.event / "photos");
+    rig.keep("photo");
+    REQUIRE(rig.file.has_value());
+    REQUIRE_FALSE(rig.storage.savesFailing());
+}
+
 TEST_CASE("shutdown finishes a photo being written", "[storage]")
 {
     const Folder folder;

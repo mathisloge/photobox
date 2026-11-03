@@ -13,7 +13,7 @@ ColumnLayout {
     id: page
 
     required property var admin
-    readonly property var kindNames: [qsTr("Kamera"), qsTr("Drucker"), qsTr("Speicherziel"), qsTr("Buzzer"), qsTr("Kameralicht"), qsTr("Handy-Download")]
+    readonly property var kindNames: [qsTr("Kamera"), qsTr("Drucker"), qsTr("Speicherziel"), qsTr("Buzzer"), qsTr("Kameralicht"), qsTr("Handy-Download"), qsTr("Fotos")]
     readonly property var healthColors: ["orange", "green", "red"]
 
     spacing: 12

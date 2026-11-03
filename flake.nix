@@ -30,6 +30,7 @@
         apiDocs = (pkgs.callPackage ./Nix/photobox.nix { }).overrideAttrs (old: {
           pname = "photobox-api-docs";
           doCheck = false;
+          doInstallCheck = false;
           nativeBuildInputs = old.nativeBuildInputs ++ [
             pkgs.doxygen
             pkgs.graphviz
