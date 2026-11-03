@@ -21,6 +21,8 @@ TestCase {
     QtObject {
         id: stubGuest
         property string previewSource: ""
+        property var stackedShots: []
+        property var slotBoxes: []
         property bool printOffered: false
         property bool phoneOffered: false
         property bool sessionBuzzer: false
@@ -199,6 +201,19 @@ TestCase {
         stubGuest.sessionBuzzer = true;
         verify(step.text.indexOf("Buzzer") >= 0);
         stubGuest.sessionBuzzer = false;
+    }
+
+    function test_a_collage_gets_its_shots_and_a_single_photo_does_not() {
+        const screen = create({ width: 1280, height: 720 });
+        const overlay = findChild(screen, "shotsOverResult");
+        tryCompare(findChild(screen, "resultSheet"), "visible", true);
+        compare(overlay.looping, false);
+        stubGuest.stackedShots = [pixel, helloCode];
+        stubGuest.slotBoxes = [{ x: 0, y: 0, width: 0.5, height: 1 }, { x: 0.5, y: 0, width: 0.5, height: 1 }];
+        verify(overlay.looping);
+        stubGuest.stackedShots = [];
+        stubGuest.slotBoxes = [];
+        compare(overlay.looping, false);
     }
 
     function test_the_time_to_the_next_round_shows() {

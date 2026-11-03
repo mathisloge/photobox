@@ -28,6 +28,7 @@ qt_add_qml_module(
         ShotPhoto.qml
         ShotStack.qml
         ShotStatus.qml
+        ShotsOverResult.qml
         ShotsTable.qml
         StepNumber.qml
         Theme.qml

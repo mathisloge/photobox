@@ -15,8 +15,12 @@ Item {
     property string labelFamily
     property color labelColor
 
-    readonly property real edge: width * 0.06 * framed
-    readonly property real chin: width * 0.16 * framed
+    // The frame's parts as shares of the photo's width, for those who fit it to a picture.
+    readonly property real edgeShare: 0.06
+    readonly property real chinShare: 0.16
+    readonly property real edge: width * edgeShare * framed
+    readonly property real chin: width * chinShare * framed
+    readonly property size pictureSize: Qt.size(picture.width, picture.height)
 
     PaperSheet {
         anchors.fill: parent

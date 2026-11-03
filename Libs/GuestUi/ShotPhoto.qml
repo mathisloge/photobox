@@ -15,6 +15,8 @@ InstantPhoto {
     property real decodeHeight: height
     readonly property alias status: shotImage.status
     readonly property bool loaded: status === Image.Ready
+    // A guess until the picture has loaded, while the photo does not show anyway.
+    readonly property real pictureAspect: shotImage.implicitHeight > 0 ? shotImage.implicitWidth / shotImage.implicitHeight : 1.5
 
     visible: loaded
 

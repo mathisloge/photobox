@@ -52,6 +52,19 @@ Item {
         source: root.visible ? root.guest.previewSource : ""
     }
 
+    ShotsOverResult {
+        objectName: "shotsOverResult"
+        anchors.centerIn: result
+        width: result.paintedWidth
+        height: result.paintedHeight
+        rotation: result.rotation
+        visible: result.status === Image.Ready
+        roomWidth: result.width
+        roomHeight: result.height
+        active: root.guest.slotBoxes.length > 0
+        shots: root.guest.stackedShots
+    }
+
     Column {
         id: blocks
         anchors.right: parent.right
