@@ -144,6 +144,7 @@ Item {
 
     LiveStage {
         id: stage
+        objectName: "liveStage"
         fullScreen: root.fullScreen
         labelFamily: root.theme.titleFamily
         labelColor: root.theme.ink

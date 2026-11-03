@@ -15,9 +15,19 @@ TestCase {
     width: 400
     height: 300
 
+    // Stands in for the event's look.
+    QtObject {
+        id: stubTheme
+        property color paper: "#f2e9dc"
+        property color ink: "#4a3328"
+    }
+
     Component {
         id: statusComponent
-        ShotStatus {}
+        ShotStatus {
+            anchors.fill: parent
+            theme: stubTheme
+        }
     }
 
     function test_counter_only_for_several_shots() {
@@ -30,7 +40,8 @@ TestCase {
         status.shots = 3;
         status.shot = 2;
         verify(counter.visible);
-        compare(counter.text, "Foto 2 von 3");
+        compare(counter.text, "Bild 2 / 3");
+        verify(Qt.colorEqual(counter.color, stubTheme.ink));
     }
 
     function test_prompt_only_while_waiting() {

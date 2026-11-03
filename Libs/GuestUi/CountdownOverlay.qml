@@ -6,12 +6,17 @@ import QtQuick
 import QtQuick.Controls
 
 Label {
+    id: root
+
+    required property var theme
     property int value
 
     visible: value > 0
     text: value
-    color: "white"
-    font.pixelSize: 240
+    color: root.theme.paper
+    style: Text.Outline
+    styleColor: Qt.alpha(root.theme.ink, 0.6)
+    font.pixelSize: parent ? parent.height / 3 : 240
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
 }

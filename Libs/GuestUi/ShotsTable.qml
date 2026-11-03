@@ -26,12 +26,13 @@ Item {
     Repeater {
         model: root.shots
 
-        delegate: InstantPhoto {
+        delegate: ShotPhoto {
             id: photo
 
             required property string modelData
             required property int index
-            readonly property var spot: root.spots[index % root.spots.length]
+            // The newest shot comes last and gets the most open spot.
+            readonly property var spot: root.spots[(root.shots.length - 1 - index) % root.spots.length]
             readonly property alias drifting: drift.running
 
             objectName: "tablePhoto"
@@ -40,20 +41,7 @@ Item {
             width: root.width * spot.width
             height: root.height * spot.height
             rotation: spot.tilt
-            // The provider keeps only so many previews. A shot it lost is simply not on the table,
-            // and a shot still loading shows no empty frame.
-            visible: shotImage.status === Image.Ready
-
-            Image {
-                id: shotImage
-                anchors.fill: parent
-                source: photo.modelData
-                asynchronous: true
-                fillMode: Image.PreserveAspectCrop
-                clip: true
-                sourceSize.width: width
-                sourceSize.height: height
-            }
+            source: modelData
 
             SequentialAnimation {
                 id: drift

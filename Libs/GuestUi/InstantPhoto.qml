@@ -23,11 +23,13 @@ Item {
         width: root.width
         height: root.height
         visible: root.framed > 0
+        antialiasing: true
         color: "#333a2216"
     }
 
     Rectangle {
         anchors.fill: parent
+        antialiasing: true
         color: "#fffdf8"
     }
 

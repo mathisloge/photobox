@@ -563,3 +563,20 @@ TEST_CASE("the look and the buzzers reach the screens", "[viewmodel]")
     REQUIRE(f.view_model.paperColor() == QColor{0x11, 0x22, 0x33});
     REQUIRE(f.view_model.titleFont() == QUrl::fromLocalFile(QStringLiteral("/data/fonts/schoen.ttf")));
 }
+
+// The screens' tests run on a stub, which would not notice if a name on the real model changed.
+TEST_CASE("the real model has the names the guest screens use", "[guest]")
+{
+    const auto &meta = Pbox::Ui::GuestViewModel::staticMetaObject;
+    for (const auto *name :
+         {"screen",       "cameraReady",      "paused",        "sessions",  "recentShots",    "stackedShots",
+          "eventName",    "anyBuzzer",        "previewSource", "countdown", "shot",           "shots",
+          "printOffered", "copies",           "maxCopies",     "printSent", "printConfirmMs", "phoneOffered",
+          "wifiQrSource", "downloadQrSource", "downloadUrl"})
+    {
+        CAPTURE(name);
+        REQUIRE(meta.indexOfProperty(name) >= 0);
+    }
+    REQUIRE(meta.indexOfMethod("press()") >= 0);
+    REQUIRE(meta.indexOfMethod("startSession(QString)") >= 0);
+}

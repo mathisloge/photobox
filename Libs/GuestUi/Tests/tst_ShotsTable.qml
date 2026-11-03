@@ -50,6 +50,7 @@ TestCase {
         const table = createTemporaryObject(tableComponent, testCase, { shots: [shot, "file:///does/not/exist.jpg"] });
         const found = photos(table);
         tryCompare(found[0], "visible", true);
+        tryCompare(found[1], "status", Image.Error);
         compare(found[1].visible, false);
     }
 

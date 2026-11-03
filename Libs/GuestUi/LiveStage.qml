@@ -27,6 +27,7 @@ InstantPhoto {
     // Without a camera the picture stays dark instead of showing the frame through it.
     Rectangle {
         anchors.fill: parent
+        antialiasing: true
         color: "black"
     }
 

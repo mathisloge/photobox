@@ -12,6 +12,7 @@ qt_add_qml_module(
     URI Photobox.Guest
     QML_FILES
         CountdownOverlay.qml
+        GuestScreens.qml
         GuestWindow.qml
         IdleScreen.qml
         InstantPhoto.qml
@@ -20,6 +21,8 @@ qt_add_qml_module(
         PhoneBlock.qml
         PreviewScreen.qml
         PrintBlock.qml
+        ShotPhoto.qml
+        ShotStack.qml
         ShotStatus.qml
         ShotsTable.qml
         Theme.qml

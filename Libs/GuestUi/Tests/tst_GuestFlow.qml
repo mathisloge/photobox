@@ -1,0 +1,141 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+import Photobox.Bridge
+import Photobox.Guest
+
+TestCase {
+    id: testCase
+    name: "GuestFlow"
+    when: windowShown
+    visible: true
+    width: 800
+    height: 450
+
+    ListModel {
+        id: noSessions
+    }
+
+    // Stands in for the guest view model. GuestViewModel.test.cpp pins these names against the real one.
+    QtObject {
+        id: stubGuest
+        property int screen: GuestViewModel.Idle
+        property bool cameraReady: true
+        property bool paused: false
+        property var sessions: noSessions
+        property var recentShots: []
+        property var stackedShots: []
+        property string eventName: "Anna & Ben"
+        property bool anyBuzzer: false
+        property string previewSource: ""
+        property int countdown: 0
+        property int shot: 0
+        property int shots: 0
+        property bool printOffered: false
+        property int copies: 1
+        property int maxCopies: 1
+        property bool printSent: false
+        property int printConfirmMs: 0
+        property bool phoneOffered: false
+        property string wifiQrSource: ""
+        property string downloadQrSource: ""
+        property string downloadUrl: ""
+
+        function press() {
+        }
+    }
+
+    QtObject {
+        id: stubTheme
+        property color paper: "#f2e9dc"
+        property color ink: "#4a3328"
+        property color accent: "#c2185b"
+        property string titleFamily: ""
+    }
+
+    Component {
+        id: screensComponent
+        GuestScreens {
+            anchors.fill: parent
+            guest: stubGuest
+            theme: stubTheme
+        }
+    }
+
+    function init() {
+        stubGuest.screen = GuestViewModel.Idle;
+        stubGuest.cameraReady = true;
+        stubGuest.countdown = 0;
+    }
+
+    function test_a_session_grows_the_photo_to_full_screen() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const stage = findChild(screens, "liveStage");
+        verify(!stage.fullScreen);
+        stubGuest.screen = GuestViewModel.Countdown;
+        stubGuest.countdown = 3;
+        verify(stage.fullScreen);
+        tryCompare(stage, "covering", true);
+        compare(stage.width, testCase.width);
+        verify(findChild(screens, "countdownOverlay").visible);
+        verify(findChild(screens, "shotStack").visible);
+    }
+
+    function test_the_photo_stays_full_screen_between_shots_data() {
+        return [
+            { tag: "capturing", screen: GuestViewModel.Capturing },
+            { tag: "preview", screen: GuestViewModel.ShotPreview },
+            { tag: "waiting", screen: GuestViewModel.WaitingForPress }
+        ];
+    }
+
+    function test_the_photo_stays_full_screen_between_shots(data) {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const stage = findChild(screens, "liveStage");
+        stubGuest.screen = data.screen;
+        tryCompare(stage, "covering", true);
+        verify(stage.visible);
+        verify(findChild(screens, "shotStack").visible);
+    }
+
+    function test_a_session_that_ends_during_the_move_shows_idle() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const stage = findChild(screens, "liveStage");
+        stubGuest.screen = GuestViewModel.Countdown;
+        stubGuest.countdown = 3;
+        wait(100);
+        stubGuest.screen = GuestViewModel.Idle;
+        compare(stage.fullScreen, false);
+        compare(findChild(screens, "countdownOverlay").visible, false);
+        compare(findChild(screens, "shotStack").visible, false);
+        tryCompare(stage, "rotation", -2.5);
+        verify(stage.width < testCase.width);
+    }
+
+    function test_a_camera_that_goes_away_shows_the_waiting_overlay_over_everything() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        stubGuest.screen = GuestViewModel.Countdown;
+        stubGuest.countdown = 3;
+        stubGuest.screen = GuestViewModel.WaitingForCamera;
+        const overlay = findChild(screens, "waitingOverlay");
+        verify(overlay.visible);
+        compare(screens.children[screens.children.length - 1], overlay);
+        compare(findChild(screens, "countdownOverlay").visible, false);
+        compare(findChild(screens, "shotStack").visible, false);
+    }
+
+    function test_a_box_without_a_camera_says_so_on_the_idle_screen() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        stubGuest.cameraReady = false;
+        verify(findChild(screens, "waitingOverlay").visible);
+        compare(findChild(screens, "sessionRow").visible, false);
+    }
+
+    function test_an_open_admin_menu_hides_the_live_view() {
+        const screens = createTemporaryObject(screensComponent, testCase, { covered: true });
+        compare(findChild(screens, "liveStage").visible, false);
+    }
+}
