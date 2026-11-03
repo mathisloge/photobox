@@ -23,7 +23,7 @@ class CollageError : public std::runtime_error
 /// A place in the template that one photo fills.
 struct CollageSlot
 {
-    /// The id of the slot's <image> element.
+    /// The id of the slot's `<image>` element.
     std::string id;
     /// The slot's size in pixels at print size.
     Size size;
@@ -35,7 +35,7 @@ struct CollageSlot
 /**
  * An Inkscape SVG with photo slots, measured once when it is loaded.
  *
- * A slot is an <image> element with an id and a size. The collage prints at the
+ * A slot is an `<image>` element with an id and a size. The collage prints at the
  * template's physical size at 300 dpi, so a 15 × 10 cm template becomes
  * 1772 × 1181 pixels.
  */

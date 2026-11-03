@@ -10,7 +10,7 @@
 namespace Pbox::Ui
 {
 /**
- * Draws QR codes for QML as image://qr/<id>.
+ * Draws QR codes for QML as `image://qr/<id>`.
  *
  * The id is the code's text as base64url, so any text fits in the image's
  * address. The core makes the code, and this only draws it: one pixel per

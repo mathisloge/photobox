@@ -13,7 +13,7 @@
 namespace Pbox::Ui
 {
 /**
- * Serves the admin's collage preview to QML as image://collage-preview/<n>.
+ * Serves the admin's collage preview to QML as `image://collage-preview/<n>`.
  *
  * It keeps only the newest preview. The number changes with each one, so
  * QML loads it anew. Qt may ask from a loader thread, so access is locked.

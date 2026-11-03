@@ -14,7 +14,7 @@
 namespace Pbox::Ui
 {
 /**
- * Serves capture previews to QML as image://pbox-preview/<id>.
+ * Serves capture previews to QML as `image://pbox-preview/<id>`.
  *
  * It keeps the twelve newest previews, which covers the last shots on the idle
  * screen and the shots and result of a running collage. Shots on the idle

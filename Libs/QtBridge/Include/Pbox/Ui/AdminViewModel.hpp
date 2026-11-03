@@ -155,9 +155,11 @@ class AdminViewModel : public QObject
     /**
      * Copies a file picked in Qt's file dialog to its place, so the settings that name it stay self-contained.
      *
+     * Says imported() or importFailed() once done. A locked menu copies nothing.
+     *
+     * @param file The picked file.
      * @param place 0 for a collage template into the event, 1 for a certificate into the box's data folder, 2 for a
      * font into the event.
-     * Says imported() or importFailed() once done. A locked menu copies nothing.
      */
     Q_INVOKABLE void importFile(const QUrl &file, int place);
     /// Reads the log and the devices' rows again, such as the photos waiting for a storage target.

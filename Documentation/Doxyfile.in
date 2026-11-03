@@ -7,12 +7,14 @@ PROJECT_NUMBER         = @PROJECT_VERSION@
 OUTPUT_DIRECTORY       = "@CMAKE_BINARY_DIR@/docs"
 INPUT                  = "@CMAKE_SOURCE_DIR@/Libs"
 RECURSIVE              = YES
-FILE_PATTERNS          = *.hpp *.cpp *.md
+# Only headers, because they hold the API. The comments in sources are for whoever reads the code there.
+FILE_PATTERNS          = *.hpp *.md
 EXCLUDE_PATTERNS       = */Tests/*
 STRIP_FROM_PATH        = @CMAKE_SOURCE_DIR@
 STRIP_FROM_INC_PATH    = @CMAKE_SOURCE_DIR@/Libs
 EXTRACT_ALL            = NO
 WARN_IF_UNDOCUMENTED   = NO
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
 JAVADOC_AUTOBRIEF      = YES
 GENERATE_HTML          = YES
 GENERATE_LATEX         = NO

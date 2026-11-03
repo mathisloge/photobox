@@ -40,7 +40,10 @@ class CameraPageModel : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged FINAL)
 
   public:
-    /// @param camera The camera's settings, or null for a camera that has none to set.
+    /**
+     * @param camera The camera's settings, or null for a camera that has none to set.
+     * @param parent The QObject that owns this model.
+     */
     explicit CameraPageModel(CameraSettings *camera, QObject *parent = nullptr);
     CameraPageModel(const CameraPageModel &) = delete;
     CameraPageModel &operator=(const CameraPageModel &) = delete;

@@ -31,7 +31,8 @@ std::vector<PrinterQueue> listCupsQueues(std::chrono::milliseconds timeout, std:
  *
  * @param destination A CUPS queue name, or an IPP address for a printer CUPS does not know.
  * @param timeout How long each step may wait on the printer.
- * @returns the sizes, or why the printer could not be asked. A stop ends the wait early and is told as a failure.
+ * @param stop Ends the wait early, which is told as a failure.
+ * @returns the sizes, or why the printer could not be asked.
  */
 std::expected<std::vector<PaperSize>, std::string> listPaperSizes(const std::string &destination,
                                                                   std::chrono::milliseconds timeout,

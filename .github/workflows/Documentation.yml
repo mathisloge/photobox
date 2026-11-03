@@ -24,5 +24,11 @@ jobs:
           path: ~/.cache
           restore-keys: |
             mkdocs-material-
+      - uses: cachix/install-nix-action@v31
+      - name: Build the API documentation
+        run: |
+          nix build .#apiDocs -L
+          cp -rL result Documentation/api
+          chmod -R u+w Documentation/api
       - run: pip install mkdocs-material
       - run: mkdocs gh-deploy --force

@@ -26,6 +26,18 @@
 
       packages = forAllSystems (pkgs: {
         default = pkgs.callPackage ./Nix/photobox.nix { };
+        # Goes through the package's own configure, so there is one way to run Doxygen.
+        apiDocs = (pkgs.callPackage ./Nix/photobox.nix { }).overrideAttrs (old: {
+          pname = "photobox-api-docs";
+          doCheck = false;
+          nativeBuildInputs = old.nativeBuildInputs ++ [
+            pkgs.doxygen
+            pkgs.graphviz
+          ];
+          ninjaFlags = [ "photobox_docs" ];
+          dontWrapQtApps = true;
+          installPhase = "cp -r docs/html $out";
+        });
         inherit (pkgs) stdexec libgphoto2-vcamera;
       });
 
@@ -50,6 +62,7 @@
         in
         {
           photobox = self.packages.${system}.default;
+          apiDocs = self.packages.${system}.apiDocs;
           devShell = self.devShells.${system}.default;
         }
       );
