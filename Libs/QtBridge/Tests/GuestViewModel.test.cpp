@@ -133,6 +133,23 @@ TEST_CASE("startSession from QML reaches the core", "[viewmodel]")
     REQUIRE(f.view_model.screen() == GuestViewModel::Screen::Countdown);
 }
 
+TEST_CASE("a small photo gets a picture of its own size", "[viewmodel]")
+{
+    Pbox::Ui::PreviewImageProvider provider;
+    provider.store(1, Pbox::makeTestPattern({400, 300}, 1));
+    QSize size;
+
+    // Large enough to cover the place, so a photo that crops loses no sharpness.
+    const auto small = provider.requestImage(QStringLiteral("1"), &size, QSize{100, 100});
+    REQUIRE(small.size() == QSize{133, 100});
+    REQUIRE(size == QSize{400, 300});
+
+    REQUIRE(provider.requestImage(QStringLiteral("1"), &size, {}).size() == QSize{400, 300});
+    // Nothing is blown up, because that only costs memory.
+    REQUIRE(provider.requestImage(QStringLiteral("1"), &size, QSize{800, 600}).size() == QSize{400, 300});
+    REQUIRE(provider.requestImage(QStringLiteral("1"), &size, QSize{0, 100}).size() == QSize{400, 300});
+}
+
 TEST_CASE("twelve previews stay available", "[viewmodel]")
 {
     Pbox::Ui::PreviewImageProvider provider;
@@ -569,10 +586,10 @@ TEST_CASE("the real model has the names the guest screens use", "[guest]")
 {
     const auto &meta = Pbox::Ui::GuestViewModel::staticMetaObject;
     for (const auto *name :
-         {"screen",       "cameraReady",      "paused",        "sessions",  "recentShots",    "stackedShots",
-          "eventName",    "anyBuzzer",        "previewSource", "countdown", "shot",           "shots",
-          "printOffered", "copies",           "maxCopies",     "printSent", "printConfirmMs", "phoneOffered",
-          "wifiQrSource", "downloadQrSource", "downloadUrl"})
+         {"screen",         "cameraReady",   "paused",       "sessions",         "recentShots",   "stackedShots",
+          "slotBoxes",      "collageAspect", "eventName",    "anyBuzzer",        "previewSource", "countdown",
+          "shot",           "shots",         "printOffered", "copies",           "maxCopies",     "printSent",
+          "printConfirmMs", "phoneOffered",  "wifiQrSource", "downloadQrSource", "downloadUrl"})
     {
         CAPTURE(name);
         REQUIRE(meta.indexOfProperty(name) >= 0);

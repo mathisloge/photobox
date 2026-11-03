@@ -19,6 +19,7 @@ Item {
     signal sessionRequested(string sessionId)
 
     readonly property bool presenting: guest.screen === GuestViewModel.Presentation
+    readonly property bool assembling: guest.screen === GuestViewModel.Processing
     readonly property bool offeringPrints: presenting && guest.printOffered
     readonly property bool offeringPhone: presenting && guest.phoneOffered
     // The counter belongs to taking photos, not to the finished result.
@@ -37,11 +38,13 @@ Item {
         fullScreen: root.guest.screen !== GuestViewModel.Idle
         acceptsInput: root.guest.screen === GuestViewModel.Idle && root.guest.cameraReady
         paused: root.guest.paused
-        visible: !root.presenting && !root.covered
+        // The sheet covers the live view while the box needs its strength for the collage.
+        visible: !root.presenting && !root.assembling && !root.covered
         onSessionRequested: sessionId => root.sessionRequested(sessionId)
     }
 
     ShotStack {
+        id: shotStack
         objectName: "shotStack"
         anchors.fill: parent
         visible: root.taking
@@ -63,7 +66,7 @@ Item {
         anchors.bottom: parent.bottom
         // The blocks take the right third while either of them shows.
         width: root.offeringPrints || root.offeringPhone ? parent.width * 2 / 3 : parent.width
-        source: root.guest.previewSource
+        source: root.presenting ? root.guest.previewSource : ""
         visible: root.presenting
     }
 
@@ -105,12 +108,15 @@ Item {
         waiting: root.guest.screen === GuestViewModel.WaitingForPress
     }
 
-    Label {
-        anchors.centerIn: parent
-        visible: root.guest.screen === GuestViewModel.Processing
-        text: qsTr("Deine Collage entsteht …")
-        color: "white"
-        font.pixelSize: 64
+    CollageAssembly {
+        objectName: "collageAssembly"
+        anchors.fill: parent
+        visible: root.assembling
+        theme: root.theme
+        shots: root.guest.stackedShots
+        slotBoxes: root.guest.slotBoxes
+        aspect: root.guest.collageAspect
+        flightStart: shotStack.place
     }
 
     // Guests without a buzzer tap anywhere for the next photo.

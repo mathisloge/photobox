@@ -58,10 +58,11 @@ TestCase {
         compare(lying(stack).length, 0);
         stack.big = "";
         // It shows on every frame of the flight and lands without a gap.
-        while (stack.inTheAir) {
+        for (let frame = 0; stack.inTheAir && frame < 300; ++frame) {
             verify(big.visible);
             wait(16);
         }
+        verify(!stack.inTheAir);
         verify(big.width < testCase.width / 4);
         compare(big.visible, false);
         compare(lying(stack).length, 1);

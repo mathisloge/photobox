@@ -16,10 +16,8 @@ Item {
     readonly property bool inTheAir: big !== "" || landing.running
     readonly property var tilts: [-8, 5, -3, 7]
 
-    readonly property real stackX: width * 0.8
-    readonly property real stackY: height * 0.6
-    readonly property real stackWidth: width * 0.15
-    readonly property real stackHeight: height * 0.32
+    // Where the photos lie, for those that fly on from here.
+    readonly property rect place: Qt.rect(width * 0.8, height * 0.6, width * 0.15, height * 0.32)
 
     // Each shot keeps its own tilt while newer ones land on it.
     function tiltOf(shot: string): real {
@@ -40,10 +38,10 @@ Item {
             source: modelData
             // More than four would only hide each other, and the photo in the air has not landed yet.
             visible: loaded && index >= root.shots.length - 4 && !(root.inTheAir && modelData === newest.source)
-            x: root.stackX
-            y: root.stackY
-            width: root.stackWidth
-            height: root.stackHeight
+            x: root.place.x
+            y: root.place.y
+            width: root.place.width
+            height: root.place.height
             rotation: root.tiltOf(modelData)
         }
     }
@@ -51,10 +49,10 @@ Item {
     ShotPhoto {
         id: newest
         objectName: "bigPhoto"
-        x: root.stackX
-        y: root.stackY
-        width: root.stackWidth
-        height: root.stackHeight
+        x: root.place.x
+        y: root.place.y
+        width: root.place.width
+        height: root.place.height
         rotation: root.tiltOf(source)
         visible: root.inTheAir && loaded
         decodeWidth: root.width * 0.6

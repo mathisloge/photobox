@@ -59,7 +59,7 @@ void PreviewImageProvider::keepForTable(std::vector<std::uint64_t> ids)
     table_ = std::move(ids);
 }
 
-QImage PreviewImageProvider::requestImage(const QString &id, QSize *size, const QSize & /*requested_size*/)
+QImage PreviewImageProvider::requestImage(const QString &id, QSize *size, const QSize &requested_size)
 {
     bool valid{false};
     const auto key = id.toULongLong(&valid);
@@ -75,6 +75,16 @@ QImage PreviewImageProvider::requestImage(const QString &id, QSize *size, const 
     if (size != nullptr)
     {
         *size = image.size();
+    }
+    if (requested_size.isEmpty())
+    {
+        return image;
+    }
+    // Small photos on the screen need no full-size texture. Covering the place keeps a cropped photo sharp.
+    if (const auto covering = image.size().scaled(requested_size, Qt::KeepAspectRatioByExpanding);
+        covering.width() < image.width())
+    {
+        return image.scaled(covering, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
     return image;
 }

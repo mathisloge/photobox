@@ -18,19 +18,9 @@ Item {
     readonly property real edge: width * 0.06 * framed
     readonly property real chin: width * 0.16 * framed
 
-    Rectangle {
-        y: root.height * 0.012
-        width: root.width
-        height: root.height
-        visible: root.framed > 0
-        antialiasing: true
-        color: "#333a2216"
-    }
-
-    Rectangle {
+    PaperSheet {
         anchors.fill: parent
-        antialiasing: true
-        color: "#fffdf8"
+        shadowed: root.framed > 0
     }
 
     Item {

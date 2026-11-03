@@ -30,6 +30,8 @@ TestCase {
         property var stackedShots: []
         property string eventName: "Anna & Ben"
         property bool anyBuzzer: false
+        property var slotBoxes: []
+        property real collageAspect: 0
         property string previewSource: ""
         property int countdown: 0
         property int shot: 0
@@ -66,6 +68,8 @@ TestCase {
     }
 
     function init() {
+        stubGuest.previewSource = "";
+        stubGuest.stackedShots = [];
         stubGuest.screen = GuestViewModel.Idle;
         stubGuest.cameraReady = true;
         stubGuest.countdown = 0;
@@ -132,6 +136,49 @@ TestCase {
         stubGuest.cameraReady = false;
         verify(findChild(screens, "waitingOverlay").visible);
         compare(findChild(screens, "sessionRow").visible, false);
+    }
+
+    function test_a_photo_in_the_air_is_gone_from_the_next_screen_data() {
+        return [
+            { tag: "the session ended", screen: GuestViewModel.Idle },
+            { tag: "the camera went away", screen: GuestViewModel.WaitingForCamera }
+        ];
+    }
+
+    function test_a_photo_in_the_air_is_gone_from_the_next_screen(data) {
+        const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
+        const screens = createTemporaryObject(screensComponent, testCase);
+        stubGuest.stackedShots = [pixel];
+        stubGuest.previewSource = pixel;
+        stubGuest.screen = GuestViewModel.ShotPreview;
+        const big = findChild(screens, "bigPhoto");
+        tryCompare(big, "visible", true);
+        stubGuest.previewSource = "";
+        stubGuest.screen = data.screen;
+        compare(big.visible, false);
+        compare(findChild(screens, "shotStack").visible, false);
+    }
+
+    function test_the_collage_assembles_on_paper_and_gives_way_to_the_result() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const assembly = findChild(screens, "collageAssembly");
+        compare(assembly.visible, false);
+        stubGuest.screen = GuestViewModel.Processing;
+        verify(assembly.visible);
+        compare(findChild(screens, "liveStage").visible, false);
+        compare(findChild(screens, "shotStack").visible, false);
+        stubGuest.screen = GuestViewModel.Presentation;
+        compare(assembly.visible, false);
+    }
+
+    function test_a_session_that_fails_during_the_assembly_shows_idle() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const stage = findChild(screens, "liveStage");
+        stubGuest.screen = GuestViewModel.Processing;
+        stubGuest.screen = GuestViewModel.Idle;
+        compare(findChild(screens, "collageAssembly").visible, false);
+        verify(stage.visible);
+        tryCompare(stage, "rotation", -2.5);
     }
 
     function test_an_open_admin_menu_hides_the_live_view() {
