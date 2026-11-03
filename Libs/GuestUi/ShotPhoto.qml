@@ -25,9 +25,8 @@ InstantPhoto {
         anchors.fill: parent
         source: root.source
         asynchronous: true
+        // Qt only draws the part that fits, so no clip is needed, which would be costly when tilted.
         fillMode: Image.PreserveAspectCrop
-        clip: true
-        antialiasing: true
         sourceSize.width: root.decodeWidth
         sourceSize.height: root.decodeHeight
     }

@@ -23,6 +23,7 @@ Item {
     readonly property size pictureSize: Qt.size(picture.width, picture.height)
 
     PaperSheet {
+        id: frame
         anchors.fill: parent
         shadowed: root.framed > 0
     }
@@ -32,6 +33,18 @@ Item {
         anchors.fill: parent
         anchors.margins: root.edge
         anchors.bottomMargin: root.chin
+    }
+
+    // Video and pictures have hard edges when tilted, so the frame's smooth edge lies over them.
+    Rectangle {
+        objectName: "pictureEdge"
+        anchors.fill: picture
+        anchors.margins: -1
+        visible: root.framed > 0
+        antialiasing: true
+        color: "transparent"
+        border.width: 2
+        border.color: frame.color
     }
 
     Text {
