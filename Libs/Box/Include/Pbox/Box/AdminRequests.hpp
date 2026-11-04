@@ -76,7 +76,10 @@ struct AdminRequestsOptions
 class AdminRequests
 {
   public:
-    /// @param fonts Learns the fonts the admin picks. It must outlive this object.
+    /**
+     * @param options What the requests work with.
+     * @param fonts Learns the fonts the admin picks. It must outlive this object.
+     */
     AdminRequests(AdminRequestsOptions options, EventFonts &fonts);
     AdminRequests(const AdminRequests &) = delete;
     AdminRequests &operator=(const AdminRequests &) = delete;
@@ -111,6 +114,7 @@ class AdminRequests
   private:
     AdminRequestsOptions options_;
     EventFonts &fonts_;
+    // Ends a listing that waits on a slow answer, as soon as a shutdown is asked for.
     std::stop_source listing_stop_;
     exec::async_scope scope_;
 };

@@ -251,6 +251,7 @@ TEST_CASE("a printer list that fails says so", "[admin][box][printer]")
 TEST_CASE("a printer list still queued at shutdown lets the model go", "[admin][box][printer]")
 {
     AdminRig f;
+    f.rig.fakes.queues = {{.name = "selphy", .description = "Canon SELPHY CP1500", .is_default = true}};
     auto &box = *f.admin.box();
     box.refreshPrinters();
     // Not settled, so the listing is still queued when the box shuts down.
