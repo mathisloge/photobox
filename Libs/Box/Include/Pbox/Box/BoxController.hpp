@@ -5,14 +5,12 @@
 #pragma once
 #include <atomic>
 #include <chrono>
-#include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
-#include <set>
-#include <stop_token>
 #include <string>
 #include <vector>
 #include <Pbox/Core/Camera.hpp>
@@ -29,7 +27,6 @@
 #include "DeviceStatusBoard.hpp"
 #include "Devices.hpp"
 #include "EventFonts.hpp"
-#include "FileImport.hpp"
 
 namespace Pbox
 {
@@ -91,6 +88,10 @@ using ApplySender = exec::any_sender<
  * ones, so they never share a port or a folder. Only one change runs at a
  * time, and one asked for meanwhile is refused, because the admin shows that
  * it is busy.
+ *
+ * The admin's other needs have their own classes, which live here so they share
+ * the box's lifetime: deviceStatus() for the status page and adminRequests() for
+ * what the pages ask of the box.
  */
 class BoxController
 {

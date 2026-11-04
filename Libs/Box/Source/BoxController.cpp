@@ -6,16 +6,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
-#include <format>
 #include <iterator>
-#include <system_error>
+#include <stop_token>
 #include <utility>
-#include <Pbox/Collage/CollageFonts.hpp>
-#include <Pbox/Collage/CollageTemplate.hpp>
-#include <Pbox/Collage/Render.hpp>
 #include <Pbox/Devices/Cups/Queues.hpp>
-#include <Pbox/Imaging/Jpeg.hpp>
-#include <Pbox/Imaging/TestPattern.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Storage/EventStorage.hpp>
 
