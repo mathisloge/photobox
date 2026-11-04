@@ -27,6 +27,7 @@
 #include <exec/task.hpp>
 #include "DeviceStatusBoard.hpp"
 #include "Devices.hpp"
+#include "EventFonts.hpp"
 #include "FileImport.hpp"
 
 namespace Pbox
@@ -221,8 +222,6 @@ class BoxController
     void forgetInOpenEvent();
     exec::task<void> shutDownAll();
     DeviceContext context() const;
-    /// Makes the current event's fonts known to collage renders. A file that is no font only costs a line in the log.
-    void loadEventFonts();
     /// The event as the core runs it, with the Wi-Fi text of these devices.
     PreparedEvent prepare(const BuiltDevices &devices) const;
     void connectPresses(BuiltDevices &devices);
@@ -240,8 +239,7 @@ class BoxController
     std::map<std::string, std::string> buzzer_sessions_;
     // The targets a saved box removed, until the storage that holds their uploads has stopped.
     std::vector<std::string> forget_targets_;
-    // lunasvg cannot forget a font, so a font it already got must not be added again with every change of devices.
-    std::set<std::filesystem::path> known_fonts_;
+    EventFonts fonts_;
     bool busy_{false};
     std::optional<Photobox> photobox_;
     mutable std::mutex snapshot_mutex_;

@@ -61,7 +61,7 @@ BoxController::BoxController(BoxControllerOptions options)
         LOG_WARNING(logger_box(), "Settings: {}", describe(problem));
     }
     LOG_INFO(logger_box(), "Running the event '{}'", store_.currentEventId());
-    loadEventFonts();
+    fonts_.load(store_.eventFolder());
     devices_ = options_.build_devices(context());
     try
     {
@@ -318,7 +318,7 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
         co_return std::nullopt;
     }
     // The event may be another one by now.
-    loadEventFonts();
+    fonts_.load(store_.eventFolder());
     try
     {
         devices_ = options_.build_devices(context());
@@ -426,14 +426,13 @@ ImportSender BoxController::importFile(std::filesystem::path source, ImportPlace
             {
                 // Refused here, so the admin never reports a font that would draw nothing.
                 const auto copy = base / folder_name / *imported;
-                if (const auto family = registerCollageFont(copy); not family)
+                if (const auto family = fonts_.add(copy); not family)
                 {
                     LOG_WARNING(logger_box(), "A picked font was refused: {}", family.error());
                     std::error_code error;
                     std::filesystem::remove(copy, error);
                     return std::unexpected(family.error());
                 }
-                known_fonts_.insert(copy);
             }
             return folder_name / *imported;
         }));
@@ -484,36 +483,6 @@ DeviceContext BoxController::context() const
             .printer_thread = options_.printer_thread,
             .storage_thread = options_.storage_thread,
             .data_folder = options_.data_folder};
-}
-
-void BoxController::loadEventFonts()
-{
-    // A folder that cannot be listed is the same as an empty one, because a font must never hold up the box.
-    std::error_code error;
-    std::vector<std::filesystem::path> files;
-    for (std::filesystem::directory_iterator file{store_.eventFolder() / "fonts", error}, end;
-         not error and file != end;
-         file.increment(error))
-    {
-        files.push_back(file->path());
-    }
-    // Which file wins when two bring the same family must not depend on the folder's order.
-    std::ranges::sort(files);
-    for (const auto &file : files)
-    {
-        if (not known_fonts_.insert(file).second)
-        {
-            continue;
-        }
-        if (const auto family = registerCollageFont(file); family)
-        {
-            LOG_INFO(logger_box(), "Collages know the font '{}'", *family);
-        }
-        else
-        {
-            LOG_WARNING(logger_box(), "A font was left out: {}", family.error());
-        }
-    }
 }
 
 PreparedEvent BoxController::prepare(const BuiltDevices &devices) const

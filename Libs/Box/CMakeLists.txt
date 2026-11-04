@@ -17,11 +17,13 @@ target_sources(
                 Include/Pbox/Box/Devices.hpp
                 Include/Pbox/Box/DeviceStatus.hpp
                 Include/Pbox/Box/DeviceStatusBoard.hpp
+                Include/Pbox/Box/EventFonts.hpp
                 Include/Pbox/Box/FileImport.hpp
     PRIVATE
         Source/BoxController.cpp
         Source/Devices.cpp
         Source/DeviceStatusBoard.cpp
+        Source/EventFonts.cpp
         Source/FileImport.cpp
         Source/Peripherals.cpp
         Source/Peripherals.hpp
@@ -49,6 +51,7 @@ photobox_add_tests(
     SOURCES
         Tests/BoxController.test.cpp
         Tests/DeviceStatusBoard.test.cpp
+        Tests/EventFonts.test.cpp
         Tests/FakeDevices.hpp
         Tests/FileImport.test.cpp
         Tests/Peripherals.test.cpp

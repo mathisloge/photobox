@@ -30,6 +30,7 @@ class PhotoStorage;
 class DeviceStatusBoard
 {
   public:
+    /// Starts with the camera's row alone.
     DeviceStatusBoard();
 
     /// A change in the waiting photos says nothing, so a page reads this now and then as well. Safe from any thread.
