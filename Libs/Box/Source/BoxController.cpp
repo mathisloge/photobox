@@ -69,29 +69,15 @@ BoxController::BoxController(BoxControllerOptions options)
         warnUnknownTriggers(prepared.config, devices_);
         giveCameraItsValues();
         buzzer_sessions_ = prepared.config.buzzers;
-        rows_.push_back({.name = "camera", .kind = DeviceKind::Camera});
-        followStatusOf(devices_);
+        device_status_.follow(devices_, store_.box());
         photobox_.emplace(options_.runtime,
                           PhotoboxDevices{.camera = options_.camera,
                                           .services = devices_.services(buzzer_sessions_),
                                           .wall_clock = options_.wall_clock},
                           std::move(prepared.config));
         // The camera's health is the box's to know, so its row follows the box.
-        photobox_->addObserver([this](const GuestState &state) {
-            bool changed{false};
-            {
-                const std::scoped_lock lock{status_mutex_};
-                if (rows_.front().health != state.camera_health)
-                {
-                    rows_.front().health = state.camera_health;
-                    changed = true;
-                }
-            }
-            if (changed)
-            {
-                statusChanged();
-            }
-        });
+        photobox_->addObserver(
+            [this](const GuestState &state) { device_status_.setCameraHealth(state.camera_health); });
         connectPresses(devices_);
         publishSnapshot(std::move(prepared.problems));
     }
@@ -127,6 +113,11 @@ SettingsSnapshot BoxController::snapshot() const
 {
     const std::scoped_lock lock{snapshot_mutex_};
     return snapshot_;
+}
+
+DeviceStatusBoard &BoxController::deviceStatus()
+{
+    return device_status_;
 }
 
 ApplySender BoxController::applyEvent(EventSettings event, BrokenFile broken)
@@ -315,7 +306,7 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
         co_return std::nullopt;
     }
     cutPresses(devices_);
-    forgetDeviceRows();
+    device_status_.forget();
     // Nobody may cut this short, because a device must never be dropped without its shutdown.
     co_await stdexec::write_env(shutDownDevices(std::exchange(devices_, BuiltDevices{})),
                                 stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
@@ -331,7 +322,7 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     try
     {
         devices_ = options_.build_devices(context());
-        followStatusOf(devices_);
+        device_status_.follow(devices_, store_.box());
         auto prepared = prepare(devices_);
         warnUnknownTriggers(prepared.config, devices_);
         auto buzzers = prepared.config.buzzers;
@@ -474,7 +465,7 @@ exec::task<void> BoxController::shutDownAll()
     stopping_ = true;
     cutPresses(devices_);
     // The devices are about to stop, so the status page must not read them any more.
-    forgetDeviceRows();
+    device_status_.forget();
     co_await photobox_->shutdown();
     // A change that waited for the box ended with it, so the scope empties now.
     scope_.request_stop();
@@ -590,35 +581,6 @@ void BoxController::giveCameraItsValues()
     }
 }
 
-std::vector<DeviceStatus> BoxController::status() const
-{
-    const std::scoped_lock lock{status_mutex_};
-    auto rows = rows_;
-    if (storage_for_status_ != nullptr)
-    {
-        const auto backlog = storage_for_status_->backlog();
-        for (auto &row : rows)
-        {
-            const auto waiting = backlog.find(row.name);
-            if (row.kind == DeviceKind::StorageTarget and waiting != backlog.end() and waiting->second > 0)
-            {
-                row.detail = std::format("{} Fotos warten", waiting->second);
-                row.waiting = waiting->second;
-            }
-        }
-        // The camera keeps no copy, so this is the one thing an operator must not miss.
-        if (storage_for_status_->savesFailing())
-        {
-            rows.push_back({.name = "Event-Ordner",
-                            .kind = DeviceKind::LocalFolder,
-                            .health = DeviceHealth::Error,
-                            .detail = "Das neueste Foto wurde nicht gespeichert. Ist der Speicher voll oder der "
-                                      "USB-Stick weg?"});
-        }
-    }
-    return rows;
-}
-
 namespace
 {
 constexpr int kPreviewLongestSide{800};
@@ -683,121 +645,6 @@ PreviewSender BoxController::previewCollage(CollageSettings collage)
 CameraSettings *BoxController::cameraSettings() const
 {
     return options_.camera_settings;
-}
-
-void BoxController::resend(std::string target_id)
-{
-    // The rows' lock also guards the storage's lifetime, because it is let go of before the storage stops.
-    const std::scoped_lock lock{status_mutex_};
-    if (storage_for_status_ != nullptr)
-    {
-        storage_for_status_->resend(std::move(target_id));
-    }
-}
-
-void BoxController::setStatusObserver(std::move_only_function<void()> changed)
-{
-    const std::scoped_lock lock{status_observer_mutex_};
-    status_observer_ = std::move(changed);
-}
-
-void BoxController::followStatusOf(BuiltDevices &devices)
-{
-    std::uint64_t generation{0};
-    {
-        const std::scoped_lock lock{status_mutex_};
-        generation = ++rows_generation_;
-        rows_.resize(1);
-        const auto &box = store_.box();
-        if (devices.printer != nullptr)
-        {
-            rows_.push_back({.name = "printer", .kind = DeviceKind::Printer});
-        }
-        for (const auto &target : box.storage)
-        {
-            const bool left_out = std::ranges::any_of(devices.left_out, [&](const DeviceStatus &row) {
-                return row.kind == DeviceKind::StorageTarget and row.name == target.id;
-            });
-            if (not left_out)
-            {
-                rows_.push_back({.name = target.id, .kind = DeviceKind::StorageTarget, .health = DeviceHealth::Ok});
-            }
-        }
-        if (devices.share != nullptr and box.phone_download.has_value())
-        {
-            rows_.push_back({.name = "phone_download",
-                             .kind = DeviceKind::PhoneDownload,
-                             .health = DeviceHealth::Ok,
-                             .detail = box.phone_download->address});
-        }
-        for (const auto &[id, buzzer] : devices.buzzers)
-        {
-            rows_.push_back({.name = id, .kind = DeviceKind::Buzzer});
-        }
-        if (devices.camera_light != nullptr)
-        {
-            rows_.push_back({.name = devices.camera_light_id, .kind = DeviceKind::CameraLight});
-        }
-        std::ranges::copy(devices.left_out, std::back_inserter(rows_));
-        storage_for_status_ = devices.storage.get();
-    }
-    // Each device reports its current health at once and then every change, from its own thread.
-    if (devices.printer != nullptr)
-    {
-        devices.printer->setHealthObserver(
-            [this, generation](DeviceHealth health) { setHealth(generation, "printer", DeviceKind::Printer, health); });
-    }
-    for (auto &[id, buzzer] : devices.buzzers)
-    {
-        buzzer->setHealthObserver(
-            [this, generation, id](DeviceHealth health) { setHealth(generation, id, DeviceKind::Buzzer, health); });
-    }
-    if (devices.camera_light != nullptr)
-    {
-        devices.camera_light->setHealthObserver([this, generation, id = devices.camera_light_id](DeviceHealth health) {
-            setHealth(generation, id, DeviceKind::CameraLight, health);
-        });
-    }
-    statusChanged();
-}
-
-void BoxController::forgetDeviceRows()
-{
-    {
-        const std::scoped_lock lock{status_mutex_};
-        ++rows_generation_;
-        rows_.resize(1);
-        storage_for_status_ = nullptr;
-    }
-    statusChanged();
-}
-
-void BoxController::setHealth(std::uint64_t generation, const std::string &name, DeviceKind kind, DeviceHealth health)
-{
-    {
-        const std::scoped_lock lock{status_mutex_};
-        if (generation != rows_generation_)
-        {
-            return;
-        }
-        const auto row = std::ranges::find_if(
-            rows_, [&](const DeviceStatus &entry) { return entry.kind == kind and entry.name == name; });
-        if (row == rows_.end() or row->health == health)
-        {
-            return;
-        }
-        row->health = health;
-    }
-    statusChanged();
-}
-
-void BoxController::statusChanged()
-{
-    const std::scoped_lock lock{status_observer_mutex_};
-    if (status_observer_)
-    {
-        status_observer_();
-    }
 }
 
 void BoxController::publishSnapshot(std::vector<SettingsProblem> problems)

@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <Pbox/Box/BoxController.hpp>
+#include <Pbox/Box/DeviceStatusBoard.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -41,7 +41,7 @@ class StorageTargetModel : public QAbstractListModel
         SavedRole,
     };
 
-    explicit StorageTargetModel(BoxController &controller, QObject *parent = nullptr);
+    explicit StorageTargetModel(DeviceStatusBoard &status, QObject *parent = nullptr);
 
     /// Takes the saved targets, which all keep their ids from now on.
     void setTargets(std::vector<StorageTargetSettings> targets);
@@ -63,7 +63,7 @@ class StorageTargetModel : public QAbstractListModel
   private:
     bool taken(std::string_view id) const;
 
-    BoxController &controller_;
+    DeviceStatusBoard &status_;
     std::vector<StorageTargetSettings> targets_;
     std::set<std::string, std::less<>> saved_ids_;
 };

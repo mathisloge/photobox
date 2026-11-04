@@ -23,9 +23,9 @@ bool changeText(std::string &text, std::string wanted)
 }
 } // namespace
 
-StorageTargetModel::StorageTargetModel(BoxController &controller, QObject *parent)
+StorageTargetModel::StorageTargetModel(DeviceStatusBoard &status, QObject *parent)
     : QAbstractListModel{parent}
-    , controller_{controller}
+    , status_{status}
 {}
 
 void StorageTargetModel::setTargets(std::vector<StorageTargetSettings> targets)
@@ -85,7 +85,7 @@ void StorageTargetModel::resend(int row)
     const auto &id = targets_[static_cast<std::size_t>(row)].id;
     if (saved_ids_.contains(id))
     {
-        controller_.resend(id);
+        status_.resend(id);
     }
 }
 

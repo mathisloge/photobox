@@ -108,8 +108,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     idle_.setInterval(idle_timeout);
     connect(&idle_, &QTimer::timeout, this, &AdminViewModel::lock);
     // Late reports after this view model is gone are dropped by the dispatcher.
-    controller_.setStatusObserver(
-        [dispatcher = dispatcher_, this] { dispatcher.post([this] { status_.setRows(controller_.status()); }); });
+    controller_.deviceStatus().setObserver([dispatcher = dispatcher_, this] {
+        dispatcher.post([this] { status_.setRows(controller_.deviceStatus().rows()); });
+    });
     controller_.photobox().addObserver([dispatcher = dispatcher_, this](const GuestState &state) {
         dispatcher.post([this, paused = state.paused, health = state.camera_health] {
             setPaused(paused);
@@ -146,13 +147,13 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     };
     connect(box_.storage(), &QAbstractItemModel::rowsInserted, this, forget_target_problems);
     connect(box_.storage(), &QAbstractItemModel::rowsRemoved, this, forget_target_problems);
-    status_.setRows(controller_.status());
+    status_.setRows(controller_.deviceStatus().rows());
     reload();
 }
 
 AdminViewModel::~AdminViewModel()
 {
-    controller_.setStatusObserver({});
+    controller_.deviceStatus().setObserver({});
     // The controller completes every change it still had once it shut down.
     stdexec::sync_wait(scope_.on_empty());
 }
@@ -506,7 +507,7 @@ QUrl AdminViewModel::stickFolder() const
 void AdminViewModel::refreshLog()
 {
     // The waiting photos change without a report, so their rows are read again with the log.
-    status_.setRows(controller_.status());
+    status_.setRows(controller_.deviceStatus().rows());
     QStringList lines;
     for (const auto &line : recentLogLines())
     {

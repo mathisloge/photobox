@@ -17,7 +17,7 @@ AdminBoxModel::AdminBoxModel(BoxController &controller, QObject *parent)
     , controller_{controller}
     , dispatcher_{this}
     , esphome_{this}
-    , storage_{controller, this}
+    , storage_{controller.deviceStatus(), this}
 {
     const auto edited = [this] {
         followBuzzers();

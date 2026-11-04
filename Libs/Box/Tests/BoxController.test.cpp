@@ -262,7 +262,7 @@ TEST_CASE("the status lists every device", "[box][status]")
                                     R"({"phone_download": {"address": "http://192.168.4.1:8080", "port": 8080}})");
                       },
                       {"button-1"}};
-    const auto rows = rig.controller.status();
+    const auto rows = rig.controller.deviceStatus().rows();
     REQUIRE(rows == std::vector<Pbox::DeviceStatus>{
                         {.name = "camera", .kind = Pbox::DeviceKind::Camera, .health = Pbox::DeviceHealth::Ok},
                         {.name = "printer", .kind = Pbox::DeviceKind::Printer, .health = Pbox::DeviceHealth::Ok},
@@ -277,10 +277,10 @@ TEST_CASE("a printer's health reaches the status", "[box][status]")
 {
     ControllerRig rig;
     int changes{0};
-    rig.controller.setStatusObserver([&changes] { ++changes; });
+    rig.controller.deviceStatus().setObserver([&changes] { ++changes; });
     rig.fakes.built.front().printer->setHealth(Pbox::DeviceHealth::Error);
     REQUIRE(changes == 1);
-    const auto rows = rig.controller.status();
+    const auto rows = rig.controller.deviceStatus().rows();
     REQUIRE(rows[1].kind == Pbox::DeviceKind::Printer);
     REQUIRE(rows[1].health == Pbox::DeviceHealth::Error);
 }
@@ -293,7 +293,7 @@ TEST_CASE("waiting photos show as detail", "[box][status]")
             R"({"storage": [{"id": "cloud", "webdav": {"url": "https://cloud.example.org/dav", "user": "box", "password": "x"}}]})");
     }};
     rig.fakes.backlog = {{"cloud", 2}};
-    const auto rows = rig.controller.status();
+    const auto rows = rig.controller.deviceStatus().rows();
     const auto cloud = std::ranges::find(rows, std::string{"cloud"}, &Pbox::DeviceStatus::name);
     REQUIRE(cloud != rows.end());
     REQUIRE(cloud->kind == Pbox::DeviceKind::StorageTarget);
@@ -399,11 +399,11 @@ TEST_CASE("a target that stays and a box that is refused keep their uploads", "[
 TEST_CASE("resend asks the storage for that target", "[box][storage]")
 {
     ControllerRig rig{withTwoTargets};
-    rig.controller.resend("nas");
+    rig.controller.deviceStatus().resend("nas");
     REQUIRE(rig.fakes.resent == std::vector<std::string>{"nas"});
     rig.shutDown();
     // The storage is gone by now, so this must not reach it.
-    rig.controller.resend("cloud");
+    rig.controller.deviceStatus().resend("cloud");
     REQUIRE(rig.fakes.resent == std::vector<std::string>{"nas"});
 }
 
@@ -417,7 +417,7 @@ TEST_CASE("a device left out shows why", "[box][status]")
     auto box = rig.controller.snapshot().box;
     box.developer_mode = true;
     REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
-    const auto rows = rig.controller.status();
+    const auto rows = rig.controller.deviceStatus().rows();
     REQUIRE(rows.back() == rig.fakes.left_out.front());
 }
 
@@ -426,7 +426,7 @@ TEST_CASE("the camera row follows the camera", "[box][status]")
     ControllerRig rig;
     rig.camera.setHealth(Pbox::DeviceHealth::Connecting);
     rig.settle();
-    REQUIRE(rig.controller.status().front().health == Pbox::DeviceHealth::Connecting);
+    REQUIRE(rig.controller.deviceStatus().rows().front().health == Pbox::DeviceHealth::Connecting);
 }
 
 TEST_CASE("the status is safe after shutdown", "[box][status]")
@@ -439,7 +439,7 @@ TEST_CASE("the status is safe after shutdown", "[box][status]")
     rig.fakes.backlog = {{"cloud", 2}};
     rig.shutDown();
     // Only the camera's row is left, and nothing reads the stopped storage.
-    REQUIRE(rig.controller.status().size() == 1);
+    REQUIRE(rig.controller.deviceStatus().rows().size() == 1);
 }
 
 namespace
@@ -579,13 +579,14 @@ TEST_CASE("a failed save shows on the status page", "[box]")
 {
     ControllerRig rig;
     const auto localRows = [&] {
-        return std::ranges::count(rig.controller.status(), Pbox::DeviceKind::LocalFolder, &Pbox::DeviceStatus::kind);
+        return std::ranges::count(
+            rig.controller.deviceStatus().rows(), Pbox::DeviceKind::LocalFolder, &Pbox::DeviceStatus::kind);
     };
     REQUIRE(localRows() == 0);
 
     rig.fakes.saves_failing = true;
     REQUIRE(localRows() == 1);
-    const auto rows = rig.controller.status();
+    const auto rows = rig.controller.deviceStatus().rows();
     const auto row = std::ranges::find(rows, Pbox::DeviceKind::LocalFolder, &Pbox::DeviceStatus::kind);
     REQUIRE(row->health == Pbox::DeviceHealth::Error);
     REQUIRE_FALSE(row->detail.empty());
