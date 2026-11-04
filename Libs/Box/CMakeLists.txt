@@ -13,6 +13,7 @@ target_sources(
             TYPE HEADERS
             BASE_DIRS Include
             FILES
+                Include/Pbox/Box/AdminRequests.hpp
                 Include/Pbox/Box/BoxController.hpp
                 Include/Pbox/Box/Devices.hpp
                 Include/Pbox/Box/DeviceStatus.hpp
@@ -20,6 +21,7 @@ target_sources(
                 Include/Pbox/Box/EventFonts.hpp
                 Include/Pbox/Box/FileImport.hpp
     PRIVATE
+        Source/AdminRequests.cpp
         Source/BoxController.cpp
         Source/Devices.cpp
         Source/DeviceStatusBoard.cpp
@@ -49,6 +51,7 @@ target_link_libraries(
 photobox_add_tests(
     BoxTests
     SOURCES
+        Tests/AdminRequests.test.cpp
         Tests/BoxController.test.cpp
         Tests/DeviceStatusBoard.test.cpp
         Tests/EventFonts.test.cpp

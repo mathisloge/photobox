@@ -248,6 +248,19 @@ TEST_CASE("a printer list that fails says so", "[admin][box][printer]")
     REQUIRE_FALSE(box.printerProblem().isEmpty());
 }
 
+TEST_CASE("a printer list still queued at shutdown lets the model go", "[admin][box][printer]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    box.refreshPrinters();
+    // Not settled, so the listing is still queued when the box shuts down.
+    f.rig.shutDown();
+    QCoreApplication::processEvents();
+    REQUIRE(box.printerProblem().isEmpty());
+    REQUIRE(box.printerQueues().isEmpty());
+    // The rig's destructor checks the rest: the model's wait for this list must not hang.
+}
+
 TEST_CASE("a chosen paper size can be taken back", "[admin][box][printer]")
 {
     AdminRig f;

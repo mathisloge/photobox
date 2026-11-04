@@ -12,12 +12,12 @@
 
 namespace Pbox::Ui
 {
-AdminBoxModel::AdminBoxModel(BoxController &controller, QObject *parent)
+AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, QObject *parent)
     : QObject{parent}
-    , controller_{controller}
+    , requests_{requests}
     , dispatcher_{this}
     , esphome_{this}
-    , storage_{controller.deviceStatus(), this}
+    , storage_{status, this}
 {
     const auto edited = [this] {
         followBuzzers();
@@ -234,7 +234,7 @@ void AdminBoxModel::refreshPrinters()
     spawnOnGui(
         scope_,
         dispatcher_,
-        controller_.printerQueues(),
+        requests_.printerQueues(),
         [this](std::vector<PrinterQueue> queues) {
             queues_asked_ = false;
             setQueues(std::move(queues));
@@ -266,7 +266,7 @@ void AdminBoxModel::refreshPaper()
     spawnOnGui(
         scope_,
         dispatcher_,
-        controller_.paperSizes(destination),
+        requests_.paperSizes(destination),
         [this, destination](std::expected<std::vector<PaperSize>, std::string> sizes) {
             if (paper_asked_for_ == destination)
             {

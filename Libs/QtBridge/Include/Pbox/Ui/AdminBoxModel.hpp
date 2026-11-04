@@ -8,7 +8,8 @@
 #include <QStringList>
 #include <QVariantList>
 #include <optional>
-#include <Pbox/Box/BoxController.hpp>
+#include <Pbox/Box/AdminRequests.hpp>
+#include <Pbox/Box/DeviceStatusBoard.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <exec/async_scope.hpp>
@@ -24,7 +25,7 @@ namespace Pbox::Ui
  * Nothing here is saved. AdminViewModel::apply() hands draft() to the
  * controller, and reset() brings back what was saved. A switched off Wi-Fi
  * or download keeps its fields, so switching it on again brings them back.
- * The printer lists come from the controller and arrive later. Lives on the
+ * The printer lists come from the box and arrive later. Lives on the
  * GUI thread. The controller must be shut down before this model is
  * destroyed, because the lists it still waits for complete then.
  */
@@ -62,7 +63,7 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(QStringList buzzerIds READ buzzerIds NOTIFY buzzerIdsChanged FINAL)
 
   public:
-    explicit AdminBoxModel(BoxController &controller, QObject *parent = nullptr);
+    AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, QObject *parent = nullptr);
     AdminBoxModel(const AdminBoxModel &) = delete;
     AdminBoxModel &operator=(const AdminBoxModel &) = delete;
     AdminBoxModel(AdminBoxModel &&) = delete;
@@ -128,7 +129,7 @@ class AdminBoxModel : public QObject
     void setQueues(std::vector<PrinterQueue> queues);
     void setPaper(std::vector<PaperSize> paper, QString problem);
 
-    BoxController &controller_;
+    AdminRequests &requests_;
     GuiDispatcher dispatcher_;
     EspHomeModel esphome_;
     StorageTargetModel storage_;

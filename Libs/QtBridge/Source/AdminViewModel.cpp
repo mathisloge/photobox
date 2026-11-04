@@ -76,9 +76,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , dispatcher_{this}
     , event_{this}
     , sessions_{this}
-    , box_{controller, this}
+    , box_{controller.adminRequests(), controller.deviceStatus(), this}
     , camera_{controller.cameraSettings(), this}
-    , collage_{controller, sessions_, this}
+    , collage_{controller.adminRequests(), sessions_, this}
     , status_{this}
 {
     connect(&camera_, &CameraPageModel::applied, this, &AdminViewModel::setCameraValue);
@@ -455,7 +455,7 @@ void AdminViewModel::importFile(const QUrl &file, int place)
     spawnOnGui(
         scope_,
         dispatcher_,
-        controller_.importFile(file.toLocalFile().toStdString(), where),
+        controller_.adminRequests().importFile(file.toLocalFile().toStdString(), where),
         [this, place](std::expected<std::filesystem::path, std::string> copied) {
             setImporting(false);
             if (copied)

@@ -25,6 +25,7 @@
 #include <exec/any_sender_of.hpp>
 #include <exec/async_scope.hpp>
 #include <exec/task.hpp>
+#include "AdminRequests.hpp"
 #include "DeviceStatusBoard.hpp"
 #include "Devices.hpp"
 #include "EventFonts.hpp"
@@ -81,52 +82,6 @@ using ApplySender = exec::any_sender<
                                                       stdexec::set_stopped_t()>,
                        StopQuery>>;
 
-/// Where a file the admin picked is copied to, so the settings that name it stay self-contained.
-enum class ImportPlace : std::uint8_t
-{
-    /// Collage templates, into the event's "templates" folder.
-    Templates,
-    /// Certificates for storage targets, into the data folder's "certificates" folder, because they belong to the box.
-    Certificates,
-    /// Fonts for the event's look, into the event's "fonts" folder.
-    Fonts,
-};
-
-/// Completes with the printers the admin can choose from.
-using QueuesSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::vector<PrinterQueue>),
-                                                                       stdexec::set_error_t(std::exception_ptr),
-                                                                       stdexec::set_stopped_t()>,
-                                        StopQuery>>;
-
-/// Completes with a printer's paper sizes, or with why it could not be asked.
-using PaperSender = exec::any_sender<exec::any_receiver<
-    stdexec::completion_signatures<stdexec::set_value_t(std::expected<std::vector<PaperSize>, std::string>),
-                                   stdexec::set_error_t(std::exception_ptr),
-                                   stdexec::set_stopped_t()>,
-    StopQuery>>;
-
-/// Completes with the copy's path relative to the event folder or the data folder, or with why it failed.
-using ImportSender = exec::any_sender<exec::any_receiver<
-    stdexec::completion_signatures<stdexec::set_value_t(std::expected<std::filesystem::path, std::string>),
-                                   stdexec::set_error_t(std::exception_ptr),
-                                   stdexec::set_stopped_t()>,
-    StopQuery>>;
-
-/// Completes with the ids of a template's photo slots in document order, or with why it cannot be read.
-using SlotsSender = exec::any_sender<exec::any_receiver<
-    stdexec::completion_signatures<stdexec::set_value_t(std::expected<std::vector<std::string>, std::string>),
-                                   stdexec::set_error_t(std::exception_ptr),
-                                   stdexec::set_stopped_t()>,
-    StopQuery>>;
-
-/// Completes with a collage filled with test patterns, or with why it cannot be made.
-using PreviewSender = exec::any_sender<
-    exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::expected<EncodedImage, std::string>),
-                                                      stdexec::set_error_t(std::exception_ptr),
-                                                      stdexec::set_stopped_t()>,
-                       StopQuery>>;
-
 /**
  * The assembled box: its settings, its devices and the Photobox that runs them.
  *
@@ -156,6 +111,8 @@ class BoxController
 
     /// The rows of the status page. It lives as long as the controller.
     DeviceStatusBoard &deviceStatus();
+    /// What the admin's pages ask of the box. It lives as long as the controller.
+    AdminRequests &adminRequests();
 
     /**
      * Saves the event and applies it once the box is idle.
@@ -177,23 +134,6 @@ class BoxController
     ApplySender createEvent(std::string name,
                             std::optional<std::chrono::year_month_day> date,
                             BrokenFile broken = BrokenFile::Keep);
-
-    /// The printers set up in CUPS, asked on the settings thread, because CUPS may answer slowly.
-    QueuesSender printerQueues();
-    /// One printer's paper sizes, asked on the settings thread.
-    PaperSender paperSizes(std::string destination);
-    /// Copies a picked file to its place, on the settings thread, where the settings files are written too.
-    ImportSender importFile(std::filesystem::path source, ImportPlace place);
-
-    /// Reads a template's slots on the settings thread. The path is relative to the event folder.
-    SlotsSender templateSlots(std::filesystem::path relative);
-
-    /**
-     * Fills each chosen slot of a collage with a test pattern and renders it on the settings thread.
-     *
-     * The result is at most 800 pixels on its longer side, because it only has to show on the admin's screen.
-     */
-    PreviewSender previewCollage(CollageSettings collage);
 
     /// What the admin can set on the camera, or null for a camera that has none.
     CameraSettings *cameraSettings() const;
@@ -220,7 +160,8 @@ class BoxController
     exec::task<bool> detach();
     void forgetInOtherEvents(const std::vector<std::string> &removed);
     void forgetInOpenEvent();
-    exec::task<void> shutDownAll();
+    exec::task<void> shutDownAll(ShutdownSender requests_done);
+    AdminRequestsOptions requestOptions();
     DeviceContext context() const;
     /// The event as the core runs it, with the Wi-Fi text of these devices.
     PreparedEvent prepare(const BuiltDevices &devices) const;
@@ -233,20 +174,19 @@ class BoxController
     BoxControllerOptions options_;
     // Only touched on the settings thread once the constructor is done.
     SettingsStore store_;
+    EventFonts fonts_;
+    AdminRequests requests_;
     // Before the devices, because their health reports come in here.
     DeviceStatusBoard device_status_;
     BuiltDevices devices_;
     std::map<std::string, std::string> buzzer_sessions_;
     // The targets a saved box removed, until the storage that holds their uploads has stopped.
     std::vector<std::string> forget_targets_;
-    EventFonts fonts_;
     bool busy_{false};
     std::optional<Photobox> photobox_;
     mutable std::mutex snapshot_mutex_;
     SettingsSnapshot snapshot_;
     std::atomic_bool stopping_{false};
-    // Ends a printer listing that waits on CUPS, as soon as a shutdown is asked for.
-    std::stop_source listing_stop_;
     std::atomic_bool shut_down_{false};
     exec::async_scope scope_;
 };

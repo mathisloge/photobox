@@ -453,7 +453,7 @@ std::expected<std::vector<std::string>, std::string> slotsOf(ControllerRig &rig,
 {
     std::optional<std::expected<std::vector<std::string>, std::string>> answer;
     exec::async_scope scope;
-    scope.spawn(rig.controller.templateSlots(relative) |
+    scope.spawn(rig.controller.adminRequests().templateSlots(relative) |
                 stdexec::then([&](auto slots) noexcept { answer.emplace(std::move(slots)); }) |
                 stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
     rig.settle();
@@ -466,7 +466,7 @@ std::expected<Pbox::EncodedImage, std::string> previewOf(ControllerRig &rig, con
 {
     std::optional<std::expected<Pbox::EncodedImage, std::string>> answer;
     exec::async_scope scope;
-    scope.spawn(rig.controller.previewCollage(collage) |
+    scope.spawn(rig.controller.adminRequests().previewCollage(collage) |
                 stdexec::then([&](auto preview) noexcept { answer.emplace(std::move(preview)); }) |
                 stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
     rig.settle();
@@ -603,7 +603,7 @@ TEST_CASE("a picked font counts at once", "[box][fonts]")
 
     std::optional<std::expected<fs::path, std::string>> answer;
     exec::async_scope scope;
-    scope.spawn(rig.controller.importFile(kFont, Pbox::ImportPlace::Fonts) |
+    scope.spawn(rig.controller.adminRequests().importFile(kFont, Pbox::ImportPlace::Fonts) |
                 stdexec::then([&](auto imported) noexcept { answer.emplace(std::move(imported)); }) |
                 stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
     rig.settle();
@@ -643,7 +643,7 @@ TEST_CASE("a picked file that is no font is refused and not kept", "[box][fonts]
 
     std::optional<std::expected<fs::path, std::string>> answer;
     exec::async_scope scope;
-    scope.spawn(rig.controller.importFile(stick / "kaputt.ttf", Pbox::ImportPlace::Fonts) |
+    scope.spawn(rig.controller.adminRequests().importFile(stick / "kaputt.ttf", Pbox::ImportPlace::Fonts) |
                 stdexec::then([&](auto imported) noexcept { answer.emplace(std::move(imported)); }) |
                 stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
     rig.settle();
@@ -693,4 +693,24 @@ TEST_CASE("the look reaches guests", "[box]")
     REQUIRE(seen.look.event_name == "Anna & Ben");
     REQUIRE(seen.look.paper_rgb == 0x112233);
     REQUIRE(seen.look.title_font == (rig.dir.path() / "events" / "fest" / "fonts" / "schoen.ttf").string());
+}
+
+TEST_CASE("devices that cannot be built at the start end in an exception", "[box]")
+{
+    const Pbox::Testing::TempDir dir;
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::ManualExecutor settings;
+    Pbox::Testing::ManualExecutor devices;
+    Pbox::Testing::TestCamera camera;
+    REQUIRE_THROWS_AS(Pbox::BoxController(Pbox::BoxControllerOptions{
+                          .data_folder = dir.path(),
+                          .runtime = manual.runtime(),
+                          .settings_thread = Pbox::ExecutorScheduler{settings},
+                          .printer_thread = Pbox::ExecutorScheduler{devices},
+                          .storage_thread = Pbox::ExecutorScheduler{devices},
+                          .camera = camera,
+                          .build_devices = [](const Pbox::DeviceContext &) -> Pbox::BuiltDevices {
+                              throw std::runtime_error{"no devices"};
+                          }}),
+                      std::runtime_error);
 }

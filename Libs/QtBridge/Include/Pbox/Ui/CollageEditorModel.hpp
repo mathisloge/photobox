@@ -7,7 +7,7 @@
 #include <QString>
 #include <cstdint>
 #include <string>
-#include <Pbox/Box/BoxController.hpp>
+#include <Pbox/Box/AdminRequests.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <exec/async_scope.hpp>
@@ -38,7 +38,7 @@ class CollageEditorModel : public QObject
     Q_PROPERTY(bool previewing READ previewing NOTIFY changed FINAL)
 
   public:
-    CollageEditorModel(BoxController &controller, AdminSessionModel &sessions, QObject *parent = nullptr);
+    CollageEditorModel(AdminRequests &requests, AdminSessionModel &sessions, QObject *parent = nullptr);
     CollageEditorModel(const CollageEditorModel &) = delete;
     CollageEditorModel &operator=(const CollageEditorModel &) = delete;
     CollageEditorModel(CollageEditorModel &&) = delete;
@@ -77,7 +77,7 @@ class CollageEditorModel : public QObject
     void readSlotsOf(const SessionSettings &session, ChooseSlots choose);
     void setAnswer(std::string session_id, QString preview, QString problem);
 
-    BoxController &controller_;
+    AdminRequests &requests_;
     AdminSessionModel &sessions_;
     GuiDispatcher dispatcher_;
     CollagePreviewProvider *previews_{nullptr};

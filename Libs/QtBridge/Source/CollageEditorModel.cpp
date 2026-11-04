@@ -10,9 +10,9 @@
 
 namespace Pbox::Ui
 {
-CollageEditorModel::CollageEditorModel(BoxController &controller, AdminSessionModel &sessions, QObject *parent)
+CollageEditorModel::CollageEditorModel(AdminRequests &requests, AdminSessionModel &sessions, QObject *parent)
     : QObject{parent}
-    , controller_{controller}
+    , requests_{requests}
     , sessions_{sessions}
     , dispatcher_{this}
 {}
@@ -114,7 +114,7 @@ void CollageEditorModel::readSlotsOf(const SessionSettings &session, ChooseSlots
     spawnOnGui(
         scope_,
         dispatcher_,
-        controller_.templateSlots(file),
+        requests_.templateSlots(file),
         [this, answered, session_id, choose](std::expected<std::vector<std::string>, std::string> slots) {
             answered([&](int row) {
                 if (not slots.has_value())
@@ -163,7 +163,7 @@ void CollageEditorModel::previewSession(int row)
     spawnOnGui(
         scope_,
         dispatcher_,
-        controller_.previewCollage(*session.collage),
+        requests_.previewCollage(*session.collage),
         [this, session_id = session.id, edits = edits_](std::expected<EncodedImage, std::string> answer) {
             previewing_ = false;
             if (edits != edits_)
