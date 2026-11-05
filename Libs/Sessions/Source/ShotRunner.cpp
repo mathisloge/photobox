@@ -40,7 +40,7 @@ std::chrono::milliseconds until(Clock::time_point deadline, Clock::time_point no
     return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - now), std::chrono::milliseconds::zero());
 }
 
-// The preview and, for a collage, the slot's photo. The original is never decoded at full size.
+// The preview and, for a collage, the slot's photo.
 DecodedShot decodeShot(const EncodedImage &original, std::optional<Size> slot, Size preview_size)
 {
     DecodedShot shot{.preview = decodeJpegScaled(original.bytes(), preview_size), .slot_photo = std::nullopt};

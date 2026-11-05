@@ -26,7 +26,7 @@ struct RenderedCollage
     PixelBuffer preview;
 };
 
-// The collage to print and its preview for the screen. It runs on the workers, where the photos belong to it.
+// The collage to print and its preview for the screen.
 RenderedCollage renderShots(const CollageTemplate &collage_template,
                             const std::vector<SlotPhoto> &photos,
                             Size preview_size)
@@ -178,6 +178,7 @@ class CollageSession final : public Session
 
     exec::task<void> render()
     {
+        // The photos belong to the render now, so nothing else touches them on the worker.
         auto rendered = co_await offload(
             context_.runtime().workers,
             [&collage_template = plan_.collage, photos = std::move(photos_), size = context_.timings().preview_size] {
