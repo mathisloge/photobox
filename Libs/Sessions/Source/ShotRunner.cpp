@@ -9,6 +9,7 @@
 #include <utility>
 #include <Pbox/Collage/Render.hpp>
 #include <Pbox/Core/Describe.hpp>
+#include <Pbox/Core/Offload.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <exec/when_any.hpp>
 
@@ -37,6 +38,35 @@ struct ForwardStop
 std::chrono::milliseconds until(Clock::time_point deadline, Clock::time_point now)
 {
     return std::max(std::chrono::ceil<std::chrono::milliseconds>(deadline - now), std::chrono::milliseconds::zero());
+}
+
+// The preview and, for a collage, the slot's photo. The original is never decoded at full size.
+DecodedShot decodeShot(const EncodedImage &original, std::optional<Size> slot, Size preview_size)
+{
+    DecodedShot shot{.preview = decodeJpegScaled(original.bytes(), preview_size), .slot_photo = std::nullopt};
+    if (slot.has_value())
+    {
+        shot.slot_photo = prepareSlotPhoto(original.bytes(), *slot);
+    }
+    return shot;
+}
+
+// The camera's photo, or why there is none. A camera may give up on its own, for example when it disconnects, and
+// that must count as a failed photo instead of leaving the session stuck.
+auto photoOrReason(CaptureSender request, ExecutorScheduler core, Clock::duration timeout)
+{
+    auto from_camera =
+        std::move(request) |
+        stdexec::then([](EncodedImage image) noexcept { return Result<EncodedImage>{std::move(image)}; }) |
+        stdexec::upon_error(
+            [](std::exception_ptr error) noexcept { return Result<EncodedImage>{std::unexpected(describe(error))}; }) |
+        stdexec::upon_stopped([]() noexcept {
+            return Result<EncodedImage>{std::unexpected(std::string{"the camera stopped the capture"})};
+        });
+    auto too_late = core.schedule_after(timeout) | stdexec::then([]() noexcept {
+                        return Result<EncodedImage>{std::unexpected(std::string{"the camera did not answer in time"})};
+                    });
+    return exec::when_any(std::move(from_camera), std::move(too_late));
 }
 } // namespace
 
@@ -201,24 +231,10 @@ exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stde
         events_.failed(std::format("the camera refused the capture: {}", describe(std::current_exception())));
         co_return;
     }
-    // A camera may give up on its own, for example when it disconnects. That
-    // must count as a failed photo instead of leaving the session stuck.
-    auto from_camera =
-        std::move(*request) |
-        stdexec::then([](EncodedImage image) noexcept { return Result<EncodedImage>{std::move(image)}; }) |
-        stdexec::upon_error(
-            [](std::exception_ptr error) noexcept { return Result<EncodedImage>{std::unexpected(describe(error))}; }) |
-        stdexec::upon_stopped([]() noexcept {
-            return Result<EncodedImage>{std::unexpected(std::string{"the camera stopped the capture"})};
-        });
-    auto timeout =
-        context_.runtime().core.schedule_after(context_.timings().capture_timeout) | stdexec::then([]() noexcept {
-            return Result<EncodedImage>{std::unexpected(std::string{"the camera did not answer in time"})};
-        });
-
     // A stopped attempt ends here without running anything below.
-    auto photo = co_await stdexec::write_env(exec::when_any(std::move(from_camera), std::move(timeout)),
-                                             stdexec::prop{stdexec::get_stop_token, stop->get_token()});
+    auto photo = co_await stdexec::write_env(
+        photoOrReason(std::move(*request), context_.runtime().core, context_.timings().capture_timeout),
+        stdexec::prop{stdexec::get_stop_token, stop->get_token()});
     if (attempt != current_attempt_)
     {
         co_return;
@@ -233,24 +249,10 @@ exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stde
     decoding_ = true;
     // The original is only read on the workers. It is never decoded at full size.
     EncodedImage original{std::move(*photo)};
-    auto decoded = co_await (
-        stdexec::schedule(context_.runtime().workers) |
-        stdexec::then(
-            [&original, slot = slot_, size = context_.timings().preview_size]() noexcept -> Result<DecodedShot> {
-                try
-                {
-                    DecodedShot shot{.preview = decodeJpegScaled(original.bytes(), size), .slot_photo = std::nullopt};
-                    if (slot.has_value())
-                    {
-                        shot.slot_photo = prepareSlotPhoto(original.bytes(), *slot);
-                    }
-                    return shot;
-                }
-                catch (...)
-                {
-                    return std::unexpected(describe(std::current_exception()));
-                }
-            }));
+    auto decoded =
+        co_await offload(context_.runtime().workers, [&original, slot = slot_, size = context_.timings().preview_size] {
+            return decodeShot(original, slot, size);
+        });
     if (attempt != current_attempt_)
     {
         co_return;

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <utility>
 #include <Pbox/Core/Describe.hpp>
+#include <Pbox/Core/Offload.hpp>
 #include <Pbox/Devices/GPhoto2/SettingNames.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Logging/Logger.hpp>
@@ -461,28 +462,27 @@ exec::task<void> GPhoto2Camera::previewOnce()
         LOG_DEBUG(logger_gphoto2_camera(), "A live view frame failed: {}", describe(std::current_exception()));
         co_return;
     }
-    auto frame = co_await (
-        stdexec::schedule(runtime_.workers) | stdexec::then([this, &preview]() noexcept -> std::optional<PooledFrame> {
-            try
-            {
-                auto decoded = decodeJpegInto(preview->bytes(), options_.live_view_target, pool_);
-                if (not decoded.has_value())
-                {
-                    LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame because every buffer is in use");
-                }
-                return decoded;
-            }
-            catch (const std::exception &error)
-            {
-                LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame: {}", error.what());
-                return std::nullopt;
-            }
-        }));
-    // Back on the camera thread, where the sink lives.
-    if (frame.has_value() and sink_)
+    auto frame = co_await offload(runtime_.workers, [this, &preview] { return decodePreview(*preview); });
+    if (not frame.has_value())
     {
-        sink_(std::move(*frame));
+        LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame: {}", frame.error());
+        co_return;
     }
+    // Back on the camera thread, where the sink lives.
+    if (frame->has_value() and sink_)
+    {
+        sink_(std::move(**frame));
+    }
+}
+
+std::optional<PooledFrame> GPhoto2Camera::decodePreview(const EncodedImage &preview)
+{
+    auto decoded = decodeJpegInto(preview.bytes(), options_.live_view_target, pool_);
+    if (not decoded.has_value())
+    {
+        LOG_DEBUG(logger_gphoto2_camera(), "Skipping a live view frame because every buffer is in use");
+    }
+    return decoded;
 }
 
 void GPhoto2Camera::dropDevice()

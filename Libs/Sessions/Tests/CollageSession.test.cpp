@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -395,6 +396,17 @@ TEST_CASE("a second failure on the same shot ends the session", "[collage]")
         f.settle();
     }
     REQUIRE(f.last().screen == GuestScreen::Idle);
+}
+
+TEST_CASE("a photo that cannot be decoded counts as a failed shot", "[collage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.takeShot(Pbox::EncodedImage{std::vector<std::byte>(100, std::byte{0x42})});
+    // The first failure of a shot is repeated, so the same shot counts down again.
+    REQUIRE(f.last().screen == GuestScreen::Countdown);
+    REQUIRE(f.last().session.shot == 1);
+    REQUIRE(f.previews.empty());
 }
 
 TEST_CASE("a camera that does not answer counts as a failed shot", "[collage]")

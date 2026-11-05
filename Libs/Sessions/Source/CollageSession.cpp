@@ -9,7 +9,7 @@
 #include <iterator>
 #include <utility>
 #include <Pbox/Collage/Render.hpp>
-#include <Pbox/Core/Describe.hpp>
+#include <Pbox/Core/Offload.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include "Pbox/Sessions/ShotRunner.hpp"
@@ -25,6 +25,16 @@ struct RenderedCollage
     EncodedImage jpeg;
     PixelBuffer preview;
 };
+
+// The collage to print and its preview for the screen. It runs on the workers, where the photos belong to it.
+RenderedCollage renderShots(const CollageTemplate &collage_template,
+                            const std::vector<SlotPhoto> &photos,
+                            Size preview_size)
+{
+    auto collage = renderCollage(collage_template, photos);
+    auto preview = decodeJpegScaled(collage.bytes(), preview_size);
+    return {.jpeg = std::move(collage), .preview = std::move(preview)};
+}
 
 class CollageSession final : public Session
 {
@@ -168,24 +178,11 @@ class CollageSession final : public Session
 
     exec::task<void> render()
     {
-        auto rendered = co_await (
-            stdexec::schedule(context_.runtime().workers) |
-            stdexec::then(
-                [&collage_template = plan_.collage,
-                 photos = std::move(photos_),
-                 size = context_.timings().preview_size]() noexcept -> std::expected<RenderedCollage, std::string> {
-                    try
-                    {
-                        // The photos belong to the render now, so nothing else touches them on the worker.
-                        auto collage = renderCollage(collage_template, photos);
-                        auto preview = decodeJpegScaled(collage.bytes(), size);
-                        return RenderedCollage{.jpeg = std::move(collage), .preview = std::move(preview)};
-                    }
-                    catch (...)
-                    {
-                        return std::unexpected(describe(std::current_exception()));
-                    }
-                }));
+        auto rendered = co_await offload(
+            context_.runtime().workers,
+            [&collage_template = plan_.collage, photos = std::move(photos_), size = context_.timings().preview_size] {
+                return renderShots(collage_template, photos, size);
+            });
         if (context_.ended())
         {
             co_return;

@@ -134,6 +134,8 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     exec::task<void> connect();
     exec::task<void> captureOldest();
     exec::task<void> previewOnce();
+    /// Decodes a live view frame into a pooled buffer, on the workers. Empty when every buffer is in use.
+    std::optional<PooledFrame> decodePreview(const EncodedImage &preview);
     /// Forgets the device and reports Connecting, so the loop looks for the camera again.
     void dropDevice();
     /// The open device, or GPhoto2::Error when no camera is connected.

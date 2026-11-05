@@ -20,7 +20,6 @@ namespace Pbox
 {
 namespace
 {
-
 SettingsProblem busyProblem()
 {
     return {.file = {},
