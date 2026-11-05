@@ -73,7 +73,11 @@ class ExecutorScheduler
         void start() & noexcept
         {
             executor->post([this] {
-                if (stdexec::get_stop_token(stdexec::get_env(receiver)).stop_requested())
+                if constexpr (stdexec::unstoppable_token<stdexec::stop_token_of_t<stdexec::env_of_t<Receiver>>>)
+                {
+                    stdexec::set_value(std::move(receiver));
+                }
+                else if (stdexec::get_stop_token(stdexec::get_env(receiver)).stop_requested())
                 {
                     stdexec::set_stopped(std::move(receiver));
                 }
@@ -88,7 +92,21 @@ class ExecutorScheduler
     struct ScheduleSender
     {
         using sender_concept = stdexec::sender_t;
-        using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(), stdexec::set_stopped_t()>;
+
+        // A stop is only declared where the receiver can ask for one. stdexec::task needs that, because its way back
+        // to this scheduler must not fail.
+        template <class, class ReceiverEnv>
+        static consteval auto get_completion_signatures() noexcept
+        {
+            if constexpr (stdexec::unstoppable_token<stdexec::stop_token_of_t<ReceiverEnv>>)
+            {
+                return stdexec::completion_signatures<stdexec::set_value_t()>{};
+            }
+            else
+            {
+                return stdexec::completion_signatures<stdexec::set_value_t(), stdexec::set_stopped_t()>{};
+            }
+        }
 
         Executor *executor;
 
