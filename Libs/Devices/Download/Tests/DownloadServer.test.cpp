@@ -220,16 +220,21 @@ TEST_CASE("too many phones at once", "[download][server]")
         const auto page = rig.sharePhoto("photo.jpg");
         HttpClient first{rig.server.port()};
         HttpClient second{rig.server.port()};
+        // Both are counted once they were answered. The answers are read outside REQUIRE, because REQUIRE would
+        // report a stranger's turned-away phone as a failure instead of letting the loop try again.
+        http::status first_answer{};
+        http::status second_answer{};
         try
         {
-            // Both are counted once they were answered.
-            REQUIRE(first.get(ServerRig::pagePath(page)).result() == http::status::ok);
-            REQUIRE(second.get(ServerRig::pagePath(page)).result() == http::status::ok);
+            first_answer = first.get(ServerRig::pagePath(page)).result();
+            second_answer = second.get(ServerRig::pagePath(page)).result();
         }
         catch (const boost::system::system_error &)
         {
             continue;
         }
+        REQUIRE(first_answer == http::status::ok);
+        REQUIRE(second_answer == http::status::ok);
         two_answered = true;
         HttpClient third{rig.server.port()};
         REQUIRE(third.closedByServer());
