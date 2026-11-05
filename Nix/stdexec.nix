@@ -37,13 +37,13 @@ let
 in
 stdenv.mkDerivation {
   pname = "stdexec";
-  version = "0.11.0-unstable-2026-10-31";
+  version = "0.11.0-unstable-2026-11-05";
 
   src = fetchFromGitHub {
     owner = "NVIDIA";
     repo = "stdexec";
-    rev = "362cdc77738e958f1d12fddfb55229a98df29d8a";
-    hash = "sha256-e/BoIM+GoVGMugrgMa+Krt3p6bGUHY74YHTu7Qw4DY8=";
+    rev = "081ab7fc36eacc603806f188fa2a013d992947f6";
+    hash = "sha256-Zl6qMs2fOYc+SLkbYQgkCYmKgxAmDCkDj8bYw5vDTZY=";
   };
 
   # nixpkgs' Boost is built with b2 and exports no Boost::asio target.
