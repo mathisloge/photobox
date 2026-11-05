@@ -24,8 +24,8 @@
 #include <exec/asio/asio_thread_pool.hpp>
 #include <exec/asio/use_sender.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
 #include <openssl/rand.h>
+#include <stdexec/execution.hpp>
 #include "Pages.hpp"
 #include "Routes.hpp"
 
@@ -86,16 +86,16 @@ struct DownloadServer::Impl
         , port{acceptor.local_endpoint().port()}
     {}
 
-    exec::task<void> acceptAll();
-    exec::task<void> serve(tcp::socket socket);
-    exec::task<void> respond(beast::tcp_stream &stream, const http::request<http::empty_body> &request);
+    stdexec::task<void> acceptAll();
+    stdexec::task<void> serve(tcp::socket socket);
+    stdexec::task<void> respond(beast::tcp_stream &stream, const http::request<http::empty_body> &request);
     std::optional<std::string> pageFor(const std::string &id) const;
     template <class Body>
-    exec::task<void> send(beast::tcp_stream &stream, http::response<Body> &response, bool head);
-    exec::task<void> sendText(beast::tcp_stream &stream,
-                              const http::request<http::empty_body> &request,
-                              http::status status,
-                              std::string body);
+    stdexec::task<void> send(beast::tcp_stream &stream, http::response<Body> &response, bool head);
+    stdexec::task<void> sendText(beast::tcp_stream &stream,
+                                 const http::request<http::empty_body> &request,
+                                 http::status status,
+                                 std::string body);
 
     DownloadServerOptions options;
     exec::asio::asio_thread_pool pool{1};
@@ -108,7 +108,7 @@ struct DownloadServer::Impl
     exec::async_scope scope;
 };
 
-exec::task<void> DownloadServer::Impl::acceptAll()
+stdexec::task<void> DownloadServer::Impl::acceptAll()
 {
     asio::steady_timer pause{pool.get_executor()};
     // Only the first of a run of failures is logged, so a box out of file handles does not flood the log.
@@ -154,7 +154,7 @@ exec::task<void> DownloadServer::Impl::acceptAll()
     }
 }
 
-exec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
+stdexec::task<void> DownloadServer::Impl::serve(tcp::socket socket)
 {
     const Counted counted{connections};
     beast::tcp_stream stream{std::move(socket)};
@@ -225,8 +225,8 @@ std::optional<std::string> DownloadServer::Impl::pageFor(const std::string &id) 
     return Download::pageHtml(id, photos, options.texts);
 }
 
-exec::task<void> DownloadServer::Impl::respond(beast::tcp_stream &stream,
-                                               const http::request<http::empty_body> &request)
+stdexec::task<void> DownloadServer::Impl::respond(beast::tcp_stream &stream,
+                                                  const http::request<http::empty_body> &request)
 {
     const auto answer = Download::route(request.method(), request.target());
     const bool head = request.method() == http::verb::head;
@@ -290,10 +290,10 @@ exec::task<void> DownloadServer::Impl::respond(beast::tcp_stream &stream,
     co_await sendText(stream, request, http::status::not_found, Download::notFoundHtml(options.texts));
 }
 
-exec::task<void> DownloadServer::Impl::sendText(beast::tcp_stream &stream,
-                                                const http::request<http::empty_body> &request,
-                                                http::status status,
-                                                std::string body)
+stdexec::task<void> DownloadServer::Impl::sendText(beast::tcp_stream &stream,
+                                                   const http::request<http::empty_body> &request,
+                                                   http::status status,
+                                                   std::string body)
 {
     http::response<http::string_body> response{status, request.version()};
     response.set(http::field::content_type, "text/html; charset=utf-8");
@@ -311,7 +311,7 @@ exec::task<void> DownloadServer::Impl::sendText(beast::tcp_stream &stream,
 }
 
 template <class Body>
-exec::task<void> DownloadServer::Impl::send(beast::tcp_stream &stream, http::response<Body> &response, bool head)
+stdexec::task<void> DownloadServer::Impl::send(beast::tcp_stream &stream, http::response<Body> &response, bool head)
 {
     // Piece by piece, so the timeout means no progress for that long and a slow phone still gets a big photo.
     if (head)
