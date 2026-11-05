@@ -21,11 +21,7 @@ struct Upload
     std::string remote_path;
 };
 
-using UploadSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(),
-                                                                       stdexec::set_error_t(std::exception_ptr),
-                                                                       stdexec::set_stopped_t()>,
-                                        StopQuery>>;
+using UploadSender = ResultSender<>;
 
 /**
  * A place besides the event folder that gets a copy of every photo.

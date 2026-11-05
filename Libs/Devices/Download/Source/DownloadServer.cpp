@@ -379,14 +379,13 @@ void DownloadServer::add(const std::string &page_id, std::string file)
     // The hop to the server's thread belongs to the scope, so shutdown waits for it.
     // It ignores the stop, because a photo shared just before the box quits must still be remembered.
     impl_->scope.spawn(
-        stdexec::write_env(stdexec::schedule(impl_->pool.get_scheduler()) |
-                               stdexec::then([impl = impl_.get(), page_id, file = std::move(file)]() mutable {
-                                   if (not impl->pages.add(page_id, std::move(file)))
-                                   {
-                                       LOG_WARNING(logger_download(), "A file that is not a photo was not shared");
-                                   }
-                               }),
-                           stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}}) |
+        stdexec::unstoppable(stdexec::schedule(impl_->pool.get_scheduler()) |
+                             stdexec::then([impl = impl_.get(), page_id, file = std::move(file)]() mutable {
+                                 if (not impl->pages.add(page_id, std::move(file)))
+                                 {
+                                     LOG_WARNING(logger_download(), "A file that is not a photo was not shared");
+                                 }
+                             })) |
         stdexec::upon_error(
             [](std::exception_ptr) noexcept { LOG_ERROR(logger_download(), "A photo could not be shared"); }));
 }
@@ -395,9 +394,8 @@ ShutdownSender DownloadServer::shutdown()
 {
     impl_->scope.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
-    return stdexec::write_env(impl_->scope.on_empty() |
-                                  stdexec::then([impl = impl_.get()]() noexcept { impl->shut_down = true; }),
-                              stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    return stdexec::unstoppable(impl_->scope.on_empty() |
+                                stdexec::then([impl = impl_.get()]() noexcept { impl->shut_down = true; }));
 }
 
 unsigned short DownloadServer::port() const noexcept

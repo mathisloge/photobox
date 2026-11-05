@@ -17,6 +17,7 @@
 #include <exec/async_scope.hpp>
 #include <exec/task.hpp>
 #include "Camera.hpp"
+#include "DeviceSenders.hpp"
 #include "GuestState.hpp"
 #include "Lights.hpp"
 #include "PhotoShare.hpp"
@@ -75,11 +76,7 @@ struct PhotoboxDevices
 };
 
 /// Completes with the devices that were in use, once the box let go of them. Stopped when the box shuts down first.
-using DetachSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(ServiceDevices),
-                                                                       stdexec::set_error_t(std::exception_ptr),
-                                                                       stdexec::set_stopped_t()>,
-                                        StopQuery>>;
+using DetachSender = ResultSender<ServiceDevices>;
 
 /// Called on the core executor with every new state. It must not throw, because a failure there cannot be undone.
 using StateObserver = std::function<void(const GuestState &)>;

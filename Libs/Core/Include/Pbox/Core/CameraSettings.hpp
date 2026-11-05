@@ -43,17 +43,9 @@ struct CameraSetting
 inline constexpr std::array<std::string_view, 6> kCuratedSettings{
     "focusmode", "iso", "aperture", "shutterspeed", "exposurecompensation", "autofocus"};
 
-using SettingsSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::vector<CameraSetting>),
-                                                                       stdexec::set_error_t(std::exception_ptr),
-                                                                       stdexec::set_stopped_t()>,
-                                        StopQuery>>;
+using SettingsSender = ResultSender<std::vector<CameraSetting>>;
 
-using DoneSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(),
-                                                                       stdexec::set_error_t(std::exception_ptr),
-                                                                       stdexec::set_stopped_t()>,
-                                        StopQuery>>;
+using DoneSender = ResultSender<>;
 
 /// Camera settings the admin menu can read and change.
 class CameraSettings

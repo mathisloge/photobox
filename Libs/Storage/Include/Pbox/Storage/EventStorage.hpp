@@ -123,8 +123,6 @@ class EventStorage final : public PhotoStorage
     bool queue_readable_{true};
     mutable std::mutex backlog_mutex_;
     std::map<std::string, std::size_t> backlog_;
-    // Keeping a photo must never be cut short, so its work runs under a token nobody stops.
-    stdexec::inplace_stop_source never_stopped_;
     std::atomic_bool shut_down_{false};
     std::atomic_bool saves_failing_{false};
     exec::async_scope scope_;

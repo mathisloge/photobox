@@ -21,8 +21,7 @@ using CaptureCompletions = stdexec::completion_signatures<stdexec::set_value_t(E
 
 /// The receiver forwards its stop token, so a capture that takes too long can be
 /// cancelled through the erased sender.
-using CaptureReceiver = exec::any_receiver<CaptureCompletions, StopQuery>;
-using CaptureSender = exec::any_sender<CaptureReceiver>;
+using CaptureSender = ResultSender<EncodedImage>;
 
 using LiveViewSink = std::move_only_function<void(PooledFrame)>;
 

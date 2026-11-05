@@ -299,7 +299,7 @@ ShutdownSender WebDavTarget::shutdown()
     impl_->shutdown_source.request_stop();
     impl_->scope.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
-    return stdexec::write_env(impl_->scope.on_empty() | stdexec::then([this]() noexcept { impl_->shut_down = true; }),
-                              stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    return stdexec::unstoppable(impl_->scope.on_empty() |
+                                stdexec::then([this]() noexcept { impl_->shut_down = true; }));
 }
 } // namespace Pbox

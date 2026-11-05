@@ -197,19 +197,18 @@ void KeepOperation<Receiver>::start() & noexcept
 
 void EventStorage::spawnKeep(Detail::PendingKeep &keep)
 {
-    scope_.spawn(stdexec::write_env(stdexec::schedule(storage_thread_) |
-                                        stdexec::then([this, &keep]() noexcept { keep.run(*this); }),
-                                    stdexec::prop{stdexec::get_stop_token, never_stopped_.get_token()}));
+    // Keeping a photo must never be cut short.
+    scope_.spawn(stdexec::unstoppable(stdexec::schedule(storage_thread_) |
+                                      stdexec::then([this, &keep]() noexcept { keep.run(*this); })));
 }
 
 ShutdownSender EventStorage::shutdown()
 {
     scope_.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
-    return stdexec::write_env(stdexec::starts_on(storage_thread_, shutDownTargets()) |
-                                  stdexec::upon_error([this](std::exception_ptr) noexcept { shut_down_ = true; }) |
-                                  stdexec::upon_stopped([this]() noexcept { shut_down_ = true; }),
-                              stdexec::prop{stdexec::get_stop_token, never_stopped_.get_token()});
+    return stdexec::unstoppable(stdexec::starts_on(storage_thread_, shutDownTargets()) |
+                                stdexec::upon_error([this](std::exception_ptr) noexcept { shut_down_ = true; }) |
+                                stdexec::upon_stopped([this]() noexcept { shut_down_ = true; }));
 }
 
 bool EventStorage::savesFailing() const

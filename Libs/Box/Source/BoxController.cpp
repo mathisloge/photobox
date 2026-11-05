@@ -308,8 +308,7 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     cutPresses(devices_);
     device_status_.forget();
     // Nobody may cut this short, because a device must never be dropped without its shutdown.
-    co_await stdexec::write_env(shutDownDevices(std::exchange(devices_, BuiltDevices{})),
-                                stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    co_await stdexec::unstoppable(shutDownDevices(std::exchange(devices_, BuiltDevices{})));
     // The old storage held the queue until now, and the new one reads it next.
     forgetInOpenEvent();
     // A shutdown that began meanwhile must not get devices it never sees.
@@ -404,13 +403,11 @@ ShutdownSender BoxController::shutdown()
     // A shutdown must always finish, so it ignores the caller's stop.
     // A failure leaves devices running, so the destructor ends the program then, as it must.
     // It runs on the settings thread, where the devices live, so it only ever meets a change while that waits.
-    return stdexec::write_env(stdexec::starts_on(options_.settings_thread, shutDownAll(std::move(requests_done))) |
-                                  stdexec::upon_error([](std::exception_ptr error) noexcept {
-                                      LOG_CRITICAL(
-                                          logger_box(), "The box could not shut down: {}", describeError(error));
-                                  }) |
-                                  stdexec::upon_stopped([]() noexcept {}),
-                              stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    return stdexec::unstoppable(stdexec::starts_on(options_.settings_thread, shutDownAll(std::move(requests_done))) |
+                                stdexec::upon_error([](std::exception_ptr error) noexcept {
+                                    LOG_CRITICAL(logger_box(), "The box could not shut down: {}", describeError(error));
+                                }) |
+                                stdexec::upon_stopped([]() noexcept {}));
 }
 
 exec::task<void> BoxController::shutDownAll(ShutdownSender requests_done)

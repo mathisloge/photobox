@@ -101,12 +101,9 @@ class Photobox::SessionHost final : public SessionContext
         {
             co_return image;
         }
-        // A token nobody stops, so ending the session cannot cut the write short.
-        stdexec::inplace_stop_source never_stopped;
-        auto kept = co_await stdexec::write_env(
-            box_.services_.storage->keep(
-                std::move(image), PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}),
-            stdexec::prop{stdexec::get_stop_token, never_stopped.get_token()});
+        // Ending the session must not cut the write short.
+        auto kept = co_await stdexec::unstoppable(box_.services_.storage->keep(
+            std::move(image), PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}));
         // The task resumes on the core, so the page is only ever touched there.
         if (kept.file.has_value())
         {

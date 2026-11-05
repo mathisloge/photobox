@@ -22,24 +22,16 @@
 
 namespace Pbox
 {
-/// Completes with the answer to a request. It completes stopped when the box shuts down first.
-template <class Value>
-using RequestSender =
-    exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(Value),
-                                                                       stdexec::set_error_t(std::exception_ptr),
-                                                                       stdexec::set_stopped_t()>,
-                                        StopQuery>>;
-
 /// Completes with the printers the admin can choose from.
-using QueuesSender = RequestSender<std::vector<PrinterQueue>>;
+using QueuesSender = ResultSender<std::vector<PrinterQueue>>;
 /// Completes with a printer's paper sizes, or with why it could not be asked.
-using PaperSender = RequestSender<std::expected<std::vector<PaperSize>, std::string>>;
+using PaperSender = ResultSender<std::expected<std::vector<PaperSize>, std::string>>;
 /// Completes with the copy's path relative to the event folder or the data folder, or with why it failed.
-using ImportSender = RequestSender<std::expected<std::filesystem::path, std::string>>;
+using ImportSender = ResultSender<std::expected<std::filesystem::path, std::string>>;
 /// Completes with the ids of a template's photo slots in document order, or with why it cannot be read.
-using SlotsSender = RequestSender<std::expected<std::vector<std::string>, std::string>>;
+using SlotsSender = ResultSender<std::expected<std::vector<std::string>, std::string>>;
 /// Completes with a collage filled with test patterns, or with why it cannot be made.
-using PreviewSender = RequestSender<std::expected<EncodedImage, std::string>>;
+using PreviewSender = ResultSender<std::expected<EncodedImage, std::string>>;
 
 /// Where a file the admin picked is copied to, so the settings that name it stay self-contained.
 enum class ImportPlace : std::uint8_t

@@ -50,6 +50,7 @@ photobox_add_tests(
     CoreTests
     SOURCES
         Tests/AsioExecutor.test.cpp
+        Tests/DeviceSenders.test.cpp
         Tests/Lights.test.cpp
         Tests/Photobox.test.cpp
         Tests/QrCode.test.cpp

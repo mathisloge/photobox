@@ -94,7 +94,7 @@ struct RequestsRig
     }
 
     template <class Value>
-    std::shared_ptr<Answer<Value>> spawn(Pbox::RequestSender<Value> sender)
+    std::shared_ptr<Answer<Value>> spawn(Pbox::ResultSender<Value> sender)
     {
         auto answer = std::make_shared<Answer<Value>>();
         scope.spawn(std::move(sender) |

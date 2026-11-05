@@ -15,6 +15,7 @@
 #include <vector>
 #include <Pbox/Core/Camera.hpp>
 #include <Pbox/Core/CameraSettings.hpp>
+#include <Pbox/Core/DeviceSenders.hpp>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Core/Runtime.hpp>
 #include <Pbox/Settings/PhotoboxConfig.hpp>
@@ -73,11 +74,7 @@ struct SettingsSnapshot
  *
  * It completes stopped when the box shuts down first. The caller's stop does not end the wait.
  */
-using ApplySender = exec::any_sender<
-    exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(std::vector<SettingsProblem>),
-                                                      stdexec::set_error_t(std::exception_ptr),
-                                                      stdexec::set_stopped_t()>,
-                       StopQuery>>;
+using ApplySender = ResultSender<std::vector<SettingsProblem>>;
 
 /**
  * The assembled box: its settings, its devices and the Photobox that runs them.

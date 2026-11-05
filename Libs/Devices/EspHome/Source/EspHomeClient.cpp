@@ -124,8 +124,7 @@ ShutdownSender EspHomeClient::shutdown()
 {
     scope_.request_stop();
     // A shutdown must always finish, so it ignores the caller's stop.
-    return stdexec::write_env(scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; }),
-                              stdexec::prop{stdexec::get_stop_token, stdexec::never_stop_token{}});
+    return stdexec::unstoppable(scope_.on_empty() | stdexec::then([this]() noexcept { shut_down_ = true; }));
 }
 
 void EspHomeClient::report(DeviceHealth health, const std::string &reason)

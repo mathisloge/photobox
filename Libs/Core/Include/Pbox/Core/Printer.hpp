@@ -46,7 +46,7 @@ struct PrintJob
 
 using PrintCompletions = stdexec::
     completion_signatures<stdexec::set_value_t(), stdexec::set_error_t(std::exception_ptr), stdexec::set_stopped_t()>;
-using PrintSender = exec::any_sender<exec::any_receiver<PrintCompletions, StopQuery>>;
+using PrintSender = ResultSender<>;
 
 /**
  * What the core needs from any printer.
