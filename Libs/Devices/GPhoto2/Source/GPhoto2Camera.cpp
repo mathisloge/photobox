@@ -282,7 +282,7 @@ void GPhoto2Camera::setHealth(DeviceHealth health)
     }
 }
 
-exec::task<void> GPhoto2Camera::run()
+stdexec::task<void> GPhoto2Camera::run()
 {
     // Every wait below completes stopped once shutdown starts, which ends the loop.
     while (true)
@@ -310,7 +310,7 @@ exec::task<void> GPhoto2Camera::run()
     }
 }
 
-exec::task<void> GPhoto2Camera::connect()
+stdexec::task<void> GPhoto2Camera::connect()
 {
     // The health only changes with the outcome. A camera that keeps failing to
     // open therefore stays in Error instead of flickering on every retry.
@@ -352,7 +352,7 @@ exec::task<void> GPhoto2Camera::connect()
     setHealth(DeviceHealth::Ok);
 }
 
-exec::task<void> GPhoto2Camera::captureOldest()
+stdexec::task<void> GPhoto2Camera::captureOldest()
 {
     auto request = queue_.front();
     std::optional<EncodedImage> photo;
@@ -437,7 +437,7 @@ exec::task<void> GPhoto2Camera::captureOldest()
     }
 }
 
-exec::task<void> GPhoto2Camera::previewOnce()
+stdexec::task<void> GPhoto2Camera::previewOnce()
 {
     std::optional<EncodedImage> preview;
     try

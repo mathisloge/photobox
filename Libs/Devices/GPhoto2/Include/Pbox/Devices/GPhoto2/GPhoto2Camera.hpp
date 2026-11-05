@@ -18,7 +18,7 @@
 #include <Pbox/Core/Runtime.hpp>
 #include <Pbox/Imaging/FramePool.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "Device.hpp"
 
 namespace Pbox
@@ -130,10 +130,10 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     /// Completes a stopped capture on the core, never inside its stop callback.
     void completeStopped(std::shared_ptr<Detail::CaptureRequest> request);
 
-    exec::task<void> run();
-    exec::task<void> connect();
-    exec::task<void> captureOldest();
-    exec::task<void> previewOnce();
+    stdexec::task<void> run();
+    stdexec::task<void> connect();
+    stdexec::task<void> captureOldest();
+    stdexec::task<void> previewOnce();
     /// Decodes a live view frame into a pooled buffer, on the workers. Empty when every buffer is in use.
     std::optional<PooledFrame> decodePreview(const EncodedImage &preview);
     /// Forgets the device and reports Connecting, so the loop looks for the camera again.
