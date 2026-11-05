@@ -108,7 +108,7 @@ TEST_CASE("a stop requested before the timer starts completes stopped", "[schedu
 
 namespace
 {
-// Awaits the scheduler's own timer, so the task's hop back to it is tested too.
+// Awaits the scheduler's own timer, so a task can wait on it and resume there.
 stdexec::task<std::thread::id> whereTheTaskResumes(Pbox::ExecutorScheduler scheduler)
 {
     co_await scheduler.schedule_after(5ms);
