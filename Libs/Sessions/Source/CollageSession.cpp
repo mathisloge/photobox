@@ -9,9 +9,9 @@
 #include <iterator>
 #include <utility>
 #include <Pbox/Collage/Render.hpp>
+#include <Pbox/Core/Describe.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Logging/Logger.hpp>
-#include "Describe.hpp"
 #include "Pbox/Sessions/ShotRunner.hpp"
 
 DEFINE_LOGGER(collage_session);

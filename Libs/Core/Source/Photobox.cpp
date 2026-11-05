@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <exception>
 #include <utility>
+#include <Pbox/Core/Describe.hpp>
 #include <Pbox/Logging/Logger.hpp>
 
 DEFINE_LOGGER(photobox);
@@ -17,22 +18,6 @@ namespace
 {
 // How often a waiting detach looks whether the box became quiet.
 constexpr std::chrono::milliseconds kQuietCheck{100};
-
-std::string describe(const std::exception_ptr &error)
-{
-    try
-    {
-        std::rethrow_exception(error);
-    }
-    catch (const std::exception &exception)
-    {
-        return exception.what();
-    }
-    catch (...)
-    {
-        return "unknown error";
-    }
-}
 
 // A failing step must not take the whole box down, so errors are logged and
 // the box stays where it is.

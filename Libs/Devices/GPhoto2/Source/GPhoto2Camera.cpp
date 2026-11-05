@@ -9,6 +9,7 @@
 #include <format>
 #include <stdexcept>
 #include <utility>
+#include <Pbox/Core/Describe.hpp>
 #include <Pbox/Devices/GPhoto2/SettingNames.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Logging/Logger.hpp>
@@ -17,26 +18,6 @@ DEFINE_LOGGER(gphoto2_camera);
 
 namespace Pbox
 {
-namespace
-{
-std::string describe(const std::exception_ptr &error)
-{
-    try
-    {
-        std::rethrow_exception(error);
-    }
-    catch (const std::exception &exception)
-    {
-        return exception.what();
-    }
-    catch (...)
-    {
-        return "unknown error";
-    }
-}
-
-} // namespace
-
 namespace Detail
 {
 template <class Receiver>

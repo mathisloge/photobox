@@ -8,7 +8,11 @@
 
 namespace Pbox
 {
-/// The message of an exception, for the log.
+/**
+ * The message of an exception, for the log.
+ *
+ * Anything that is no std::exception is called "unknown error", because it carries no message.
+ */
 inline std::string describe(const std::exception_ptr &error)
 {
     try

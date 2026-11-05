@@ -19,7 +19,6 @@ target_sources(
                 Include/Pbox/Sessions/SingleSession.hpp
     PRIVATE
         Source/CollageSession.cpp
-        Source/Describe.hpp
         Source/Presenter.cpp
         Source/ShotRunner.cpp
         Source/SingleSession.cpp

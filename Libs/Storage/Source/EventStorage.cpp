@@ -8,6 +8,7 @@
 #include <exception>
 #include <format>
 #include <set>
+#include <Pbox/Core/Describe.hpp>
 #include <Pbox/Files/AtomicFile.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include "Pbox/Storage/PhotoFileName.hpp"
@@ -21,22 +22,6 @@ namespace
 {
 constexpr std::string_view kQueueFile = "uploads.txt";
 constexpr std::string_view kPhotoFolder = "photos";
-
-std::string describe(const std::exception_ptr &error)
-{
-    try
-    {
-        std::rethrow_exception(error);
-    }
-    catch (const std::exception &exception)
-    {
-        return exception.what();
-    }
-    catch (...)
-    {
-        return "unknown error";
-    }
-}
 
 // Never overwrite a photo. A second photo with the same name gets "_2" and so on.
 std::filesystem::path freeName(const std::filesystem::path &folder, const std::string &name)

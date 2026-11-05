@@ -20,10 +20,12 @@ target_sources(
                 Include/Pbox/Core/CameraSettings.hpp
                 Include/Pbox/Core/CaptureMode.hpp
                 Include/Pbox/Core/DeviceHealth.hpp
+                Include/Pbox/Core/Describe.hpp
                 Include/Pbox/Core/DeviceSenders.hpp
                 Include/Pbox/Core/Executor.hpp
                 Include/Pbox/Core/GuestState.hpp
                 Include/Pbox/Core/Lights.hpp
+                Include/Pbox/Core/Offload.hpp
                 Include/Pbox/Core/Photobox.hpp
                 Include/Pbox/Core/PhotoShare.hpp
                 Include/Pbox/Core/PhotoStorage.hpp
@@ -51,7 +53,9 @@ photobox_add_tests(
     SOURCES
         Tests/AsioExecutor.test.cpp
         Tests/DeviceSenders.test.cpp
+        Tests/Describe.test.cpp
         Tests/Lights.test.cpp
+        Tests/Offload.test.cpp
         Tests/Photobox.test.cpp
         Tests/QrCode.test.cpp
         Tests/Scheduler.test.cpp

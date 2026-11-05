@@ -9,6 +9,7 @@
 #include <iterator>
 #include <stop_token>
 #include <utility>
+#include <Pbox/Core/Describe.hpp>
 #include <Pbox/Devices/Cups/Queues.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Storage/EventStorage.hpp>
@@ -19,21 +20,6 @@ namespace Pbox
 {
 namespace
 {
-std::string describeError(const std::exception_ptr &error)
-{
-    try
-    {
-        std::rethrow_exception(error);
-    }
-    catch (const std::exception &exception)
-    {
-        return exception.what();
-    }
-    catch (...)
-    {
-        return "unknown error";
-    }
-}
 
 SettingsProblem busyProblem()
 {
@@ -338,7 +324,7 @@ exec::task<BoxController::Outcome> BoxController::replaceDevices()
     {
         // The box must not stay paused for good, so it gets whatever devices there are, with the event the store
         // now names as far as it can be prepared, and buzzers that start sessions again.
-        LOG_ERROR(logger_box(), "The devices could not be set up again: {}", describeError(std::current_exception()));
+        LOG_ERROR(logger_box(), "The devices could not be set up again: {}", describe(std::current_exception()));
         try
         {
             auto prepared = prepare(devices_);
@@ -405,7 +391,7 @@ ShutdownSender BoxController::shutdown()
     // It runs on the settings thread, where the devices live, so it only ever meets a change while that waits.
     return stdexec::unstoppable(stdexec::starts_on(options_.settings_thread, shutDownAll(std::move(requests_done))) |
                                 stdexec::upon_error([](std::exception_ptr error) noexcept {
-                                    LOG_CRITICAL(logger_box(), "The box could not shut down: {}", describeError(error));
+                                    LOG_CRITICAL(logger_box(), "The box could not shut down: {}", describe(error));
                                 }) |
                                 stdexec::upon_stopped([]() noexcept {}));
 }

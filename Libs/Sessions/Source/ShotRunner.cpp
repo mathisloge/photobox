@@ -8,9 +8,9 @@
 #include <format>
 #include <utility>
 #include <Pbox/Collage/Render.hpp>
+#include <Pbox/Core/Describe.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <exec/when_any.hpp>
-#include "Describe.hpp"
 
 namespace Pbox
 {
