@@ -407,7 +407,7 @@ PrinterState CupsPrinter::check() const
     }
 }
 
-exec::task<void> CupsPrinter::watchHealth()
+stdexec::task<void> CupsPrinter::watchHealth()
 {
     while (true)
     {

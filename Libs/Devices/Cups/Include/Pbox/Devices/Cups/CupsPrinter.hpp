@@ -13,7 +13,7 @@
 #include <Pbox/Core/Printer.hpp>
 #include <Pbox/Core/Scheduler.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "PrinterState.hpp"
 
 namespace Pbox
@@ -73,7 +73,7 @@ class CupsPrinter final : public Printer
     void send(const Detail::PrintRequest &request) const;
     /// Blocks. Never throws, because an unreachable printer is a state, not an error.
     PrinterState check() const;
-    exec::task<void> watchHealth();
+    stdexec::task<void> watchHealth();
     void report(PrinterState state);
 
     ExecutorScheduler printer_thread_;
