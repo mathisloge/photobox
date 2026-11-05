@@ -229,7 +229,8 @@ TEST_CASE("the rows can be read while the devices change", "[box][status]")
             ++reads;
         }
     }};
-    for (int round = 0; round < 200; ++round)
+    // The reader may start late on a busy machine, so the devices keep changing until it has read at least once.
+    for (int round = 0; round < 200 or reads == 0; ++round)
     {
         auto devices = withStorage();
         board.follow(devices, box);
