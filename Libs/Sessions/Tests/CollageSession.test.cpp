@@ -554,3 +554,18 @@ TEST_CASE("a camera lost while the photo is decoded keeps the photo", "[collage]
     REQUIRE(f.last().screen == GuestScreen::ShotPreview);
     REQUIRE(f.last().session.shot_preview_ids.size() == 1);
 }
+
+TEST_CASE("shutting down while a photo is decoded shows no preview", "[collage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.advance(3s);
+    f.camera.completeCapture(solid({255, 0, 0}));
+    // The photo has reached the core and waits on the workers to be decoded.
+    f.core.runReady();
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+    f.shutdown();
+    // A stop stays a stop, so the screen never gets a preview of the photo.
+    REQUIRE(f.previews.empty());
+    REQUIRE(f.last().screen == GuestScreen::Capturing);
+}

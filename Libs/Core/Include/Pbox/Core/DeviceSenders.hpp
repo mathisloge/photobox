@@ -13,7 +13,7 @@ namespace Pbox
 using StopQuery = exec::queries<stdexec::inplace_stop_token(stdexec::get_stop_token_t) noexcept>;
 
 /**
- * A type-erased sender with one value, a failure as std::exception_ptr, and a stop the caller can request.
+ * A type-erased sender with a value or none, a failure as std::exception_ptr, and a stop the caller can request.
  *
  * Most device and controller calls answer this way. Leave Values empty for a call that only says it is done.
  */

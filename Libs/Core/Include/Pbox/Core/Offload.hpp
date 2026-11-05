@@ -19,8 +19,9 @@ namespace Pbox
  *
  * It completes with a std::expected that holds the function's value, or the
  * describe() text of what it threw. It never completes with an error, so the
- * code that awaits it checks one result instead of catching. A stop stays a
- * stop, and then the function does not run.
+ * code that awaits it checks one result instead of catching. That holds for a
+ * scheduler whose schedule() cannot fail, like every one in this project. A
+ * stop stays a stop, and then the function does not run.
  *
  * @code
  * auto decoded = co_await offload(workers, [&original] { return decode(original); });
@@ -33,11 +34,11 @@ namespace Pbox
  * @param scheduler Where the function runs, such as the workers.
  * @param function What runs there. It must return a value, not void.
  */
-template <stdexec::scheduler Scheduler, std::invocable Function>
-    requires(not std::is_void_v<std::invoke_result_t<Function>>)
+template <stdexec::scheduler Scheduler, class Function>
+    requires std::invocable<Function &> and (not std::is_void_v<std::invoke_result_t<Function &>>)
 auto offload(Scheduler scheduler, Function function)
 {
-    using Result = std::expected<std::invoke_result_t<Function>, std::string>;
+    using Result = std::expected<std::remove_cvref_t<std::invoke_result_t<Function &>>, std::string>;
     return stdexec::schedule(std::move(scheduler)) |
            stdexec::then([function = std::move(function)]() mutable noexcept -> Result {
                try
