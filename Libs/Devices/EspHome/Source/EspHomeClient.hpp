@@ -14,7 +14,7 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <exec/asio/asio_thread_pool.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "Pbox/Devices/EspHome/EspHomeOptions.hpp"
 #include "Pbox/Devices/EspHome/EventStream.hpp"
 
@@ -67,11 +67,11 @@ class EspHomeClient
     ShutdownSender shutdown();
 
   private:
-    exec::task<void> follow();
-    exec::task<void> streamOnce(bool &opened);
+    stdexec::task<void> follow();
+    stdexec::task<void> streamOnce(bool &opened);
     void queue(std::string path);
-    exec::task<void> sendCommands();
-    exec::task<void> command(std::string path);
+    stdexec::task<void> sendCommands();
+    stdexec::task<void> command(std::string path);
     void report(DeviceHealth health, const std::string &reason);
 
     EspHomeOptions options_;

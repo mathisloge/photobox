@@ -27,8 +27,8 @@
 #include <exec/asio/asio_thread_pool.hpp>
 #include <exec/asio/use_sender.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
 #include <openssl/ssl.h>
+#include <stdexec/execution.hpp>
 #include "Pbox/Devices/WebDav/DavPath.hpp"
 
 namespace Pbox
@@ -101,12 +101,12 @@ struct WebDavTarget::Impl
         }
     }
 
-    exec::task<void> send(Upload upload);
-    exec::task<void> connectAndSend(const Upload &upload, const std::string &event_folder);
+    stdexec::task<void> send(Upload upload);
+    stdexec::task<void> connectAndSend(const Upload &upload, const std::string &event_folder);
     template <class Stream>
-    exec::task<void> exchange(Stream &stream, const Upload &upload, const std::string &event_folder);
+    stdexec::task<void> exchange(Stream &stream, const Upload &upload, const std::string &event_folder);
     template <class Stream, class Request>
-    exec::task<http::response<http::string_body>> roundTrip(Stream &stream, Request &request);
+    stdexec::task<http::response<http::string_body>> roundTrip(Stream &stream, Request &request);
 
     WebDavOptions options;
     HttpAddress address;
@@ -122,7 +122,7 @@ struct WebDavTarget::Impl
 };
 
 template <class Stream, class Request>
-exec::task<http::response<http::string_body>> WebDavTarget::Impl::roundTrip(Stream &stream, Request &request)
+stdexec::task<http::response<http::string_body>> WebDavTarget::Impl::roundTrip(Stream &stream, Request &request)
 {
     // The timeout starts over with every piece that goes out, so a slow line
     // that keeps moving finishes a large photo, and one that stalls still fails.
@@ -140,7 +140,7 @@ exec::task<http::response<http::string_body>> WebDavTarget::Impl::roundTrip(Stre
 }
 
 template <class Stream>
-exec::task<void> WebDavTarget::Impl::exchange(Stream &stream, const Upload &upload, const std::string &event_folder)
+stdexec::task<void> WebDavTarget::Impl::exchange(Stream &stream, const Upload &upload, const std::string &event_folder)
 {
     const auto host = std::format("{}:{}", address.host, address.port);
     if (not created_folders.contains(event_folder))
@@ -196,7 +196,7 @@ exec::task<void> WebDavTarget::Impl::exchange(Stream &stream, const Upload &uplo
     }
 }
 
-exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const std::string &event_folder)
+stdexec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const std::string &event_folder)
 {
     auto executor = pool.get_executor();
     const auto endpoints =
@@ -229,7 +229,7 @@ exec::task<void> WebDavTarget::Impl::connectAndSend(const Upload &upload, const 
     }
 }
 
-exec::task<void> WebDavTarget::Impl::send(Upload upload)
+stdexec::task<void> WebDavTarget::Impl::send(Upload upload)
 {
     const auto event_folder = std::filesystem::path{upload.remote_path}.parent_path().generic_string();
     const auto caller = co_await stdexec::read_env(stdexec::get_stop_token);

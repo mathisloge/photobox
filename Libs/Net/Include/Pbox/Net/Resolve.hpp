@@ -9,7 +9,7 @@
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 
 namespace Pbox
 {
@@ -22,9 +22,9 @@ namespace Pbox
  * that has not started yet when the wait ends is dropped too. Runs on the
  * executor's thread, which must be a single one.
  */
-exec::task<std::vector<boost::asio::ip::tcp::endpoint>> resolveHost(boost::asio::any_io_executor executor,
-                                                                    exec::async_scope &scope,
-                                                                    std::string host,
-                                                                    std::string port,
-                                                                    std::chrono::milliseconds timeout);
+stdexec::task<std::vector<boost::asio::ip::tcp::endpoint>> resolveHost(boost::asio::any_io_executor executor,
+                                                                       exec::async_scope &scope,
+                                                                       std::string host,
+                                                                       std::string port,
+                                                                       std::chrono::milliseconds timeout);
 } // namespace Pbox

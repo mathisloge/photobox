@@ -161,7 +161,7 @@ void EspHomeClient::report(DeviceHealth health, const std::string &reason)
     }
 }
 
-exec::task<void> EspHomeClient::follow()
+stdexec::task<void> EspHomeClient::follow()
 {
     auto wait = options_.first_retry;
     asio::steady_timer pause{pool_.get_executor()};
@@ -194,7 +194,7 @@ exec::task<void> EspHomeClient::follow()
     }
 }
 
-exec::task<void> EspHomeClient::streamOnce(bool &opened)
+stdexec::task<void> EspHomeClient::streamOnce(bool &opened)
 {
     auto executor = pool_.get_executor();
     const auto endpoints =
@@ -271,7 +271,7 @@ exec::task<void> EspHomeClient::streamOnce(bool &opened)
     }
 }
 
-exec::task<void> EspHomeClient::sendCommands()
+stdexec::task<void> EspHomeClient::sendCommands()
 {
     while (auto path = std::exchange(waiting_, std::nullopt))
     {
@@ -293,7 +293,7 @@ exec::task<void> EspHomeClient::sendCommands()
     sending_ = false;
 }
 
-exec::task<void> EspHomeClient::command(std::string path)
+stdexec::task<void> EspHomeClient::command(std::string path)
 {
     // Only a device with an open stream takes commands. It gets the wanted effect again once it connects.
     if (not reached_.has_value())

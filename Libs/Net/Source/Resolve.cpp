@@ -54,11 +54,11 @@ struct Lookup
 };
 } // namespace
 
-exec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_executor executor,
-                                                             exec::async_scope &scope,
-                                                             std::string host,
-                                                             std::string port,
-                                                             std::chrono::milliseconds timeout)
+stdexec::task<std::vector<asio::ip::tcp::endpoint>> resolveHost(asio::any_io_executor executor,
+                                                                exec::async_scope &scope,
+                                                                std::string host,
+                                                                std::string port,
+                                                                std::chrono::milliseconds timeout)
 {
     boost::system::error_code not_an_address;
     const auto ip = asio::ip::make_address(host, not_an_address);
