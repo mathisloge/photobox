@@ -254,6 +254,45 @@ GuiTask<void> AdminBoxModel::askForQueues()
     setQueues(std::move(*queues));
 }
 
+GuiTask<void> AdminBoxModel::askForPaper(std::string destination)
+{
+    // Empty when the request failed. Otherwise the printer's sizes, or the printer's own reason for having none.
+    std::optional<std::expected<std::vector<PaperSize>, std::string>> sizes;
+    {
+        // The same printer may be asked again once this answer is in, also when the box shut down first.
+        const boost::scope::scope_exit answered{[this, &destination] {
+            if (paper_asked_for_ == destination)
+            {
+                paper_asked_for_.reset();
+            }
+        }};
+        try
+        {
+            sizes = co_await tasks_.answer(requests_.paperSizes(destination));
+        }
+        catch (...)
+        {
+            // A failure leaves the answer empty.
+        }
+    }
+    // An answer for a printer that is no longer chosen would show the wrong sizes.
+    if (destination != printer_.destination)
+    {
+        co_return;
+    }
+    if (not sizes.has_value())
+    {
+        setPaper({}, tr("Die Papiergrößen konnten nicht gelesen werden"));
+        co_return;
+    }
+    if (not sizes->has_value())
+    {
+        setPaper({}, QString::fromStdString(sizes->error()));
+        co_return;
+    }
+    setPaper(std::move(**sizes), {});
+}
+
 void AdminBoxModel::refreshPaper()
 {
     const auto destination = printer_.destination;
@@ -404,42 +443,5 @@ void AdminBoxModel::adoptSavedEvent(const BoxSettings &saved)
 {
     draft_.current_event = saved.current_event;
     draft_.admin_pin = saved.admin_pin;
-}
-GuiTask<void> AdminBoxModel::askForPaper(std::string destination)
-{
-    std::optional<std::expected<std::vector<PaperSize>, std::string>> sizes;
-    {
-        // The same printer may be asked again once this answer is in, also when the box shut down first.
-        const boost::scope::scope_exit answered{[this, &destination] {
-            if (paper_asked_for_ == destination)
-            {
-                paper_asked_for_.reset();
-            }
-        }};
-        try
-        {
-            sizes = co_await tasks_.answer(requests_.paperSizes(destination));
-        }
-        catch (...)
-        {
-            // A failure leaves the answer empty.
-        }
-    }
-    // An answer for a printer that is no longer chosen would show the wrong sizes.
-    if (destination != printer_.destination)
-    {
-        co_return;
-    }
-    if (not sizes.has_value())
-    {
-        setPaper({}, tr("Die Papiergrößen konnten nicht gelesen werden"));
-        co_return;
-    }
-    if (not sizes->has_value())
-    {
-        setPaper({}, QString::fromStdString(sizes->error()));
-        co_return;
-    }
-    setPaper(std::move(**sizes), {});
 }
 } // namespace Pbox::Ui

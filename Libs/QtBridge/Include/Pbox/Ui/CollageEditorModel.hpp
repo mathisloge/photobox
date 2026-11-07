@@ -43,7 +43,6 @@ class CollageEditorModel : public QObject
     CollageEditorModel &operator=(const CollageEditorModel &) = delete;
     CollageEditorModel(CollageEditorModel &&) = delete;
     CollageEditorModel &operator=(CollageEditorModel &&) = delete;
-    ~CollageEditorModel() override = default;
 
     QString session() const;
     QString preview() const;

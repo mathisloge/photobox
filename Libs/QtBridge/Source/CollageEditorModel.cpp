@@ -111,6 +111,7 @@ void CollageEditorModel::previewSession(int row)
     Q_EMIT changed();
     tasks_.run(renderPreview(session.id, *session.collage, edits_));
 }
+
 int CollageEditorModel::rowStillUsing(const std::string &session_id, const std::filesystem::path &file) const
 {
     const int row = sessions_.rowOf(session_id);
@@ -124,6 +125,7 @@ int CollageEditorModel::rowStillUsing(const std::string &session_id, const std::
 
 GuiTask<void> CollageEditorModel::readSlots(std::filesystem::path file, std::string session_id, ChooseSlots choose)
 {
+    // Empty when the request failed. Otherwise the slots, or why the template cannot be read.
     std::optional<std::expected<std::vector<std::string>, std::string>> slots;
     try
     {
@@ -166,6 +168,7 @@ GuiTask<void> CollageEditorModel::readSlots(std::filesystem::path file, std::str
 
 GuiTask<void> CollageEditorModel::renderPreview(std::string session_id, CollageSettings collage, std::uint64_t edits)
 {
+    // Empty when the request failed. Otherwise the preview, or why it cannot be made.
     std::optional<std::expected<EncodedImage, std::string>> answer;
     {
         // Another preview may start once this one is answered, also when the box shut down first.

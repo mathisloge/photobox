@@ -67,7 +67,6 @@ class AdminBoxModel : public QObject
     AdminBoxModel &operator=(const AdminBoxModel &) = delete;
     AdminBoxModel(AdminBoxModel &&) = delete;
     AdminBoxModel &operator=(AdminBoxModel &&) = delete;
-    ~AdminBoxModel() override = default;
 
     bool wifiEnabled() const;
     void setWifiEnabled(bool enabled);
