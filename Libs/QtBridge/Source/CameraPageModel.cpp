@@ -6,6 +6,9 @@
 #include <QStringList>
 #include <QVariantMap>
 #include <algorithm>
+#include <optional>
+#include <utility>
+#include <boost/scope/scope_exit.hpp>
 
 namespace Pbox::Ui
 {
@@ -30,17 +33,11 @@ int kindOf(const CameraSetting &setting)
 CameraPageModel::CameraPageModel(CameraSettings *camera, QObject *parent)
     : QObject{parent}
     , camera_{camera}
-    , dispatcher_{this}
 {
     if (camera_ == nullptr)
     {
         read_problem_ = tr("Diese Kamera hat keine Einstellungen");
     }
-}
-
-CameraPageModel::~CameraPageModel()
-{
-    stdexec::sync_wait(scope_.on_empty());
 }
 
 QVariantList CameraPageModel::settings() const
@@ -96,32 +93,7 @@ void CameraPageModel::readSettings()
         read_again_ = true;
         return;
     }
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        camera_->readSettings(),
-        [this](std::vector<CameraSetting> settings) {
-            reading_ = false;
-            connected_ = true;
-            read_problem_.clear();
-            setSettings(std::move(settings));
-            Q_EMIT stateChanged();
-            if (std::exchange(read_again_, false))
-            {
-                readSettings();
-            }
-        },
-        [this](Ended ended) {
-            reading_ = false;
-            read_again_ = false;
-            if (ended == Ended::Failed)
-            {
-                connected_ = false;
-                read_problem_ = tr("Keine Kamera verbunden");
-                setSettings({});
-                Q_EMIT stateChanged();
-            }
-        });
+    tasks_.run(readCamera());
 }
 
 void CameraPageModel::apply(const QString &id, const QString &value)
@@ -130,36 +102,14 @@ void CameraPageModel::apply(const QString &id, const QString &value)
     {
         return;
     }
-    auto wanted_id = id.toStdString();
+    const auto wanted_id = id.toStdString();
     const auto current = std::ranges::find(settings_, wanted_id, &CameraSetting::id);
     if (current != settings_.end())
     {
         before_.try_emplace(wanted_id, current->value);
     }
     beginWrite();
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        camera_->applySetting(std::move(wanted_id), value.toStdString()),
-        [this, id, value, restores = restores_]() {
-            setActionProblem({});
-            if (restores == restores_)
-            {
-                Q_EMIT applied(id, value);
-            }
-            endWrite();
-            readSettings();
-        },
-        [this, id](Ended ended) {
-            endWrite();
-            if (ended == Ended::Failed)
-            {
-                setActionProblem(tr("Die Kamera hat den Wert für %1 nicht angenommen").arg(id));
-                // The page goes back to what the camera really has.
-                rows_outdated_ = true;
-                readSettings();
-            }
-        });
+    tasks_.run(writeValue(id, value, restores_));
 }
 
 void CameraPageModel::focusNow()
@@ -168,17 +118,7 @@ void CameraPageModel::focusNow()
     {
         return;
     }
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        camera_->focusNow(),
-        [this]() { setActionProblem({}); },
-        [this](Ended ended) {
-            if (ended == Ended::Failed)
-            {
-                setActionProblem(tr("Die Kamera konnte nicht scharfstellen"));
-            }
-        });
+    tasks_.run(focus());
 }
 
 void CameraPageModel::restore(const std::map<std::string, std::string> &saved)
@@ -212,38 +152,121 @@ void CameraPageModel::restore(const std::map<std::string, std::string> &saved)
     }
     // The rows still show what the camera had until now.
     rows_outdated_ = true;
-    std::ranges::reverse(back);
     beginWrite();
-    applyNext(std::move(back), false);
+    tasks_.run(restoreValues(std::move(back)));
 }
 
-void CameraPageModel::applyNext(std::vector<std::pair<std::string, std::string>> rest, bool failed)
+GuiTask<void> CameraPageModel::readCamera()
 {
-    if (rest.empty())
+    // A refresh asked for while a read waited reads once more, so the page ends up with what the camera has now.
+    for (bool again = true; again;)
     {
-        setActionProblem(failed ? tr("Die Kamera hat nicht alle Werte zurückgenommen") : QString{});
-        endWrite();
-        readSettings();
-        return;
+        again = false;
+        std::optional<std::vector<CameraSetting>> settings;
+        {
+            // The next refresh may read again as soon as this one is answered, also when the box shut down first.
+            const boost::scope::scope_exit answered{[this] {
+                reading_ = false;
+                read_again_ = false;
+            }};
+            try
+            {
+                settings = co_await tasks_.answer(camera_->readSettings());
+                again = read_again_;
+            }
+            catch (...)
+            {
+                // A failure leaves the answer empty.
+            }
+        }
+        if (not settings.has_value())
+        {
+            connected_ = false;
+            read_problem_ = tr("Keine Kamera verbunden");
+            setSettings({});
+            Q_EMIT stateChanged();
+            co_return;
+        }
+        connected_ = true;
+        read_problem_.clear();
+        setSettings(std::move(*settings));
+        Q_EMIT stateChanged();
+        // A read that began while this one showed its answer reads once more itself.
+        if (again and std::exchange(reading_, true))
+        {
+            read_again_ = true;
+            co_return;
+        }
     }
-    auto [id, value] = std::move(rest.back());
-    rest.pop_back();
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        camera_->applySetting(std::move(id), std::move(value)),
-        [this, rest, failed]() { applyNext(rest, failed); },
-        [this, rest](Ended ended) {
-            // One value it cannot take must not keep the others from going back.
-            if (ended == Ended::Failed)
+}
+
+GuiTask<void> CameraPageModel::writeValue(QString id, QString value, std::uint64_t restores)
+{
+    bool refused{false};
+    {
+        // The write ends on every way out, also when the box shut down first.
+        const boost::scope::scope_exit write_done{[this] { endWrite(); }};
+        try
+        {
+            co_await tasks_.answer(camera_->applySetting(id.toStdString(), value.toStdString()));
+        }
+        catch (...)
+        {
+            refused = true;
+        }
+        if (not refused)
+        {
+            setActionProblem({});
+            if (restores == restores_)
             {
-                applyNext(rest, true);
+                Q_EMIT applied(id, value);
             }
-            else
+        }
+    }
+    if (refused)
+    {
+        setActionProblem(tr("Die Kamera hat den Wert für %1 nicht angenommen").arg(id));
+        // The page goes back to what the camera really has.
+        rows_outdated_ = true;
+    }
+    readSettings();
+}
+
+GuiTask<void> CameraPageModel::focus()
+{
+    try
+    {
+        co_await tasks_.answer(camera_->focusNow());
+    }
+    catch (...)
+    {
+        setActionProblem(tr("Die Kamera konnte nicht scharfstellen"));
+        co_return;
+    }
+    setActionProblem({});
+}
+
+GuiTask<void> CameraPageModel::restoreValues(std::vector<std::pair<std::string, std::string>> back)
+{
+    bool failed{false};
+    {
+        // The write ends on every way out, also when the box shut down first.
+        const boost::scope::scope_exit write_done{[this] { endWrite(); }};
+        for (auto &[id, value] : back)
+        {
+            try
             {
-                endWrite();
+                co_await tasks_.answer(camera_->applySetting(std::move(id), std::move(value)));
             }
-        });
+            catch (...)
+            {
+                // One value it cannot take must not keep the others from going back.
+                failed = true;
+            }
+        }
+        setActionProblem(failed ? tr("Die Kamera hat nicht alle Werte zurückgenommen") : QString{});
+    }
+    readSettings();
 }
 
 void CameraPageModel::forgetChanges()

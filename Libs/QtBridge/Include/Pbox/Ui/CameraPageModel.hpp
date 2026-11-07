@@ -13,8 +13,7 @@
 #include <vector>
 #include <Pbox/Core/CameraSettings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
-#include <exec/async_scope.hpp>
-#include "GuiDispatcher.hpp"
+#include "GuiTasks.hpp"
 
 namespace Pbox::Ui
 {
@@ -49,7 +48,6 @@ class CameraPageModel : public QObject
     CameraPageModel &operator=(const CameraPageModel &) = delete;
     CameraPageModel(CameraPageModel &&) = delete;
     CameraPageModel &operator=(CameraPageModel &&) = delete;
-    ~CameraPageModel() override;
 
     QVariantList settings() const;
     bool connected() const;
@@ -87,12 +85,17 @@ class CameraPageModel : public QObject
     void readSettings();
     void setSettings(std::vector<CameraSetting> settings);
     void setActionProblem(QString problem);
-    void applyNext(std::vector<std::pair<std::string, std::string>> rest, bool failed);
+    /// Reads the camera's settings and shows them, or that no camera answers.
+    GuiTask<void> readCamera();
+    /// Gives the camera one value and says applied() once it took it, unless restore() took the value back meanwhile.
+    GuiTask<void> writeValue(QString id, QString value, std::uint64_t restores);
+    GuiTask<void> focus();
+    /// Gives the camera its earlier values back, one after the other. One it refuses does not stop the others.
+    GuiTask<void> restoreValues(std::vector<std::pair<std::string, std::string>> back);
     void beginWrite();
     void endWrite();
 
     CameraSettings *camera_;
-    GuiDispatcher dispatcher_;
     QVariantList setting_list_;
     std::vector<CameraSetting> settings_;
     // What the camera had before each value the admin gave.
@@ -110,7 +113,7 @@ class CameraPageModel : public QObject
     // Kept apart, so a good answer about the settings does not hide that a value was refused.
     QString read_problem_;
     QString action_problem_;
-    // Last, so its work is joined before anything it touches goes.
-    exec::async_scope scope_;
+    // Last, so its flows end before anything they touch goes.
+    GuiTasks tasks_;
 };
 } // namespace Pbox::Ui
