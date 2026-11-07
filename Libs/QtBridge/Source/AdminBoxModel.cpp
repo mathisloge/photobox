@@ -6,16 +6,18 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <exception>
+#include <expected>
 #include <format>
+#include <optional>
 #include <utility>
 #include <Pbox/Net/Interfaces.hpp>
+#include <boost/scope/scope_exit.hpp>
 
 namespace Pbox::Ui
 {
 AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, QObject *parent)
     : QObject{parent}
     , requests_{requests}
-    , dispatcher_{this}
     , esphome_{this}
     , storage_{status, this}
 {
@@ -31,12 +33,6 @@ AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status,
     connect(&storage_, &QAbstractItemModel::rowsInserted, this, target_edited);
     connect(&storage_, &QAbstractItemModel::rowsRemoved, this, target_edited);
     connect(&storage_, &QAbstractItemModel::dataChanged, this, target_edited);
-}
-
-AdminBoxModel::~AdminBoxModel()
-{
-    // The controller completes every list it still had once it shut down.
-    stdexec::sync_wait(scope_.on_empty());
 }
 
 bool AdminBoxModel::wifiEnabled() const
@@ -231,22 +227,31 @@ void AdminBoxModel::refreshPrinters()
     {
         return;
     }
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        requests_.printerQueues(),
-        [this](std::vector<PrinterQueue> queues) {
-            queues_asked_ = false;
-            setQueues(std::move(queues));
-        },
-        [this](Ended ended) {
-            queues_asked_ = false;
-            if (ended == Ended::Failed)
-            {
-                printer_problem_ = tr("Die Drucker konnten nicht gelesen werden");
-                Q_EMIT printersChanged();
-            }
-        });
+    tasks_.run(askForQueues());
+}
+
+GuiTask<void> AdminBoxModel::askForQueues()
+{
+    std::optional<std::vector<PrinterQueue>> queues;
+    {
+        // The next refresh may ask again as soon as this one is answered, also when the box shut down first.
+        const boost::scope::scope_exit answered{[this] { queues_asked_ = false; }};
+        try
+        {
+            queues = co_await tasks_.answer(requests_.printerQueues());
+        }
+        catch (...)
+        {
+            // A failure leaves the answer empty.
+        }
+    }
+    if (not queues.has_value())
+    {
+        printer_problem_ = tr("Die Drucker konnten nicht gelesen werden");
+        Q_EMIT printersChanged();
+        co_return;
+    }
+    setQueues(std::move(*queues));
 }
 
 void AdminBoxModel::refreshPaper()
@@ -263,39 +268,7 @@ void AdminBoxModel::refreshPaper()
         return;
     }
     paper_asked_for_ = destination;
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        requests_.paperSizes(destination),
-        [this, destination](std::expected<std::vector<PaperSize>, std::string> sizes) {
-            if (paper_asked_for_ == destination)
-            {
-                paper_asked_for_.reset();
-            }
-            // An answer for a printer that is no longer chosen would show the wrong sizes.
-            if (destination != printer_.destination)
-            {
-                return;
-            }
-            if (sizes)
-            {
-                setPaper(std::move(*sizes), {});
-            }
-            else
-            {
-                setPaper({}, QString::fromStdString(sizes.error()));
-            }
-        },
-        [this, destination](Ended ended) {
-            if (paper_asked_for_ == destination)
-            {
-                paper_asked_for_.reset();
-            }
-            if (ended == Ended::Failed and destination == printer_.destination)
-            {
-                setPaper({}, tr("Die Papiergrößen konnten nicht gelesen werden"));
-            }
-        });
+    tasks_.run(askForPaper(destination));
 }
 
 void AdminBoxModel::setQueues(std::vector<PrinterQueue> queues)
@@ -431,5 +404,42 @@ void AdminBoxModel::adoptSavedEvent(const BoxSettings &saved)
 {
     draft_.current_event = saved.current_event;
     draft_.admin_pin = saved.admin_pin;
+}
+GuiTask<void> AdminBoxModel::askForPaper(std::string destination)
+{
+    std::optional<std::expected<std::vector<PaperSize>, std::string>> sizes;
+    {
+        // The same printer may be asked again once this answer is in, also when the box shut down first.
+        const boost::scope::scope_exit answered{[this, &destination] {
+            if (paper_asked_for_ == destination)
+            {
+                paper_asked_for_.reset();
+            }
+        }};
+        try
+        {
+            sizes = co_await tasks_.answer(requests_.paperSizes(destination));
+        }
+        catch (...)
+        {
+            // A failure leaves the answer empty.
+        }
+    }
+    // An answer for a printer that is no longer chosen would show the wrong sizes.
+    if (destination != printer_.destination)
+    {
+        co_return;
+    }
+    if (not sizes.has_value())
+    {
+        setPaper({}, tr("Die Papiergrößen konnten nicht gelesen werden"));
+        co_return;
+    }
+    if (not sizes->has_value())
+    {
+        setPaper({}, QString::fromStdString(sizes->error()));
+        co_return;
+    }
+    setPaper(std::move(**sizes), {});
 }
 } // namespace Pbox::Ui

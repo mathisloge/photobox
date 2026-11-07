@@ -12,9 +12,8 @@
 #include <Pbox/Box/DeviceStatusBoard.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
-#include <exec/async_scope.hpp>
 #include "EspHomeModel.hpp"
-#include "GuiDispatcher.hpp"
+#include "GuiTasks.hpp"
 #include "StorageTargetModel.hpp"
 
 namespace Pbox::Ui
@@ -68,7 +67,7 @@ class AdminBoxModel : public QObject
     AdminBoxModel &operator=(const AdminBoxModel &) = delete;
     AdminBoxModel(AdminBoxModel &&) = delete;
     AdminBoxModel &operator=(AdminBoxModel &&) = delete;
-    ~AdminBoxModel() override;
+    ~AdminBoxModel() override = default;
 
     bool wifiEnabled() const;
     void setWifiEnabled(bool enabled);
@@ -126,11 +125,14 @@ class AdminBoxModel : public QObject
   private:
     void followBuzzers();
     void refreshPaper();
+    /// Asks CUPS for its printers and shows them, or why they could not be read.
+    GuiTask<void> askForQueues();
+    /// Asks one printer for its paper sizes. An answer for a printer that is no longer chosen is dropped.
+    GuiTask<void> askForPaper(std::string destination);
     void setQueues(std::vector<PrinterQueue> queues);
     void setPaper(std::vector<PaperSize> paper, QString problem);
 
     AdminRequests &requests_;
-    GuiDispatcher dispatcher_;
     EspHomeModel esphome_;
     StorageTargetModel storage_;
     // Compared on every edit, so an edited address does not rebuild the buttons that pick buzzers.
@@ -156,7 +158,7 @@ class AdminBoxModel : public QObject
     // Set once the printer page asked for the sizes, so a reset reads them again for the saved printer.
     bool paper_wanted_{false};
     QString printer_problem_;
-    // Last, so its work is joined before anything it touches goes.
-    exec::async_scope scope_;
+    // Last, so its flows end before anything they touch goes.
+    GuiTasks tasks_;
 };
 } // namespace Pbox::Ui

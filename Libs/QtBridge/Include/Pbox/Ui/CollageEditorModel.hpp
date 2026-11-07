@@ -6,14 +6,14 @@
 #include <QObject>
 #include <QString>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <Pbox/Box/AdminRequests.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
-#include <exec/async_scope.hpp>
 #include "AdminSessionModel.hpp"
 #include "CollagePreviewProvider.hpp"
-#include "GuiDispatcher.hpp"
+#include "GuiTasks.hpp"
 
 namespace Pbox::Ui
 {
@@ -43,7 +43,7 @@ class CollageEditorModel : public QObject
     CollageEditorModel &operator=(const CollageEditorModel &) = delete;
     CollageEditorModel(CollageEditorModel &&) = delete;
     CollageEditorModel &operator=(CollageEditorModel &&) = delete;
-    ~CollageEditorModel() override;
+    ~CollageEditorModel() override = default;
 
     QString session() const;
     QString preview() const;
@@ -75,11 +75,16 @@ class CollageEditorModel : public QObject
         All,
     };
     void readSlotsOf(const SessionSettings &session, ChooseSlots choose);
+    /// Reads a template's slots and hands them to the session that still uses that template.
+    GuiTask<void> readSlots(std::filesystem::path file, std::string session_id, ChooseSlots choose);
+    /// Renders a preview of a collage and shows it, unless the admin changed something meanwhile.
+    GuiTask<void> renderPreview(std::string session_id, CollageSettings collage, std::uint64_t edits);
+    /// The session's row, while it still uses the template. Otherwise -1, because the answer is for something gone.
+    int rowStillUsing(const std::string &session_id, const std::filesystem::path &file) const;
     void setAnswer(std::string session_id, QString preview, QString problem);
 
     AdminRequests &requests_;
     AdminSessionModel &sessions_;
-    GuiDispatcher dispatcher_;
     CollagePreviewProvider *previews_{nullptr};
     QString session_id_;
     QString preview_;
@@ -88,7 +93,7 @@ class CollageEditorModel : public QObject
     bool locked_{false};
     // Raised by a pick and a reload, so a preview made from what was before does not show when it comes.
     std::uint64_t edits_{0};
-    // Last, so its work is joined before anything it touches goes.
-    exec::async_scope scope_;
+    // Last, so its flows end before anything they touch goes.
+    GuiTasks tasks_;
 };
 } // namespace Pbox::Ui
