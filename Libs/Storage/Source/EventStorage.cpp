@@ -368,7 +368,7 @@ void EventStorage::startIdleTargets()
     }
 }
 
-exec::task<void> EventStorage::runTarget(Target &target)
+stdexec::task<void> EventStorage::runTarget(Target &target)
 {
     auto wait = std::chrono::seconds::zero();
     while (true)
@@ -430,7 +430,7 @@ exec::task<void> EventStorage::runTarget(Target &target)
     }
 }
 
-exec::task<void> EventStorage::shutDownTargets()
+stdexec::task<void> EventStorage::shutDownTargets()
 {
     co_await scope_.on_empty();
     for (auto &target : targets_)

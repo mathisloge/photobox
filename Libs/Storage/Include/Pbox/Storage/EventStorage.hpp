@@ -17,7 +17,7 @@
 #include <Pbox/Core/Scheduler.hpp>
 #include <Pbox/Core/StorageTarget.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 
 namespace Pbox
 {
@@ -111,8 +111,8 @@ class EventStorage final : public PhotoStorage
     void queueEverything(const std::string &target_id);
     void save();
     void startIdleTargets();
-    exec::task<void> runTarget(Target &target);
-    exec::task<void> shutDownTargets();
+    stdexec::task<void> runTarget(Target &target);
+    stdexec::task<void> shutDownTargets();
     void updateBacklog();
 
     ExecutorScheduler storage_thread_;
