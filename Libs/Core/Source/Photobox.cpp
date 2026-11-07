@@ -80,7 +80,7 @@ class Photobox::SessionHost final : public SessionContext
         return timings_;
     }
 
-    exec::task<EncodedImage> keep(EncodedImage image, std::string part) override
+    stdexec::task<EncodedImage> keep(EncodedImage image, std::string part) override
     {
         if (box_.services_.storage == nullptr)
         {
@@ -128,7 +128,7 @@ class Photobox::SessionHost final : public SessionContext
               }));
     }
 
-    void run(exec::task<void> work) override
+    void run(stdexec::task<void> work) override
     {
         // Started on the core, so the coroutine resumes there after every await.
         spawn(stdexec::starts_on(box_.runtime_.core, std::move(work)));
@@ -389,7 +389,7 @@ DetachSender Photobox::detachDevices()
     return scope_.nest(stdexec::starts_on(runtime_.core, detachWhenQuiet()));
 }
 
-exec::task<ServiceDevices> Photobox::detachWhenQuiet()
+stdexec::task<ServiceDevices> Photobox::detachWhenQuiet()
 {
     if (not std::exchange(state_.paused, true))
     {

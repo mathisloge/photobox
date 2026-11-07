@@ -778,7 +778,7 @@ class ProbeSession final : public Pbox::Session
     }
 
   private:
-    exec::task<void> keepPhoto()
+    stdexec::task<void> keepPhoto()
     {
         auto image =
             co_await context_.keep(Pbox::EncodedImage{std::vector<std::byte>(5, std::byte{0x17})}, *log_.keep_part);
@@ -786,7 +786,7 @@ class ProbeSession final : public Pbox::Session
         log_.kept_back.emplace(bytes.begin(), bytes.end());
     }
 
-    exec::task<void> keepAll()
+    stdexec::task<void> keepAll()
     {
         for (const auto &part : log_.keep_parts)
         {
@@ -801,7 +801,7 @@ class ProbeSession final : public Pbox::Session
     // Holds a stop callback on the session's own stop token while it waits, as
     // a capture does. Its frame is destroyed after the stop, so the session's
     // stop source must still exist then. Address sanitizer checks that.
-    exec::task<void> longWork()
+    stdexec::task<void> longWork()
     {
         auto token = co_await stdexec::read_env(stdexec::get_stop_token);
         const stdexec::stop_callback_for_t<decltype(token), Nothing> guard{token, Nothing{}};

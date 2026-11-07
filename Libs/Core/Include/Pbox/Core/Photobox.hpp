@@ -15,7 +15,7 @@
 #include <vector>
 #include <exec/any_sender_of.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "Camera.hpp"
 #include "DeviceSenders.hpp"
 #include "GuestState.hpp"
@@ -218,7 +218,7 @@ class Photobox
     void publish();
     /// Idle, with no session left and no print job running.
     bool quiet() const noexcept;
-    exec::task<ServiceDevices> detachWhenQuiet();
+    stdexec::task<ServiceDevices> detachWhenQuiet();
     void finishShutdown() noexcept;
 
     Runtime runtime_;

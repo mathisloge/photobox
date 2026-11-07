@@ -171,12 +171,12 @@ class CollageSession final : public Session
     }
 
     // The collage prints, so the shot's original is only saved.
-    exec::task<void> keepShot(EncodedImage original, int shot)
+    stdexec::task<void> keepShot(EncodedImage original, int shot)
     {
         co_await context_.keep(std::move(original), std::format("shot-{}", shot));
     }
 
-    exec::task<void> render()
+    stdexec::task<void> render()
     {
         // The photos belong to the render now, so nothing else touches them on the worker.
         auto rendered = co_await offload(

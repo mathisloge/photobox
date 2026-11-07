@@ -208,7 +208,7 @@ void ShotRunner::cameraBack()
     startCountdown();
 }
 
-exec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stdexec::inplace_stop_source> stop)
+stdexec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<stdexec::inplace_stop_source> stop)
 {
     // Ending the session stops the attempt too.
     auto outer = co_await stdexec::read_env(stdexec::get_stop_token);

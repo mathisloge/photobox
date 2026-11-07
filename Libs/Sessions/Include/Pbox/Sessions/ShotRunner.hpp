@@ -11,7 +11,6 @@
 #include <Pbox/Core/Scheduler.hpp>
 #include <Pbox/Core/Session.hpp>
 #include <Pbox/Imaging/Image.hpp>
-#include <exec/task.hpp>
 #include <stdexec/execution.hpp>
 
 namespace Pbox
@@ -70,7 +69,7 @@ class ShotRunner
     void startAttempt();
     void stopAttempt();
     void end();
-    exec::task<void> attempt(std::uint64_t attempt, std::shared_ptr<stdexec::inplace_stop_source> stop);
+    stdexec::task<void> attempt(std::uint64_t attempt, std::shared_ptr<stdexec::inplace_stop_source> stop);
 
     SessionContext &context_;
     SessionView &view_;

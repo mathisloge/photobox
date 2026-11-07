@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 #include <Pbox/Imaging/Image.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "Camera.hpp"
 #include "GuestState.hpp"
 #include "Printer.hpp"
@@ -59,7 +59,7 @@ class SessionContext
     /// Runs the action on the core after the delay, unless the session has ended by then.
     virtual void after(std::chrono::milliseconds delay, std::move_only_function<void()> action) = 0;
     /// Runs work that starts on the core, so it resumes there after every await. An error ends the session.
-    virtual void run(exec::task<void> work) = 0;
+    virtual void run(stdexec::task<void> work) = 0;
 
     /**
      * Saves a photo and hands it back once it is safe.
@@ -71,7 +71,7 @@ class SessionContext
      * Await it only from work started by run(), because it resumes on the core
      * and updates the session's download page there.
      */
-    virtual exec::task<EncodedImage> keep(EncodedImage image, std::string part) = 0;
+    virtual stdexec::task<EncodedImage> keep(EncodedImage image, std::string part) = 0;
 
     /// True when the box has a printer, so a session can offer prints.
     virtual bool canPrint() const = 0;
