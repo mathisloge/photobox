@@ -16,7 +16,6 @@
 #include <vector>
 #include <Pbox/Box/BoxController.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
-#include <exec/async_scope.hpp>
 #include "AdminBoxModel.hpp"
 #include "AdminEventModel.hpp"
 #include "AdminSessionModel.hpp"
@@ -24,6 +23,7 @@
 #include "CollageEditorModel.hpp"
 #include "DeviceStatusModel.hpp"
 #include "GuiDispatcher.hpp"
+#include "GuiTasks.hpp"
 
 namespace Pbox::Ui
 {
@@ -206,7 +206,18 @@ class AdminViewModel : public QObject
     void setImporting(bool importing);
     /// Problems point at rows by their place, so a change to the rows makes them wrong.
     void forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong);
-    void run(Change change, ApplySender sender);
+    /// Starts a change once the menu is open and no other change runs, and shows what it left.
+    void run(Change change, GuiTask<std::vector<SettingsProblem>> change_flow);
+    /// Waits for a change and hands its problems to finished(). A failure shows as one problem.
+    GuiTask<void> finish(Change change, GuiTask<std::vector<SettingsProblem>> change_flow);
+    /// One change of the controller, as a flow.
+    GuiTask<std::vector<SettingsProblem>> applied(ApplySender sender);
+    /// Saves the box and then the event, unless the box was refused or the event did not change.
+    GuiTask<std::vector<SettingsProblem>> applyBoxThenEvent(BoxSettings box,
+                                                            std::optional<EventSettings> event,
+                                                            BrokenFile broken);
+    /// Copies a picked file to its place and tells the page where it went, or why it could not be copied.
+    GuiTask<void> copyFile(std::filesystem::path source, ImportPlace place, int shown_place);
     void finished(Change change, std::vector<SettingsProblem> problems);
     void setProblems(std::vector<SettingsProblem> problems);
     std::vector<SettingsProblem> shownProblems() const;
@@ -241,6 +252,7 @@ class AdminViewModel : public QObject
     DeviceHealth camera_health_{DeviceHealth::Connecting};
     QTimer lock_tick_;
     QTimer idle_;
-    exec::async_scope scope_;
+    // Last, so its flows end before anything they touch goes.
+    GuiTasks tasks_;
 };
 } // namespace Pbox::Ui

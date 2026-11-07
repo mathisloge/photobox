@@ -8,11 +8,15 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <cstdint>
+#include <expected>
+#include <filesystem>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <utility>
 #include <Pbox/Logging/LogBuffer.hpp>
+#include <boost/scope/scope_exit.hpp>
 
 namespace Pbox::Ui
 {
@@ -33,6 +37,12 @@ bool samePin(const std::string &typed, const std::string &expected)
         difference |= static_cast<std::uint8_t>(typed_digit ^ expected[i]);
     }
     return difference == 0;
+}
+
+// A problem in box.json means the box was not saved.
+bool refused(const std::vector<SettingsProblem> &problems)
+{
+    return std::ranges::any_of(problems, [](const SettingsProblem &problem) { return problem.file == kBoxFile; });
 }
 
 SettingsProblem busyProblem()
@@ -154,8 +164,6 @@ AdminViewModel::AdminViewModel(BoxController &controller,
 AdminViewModel::~AdminViewModel()
 {
     controller_.deviceStatus().setObserver({});
-    // The controller completes every change it still had once it shut down.
-    stdexec::sync_wait(scope_.on_empty());
 }
 
 bool AdminViewModel::unlocked() const
@@ -343,7 +351,7 @@ void AdminViewModel::apply(bool replace_broken)
     // A broken box.json the admin allows to replace is written even without an edit.
     if (not box_.changed(saved_.box) and not(replace_broken and saved_.box_broken))
     {
-        run(Change::Event, controller_.applyEvent(std::move(event), broken));
+        run(Change::Event, applied(controller_.applyEvent(std::move(event), broken)));
         return;
     }
     auto box = box_.draft();
@@ -352,19 +360,7 @@ void AdminViewModel::apply(bool replace_broken)
     // A broken event the admin allows to replace is written even without an edit.
     const bool event_changed = event != saved_.event or (replace_broken and saved_.event_broken);
     run(Change::BoxThenEvent,
-        controller_.applyBox(std::move(box), broken) |
-            stdexec::let_value([&controller = controller_, event = std::move(event), broken, event_changed](
-                                   std::vector<SettingsProblem> problems) mutable -> ApplySender {
-                // A refused box stops here, so the event is not applied on top of it. A saved box also reports
-                // what is wrong with the saved event, which this new event may just be fixing.
-                const bool refused = std::ranges::any_of(
-                    problems, [](const SettingsProblem &problem) { return problem.file == kBoxFile; });
-                if (refused or not event_changed)
-                {
-                    return stdexec::just(std::move(problems));
-                }
-                return controller.applyEvent(std::move(event), broken);
-            }));
+        applyBoxThenEvent(std::move(box), event_changed ? std::optional{std::move(event)} : std::nullopt, broken));
 }
 
 void AdminViewModel::discard()
@@ -400,7 +396,7 @@ void AdminViewModel::setCameraValue(const QString &id, const QString &value)
 void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
 {
     touch();
-    run(Change::OtherEvent, controller_.switchEvent(id.toStdString(), brokenFile(replace_broken)));
+    run(Change::OtherEvent, applied(controller_.switchEvent(id.toStdString(), brokenFile(replace_broken))));
 }
 
 void AdminViewModel::createEvent(const QString &name, const QString &date, bool replace_broken)
@@ -416,7 +412,7 @@ void AdminViewModel::createEvent(const QString &name, const QString &date, bool 
             return;
         }
     }
-    run(Change::OtherEvent, controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken)));
+    run(Change::OtherEvent, applied(controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken))));
 }
 
 void AdminViewModel::setPin(const QString &pin, bool replace_broken)
@@ -424,7 +420,7 @@ void AdminViewModel::setPin(const QString &pin, bool replace_broken)
     touch();
     auto box = saved_.box;
     box.admin_pin = pin.toStdString();
-    run(Change::Box, controller_.applyBox(std::move(box), brokenFile(replace_broken)));
+    run(Change::Box, applied(controller_.applyBox(std::move(box), brokenFile(replace_broken))));
 }
 
 void AdminViewModel::importFile(const QUrl &file, int place)
@@ -452,29 +448,38 @@ void AdminViewModel::importFile(const QUrl &file, int place)
     }
     const auto where = importPlaceFrom(place);
     setImporting(true);
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        controller_.adminRequests().importFile(file.toLocalFile().toStdString(), where),
-        [this, place](std::expected<std::filesystem::path, std::string> copied) {
-            setImporting(false);
-            if (copied)
-            {
-                Q_EMIT imported(QString::fromStdString(copied->generic_string()), place);
-                return;
-            }
-            // The system's reason stays in English, after a German sentence that says what failed.
-            Q_EMIT importFailed(
-                tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied.error())));
-        },
-        [this](Ended ended) {
-            setImporting(false);
-            // A stop only comes while the box shuts down, and then no page waits for the copy.
-            if (ended == Ended::Failed)
-            {
-                Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden"));
-            }
-        });
+    tasks_.run(copyFile(file.toLocalFile().toStdString(), where, place));
+}
+
+GuiTask<void> AdminViewModel::copyFile(std::filesystem::path source, ImportPlace place, int shown_place)
+{
+    // Empty when the request failed. Otherwise where the copy went, or why it could not be made.
+    std::optional<std::expected<std::filesystem::path, std::string>> copied;
+    {
+        // The pick buttons come back once the copy is answered, also when the box shut down first.
+        const boost::scope::scope_exit answered{[this] { setImporting(false); }};
+        try
+        {
+            copied = co_await tasks_.answer(controller_.adminRequests().importFile(std::move(source), place));
+        }
+        catch (...)
+        {
+            // A failure leaves the answer empty.
+        }
+    }
+    if (not copied.has_value())
+    {
+        Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden"));
+        co_return;
+    }
+    if (not copied->has_value())
+    {
+        // The system's reason stays in English, after a German sentence that says what failed.
+        Q_EMIT importFailed(
+            tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied->error())));
+        co_return;
+    }
+    Q_EMIT imported(QString::fromStdString((*copied)->generic_string()), shown_place);
 }
 
 bool AdminViewModel::importing() const
@@ -582,7 +587,7 @@ std::vector<SettingsProblem> AdminViewModel::shownProblems() const
     return shown;
 }
 
-void AdminViewModel::run(Change change, ApplySender sender)
+void AdminViewModel::run(Change change, GuiTask<std::vector<SettingsProblem>> change_flow)
 {
     // A page left open after the lock, such as the new PIN, must not change anything.
     if (not unlocked_)
@@ -603,21 +608,49 @@ void AdminViewModel::run(Change change, ApplySender sender)
         return;
     }
     setBusy(true);
-    spawnOnGui(
-        scope_,
-        dispatcher_,
-        std::move(sender),
-        [this, change](std::vector<SettingsProblem> problems) { finished(change, std::move(problems)); },
-        [this, change](Ended ended) {
-            // A stop only comes while the box shuts down, so there is nothing left to show.
-            if (ended == Ended::Stopped)
-            {
-                setBusy(false);
-                return;
-            }
-            finished(change,
-                     {{.file = {}, .line = std::nullopt, .field = {}, .message = "the change failed, see the log"}});
-        });
+    tasks_.run(finish(change, std::move(change_flow)));
+}
+
+GuiTask<void> AdminViewModel::finish(Change change, GuiTask<std::vector<SettingsProblem>> change_flow)
+{
+    std::optional<std::vector<SettingsProblem>> problems;
+    {
+        // Not busy any more once the change is answered, also when the box shut down first.
+        const boost::scope::scope_exit answered{[this] { setBusy(false); }};
+        try
+        {
+            problems = co_await std::move(change_flow);
+        }
+        catch (...)
+        {
+            // A failure leaves the answer empty.
+        }
+    }
+    if (not problems.has_value())
+    {
+        problems = std::vector<SettingsProblem>{
+            {.file = {}, .line = std::nullopt, .field = {}, .message = "the change failed, see the log"}};
+    }
+    finished(change, std::move(*problems));
+}
+
+GuiTask<std::vector<SettingsProblem>> AdminViewModel::applied(ApplySender sender)
+{
+    co_return co_await tasks_.answer(std::move(sender));
+}
+
+GuiTask<std::vector<SettingsProblem>> AdminViewModel::applyBoxThenEvent(BoxSettings box,
+                                                                        std::optional<EventSettings> event,
+                                                                        BrokenFile broken)
+{
+    auto problems = co_await tasks_.answer(controller_.applyBox(std::move(box), broken));
+    // A refused box stops here, so the event is not applied on top of it. A saved box also reports what is wrong
+    // with the saved event, which this new event may just be fixing.
+    if (refused(problems) or not event.has_value())
+    {
+        co_return problems;
+    }
+    co_return co_await tasks_.answer(controller_.applyEvent(std::move(*event), broken));
 }
 
 void AdminViewModel::finished(Change change, std::vector<SettingsProblem> problems)
