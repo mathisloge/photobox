@@ -35,6 +35,8 @@ Throwaway probes at stdexec `081ab7f` showed:
 - `co_await` on an `any_sender` works directly at this commit. At the old pin it did not compile.
 - Both task types behave the same where the probes looked: after a stop, the code after an await still runs when the awaited sender ended with a value, and a stopped sender ends the coroutine without resuming it. Every check such as `attempt != current_attempt_` or `context_.ended()` therefore stays.
 - The project uses nothing only `exec::task` has, such as `at_coroutine_exit` or `reschedule_coroutine_on`.
+- The probes did not cover entering a task after a stop. `exec::task` skipped a task awaited once a stop was requested, `stdexec::task` starts it. The final review found this. The camera loop checks for the stop itself now, because it makes device calls between its awaits. Elsewhere the new behaviour is kept: it lets `BoxController` clear `busy_` and lets a session finish keeping a photo.
+- `stdexec::task` destroys a stopped coroutine's frame before it reports the stop, where `exec::task` destroyed it later. Comments that relied on the old order were corrected or noted in `docs/superpowers/refactorings.md`.
 - What it costs to compile `stdexec::task` was not measured. The project's builds run at `-j 2` with a per-process memory limit, because larger ones were killed.
 
 The size: about 70 lines in 23 files under `Libs`, and 3 in `Libs/Core/Tests/Photobox.test.cpp`. The interface `SessionContext` in `Libs/Core/Include/Pbox/Core/Session.hpp` changes its types for `run()` and `keep()`.

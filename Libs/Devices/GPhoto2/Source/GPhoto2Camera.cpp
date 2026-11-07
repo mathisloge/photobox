@@ -287,6 +287,12 @@ stdexec::task<void> GPhoto2Camera::run()
     // Every wait below completes stopped once shutdown starts, which ends the loop.
     while (true)
     {
+        // A shutdown may have come while a device call blocked. Then no further device call may start, and a
+        // stdexec::task does not skip the next step on its own.
+        if ((co_await stdexec::read_env(stdexec::get_stop_token)).stop_requested())
+        {
+            co_await stdexec::just_stopped();
+        }
         if (device_ == nullptr)
         {
             co_await connect();

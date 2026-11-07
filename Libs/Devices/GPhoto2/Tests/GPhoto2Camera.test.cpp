@@ -302,6 +302,43 @@ TEST_CASE("shutdown closes the device and stops all timers", "[gphoto2camera]")
     REQUIRE(script->devices_destroyed == 1);
 }
 
+TEST_CASE("a shutdown during a blocking capture starts no further device call", "[gphoto2camera]")
+{
+    Pbox::AsioExecutor camera_thread{"test-camera"};
+    Pbox::AsioExecutor core{"test-core"};
+    Pbox::AsioExecutor workers{"test-workers", 2};
+    auto script = std::make_shared<Pbox::Testing::FakeCameraScript>();
+    script->block_capture = true;
+    script->captures.emplace_back(jpeg({300, 200}));
+    script->captures.emplace_back(jpeg({300, 200}, 2));
+    Pbox::GPhoto2Camera camera{Pbox::ExecutorScheduler{camera_thread},
+                               {.core = Pbox::ExecutorScheduler{core}, .workers = Pbox::ExecutorScheduler{workers}},
+                               std::make_unique<FakeFactory>(script, std::deque<Next>{})};
+    camera.setHealthObserver([](DeviceHealth) {});
+    exec::async_scope scope;
+    // Both are queued before the first reaches the device, so the loop would take the second one next.
+    for (int i = 0; i < 2; ++i)
+    {
+        scope.spawn(camera.capture() | stdexec::then([](Pbox::EncodedImage) {}) |
+                    stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    }
+    {
+        std::unique_lock lock{script->mutex};
+        REQUIRE(script->capture_started.wait_for(lock, 5s, [&] { return script->capture_entered; }));
+    }
+    // The stop comes while the first capture blocks in the device.
+    auto shutdown = camera.shutdown();
+    {
+        const std::scoped_lock lock{script->mutex};
+        script->block_capture = false;
+    }
+    script->capture_released.notify_all();
+    stdexec::sync_wait(std::move(shutdown));
+    stdexec::sync_wait(scope.on_empty());
+    const std::scoped_lock lock{script->mutex};
+    REQUIRE(script->capture_calls == 1);
+}
+
 TEST_CASE("captures queued at shutdown complete stopped", "[gphoto2camera]")
 {
     Rig rig{{Next::NoCamera, Next::NoCamera, Next::NoCamera}};

@@ -220,9 +220,9 @@ class Photobox::SessionHost final : public SessionContext
         {
             finish();
         }
-        // A stopped coroutine's frame is only destroyed after this returns, and
-        // it may still hold a stop callback on this host. Retiring later keeps
-        // the host alive until then.
+        // The scope destroys this piece of work only after this returns, and
+        // its operation may still hold a stop callback on this host. Retiring
+        // later keeps the host alive until then.
         box_.retireLater(*this);
     }
 

@@ -159,7 +159,7 @@ git commit -am "refactor(core): run sessions and the box's waits as stdexec::tas
 
 - [ ] **Step 2: Check that nothing uses `exec::task` any more**
 
-Run: `grep -rn 'exec::task\|exec/task.hpp' Libs Apps --include='*.hpp' --include='*.cpp'`
+Run: `grep -rnP '(?<!std)exec::task|exec/task\.hpp' Libs Apps --include='*.hpp' --include='*.cpp'` (a plain grep for `exec::task` also matches `stdexec::task`)
 Expected: no output.
 
 - [ ] **Step 3: Run all gates**
