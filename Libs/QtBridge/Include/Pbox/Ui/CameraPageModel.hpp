@@ -85,7 +85,12 @@ class CameraPageModel : public QObject
     void readSettings();
     void setSettings(std::vector<CameraSetting> settings);
     void setActionProblem(QString problem);
-    /// Reads the camera's settings and shows them, or that no camera answers.
+    /**
+     * Reads the camera's settings and shows them, or that no camera answers.
+     *
+     * A refresh asked for while it waits makes it read once more. A read that began while it showed its answer takes
+     * that repeat over instead.
+     */
     GuiTask<void> readCamera();
     /// Gives the camera one value and says applied() once it took it, unless restore() took the value back meanwhile.
     GuiTask<void> writeValue(QString id, QString value, std::uint64_t restores);
