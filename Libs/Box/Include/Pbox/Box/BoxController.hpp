@@ -23,7 +23,7 @@
 #include <Pbox/Settings/SettingsStore.hpp>
 #include <exec/any_sender_of.hpp>
 #include <exec/async_scope.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "AdminRequests.hpp"
 #include "DeviceStatusBoard.hpp"
 #include "Devices.hpp"
@@ -144,21 +144,21 @@ class BoxController
     using Outcome = std::optional<std::vector<SettingsProblem>>;
 
     /// Runs one change at a time and refuses another meanwhile. Runs on the settings thread.
-    exec::task<std::vector<SettingsProblem>> exclusive(exec::task<Outcome> change);
-    exec::task<Outcome> applyEventNow(EventSettings event, BrokenFile broken);
-    exec::task<Outcome> applyBoxNow(BoxSettings box, BrokenFile broken);
-    exec::task<Outcome> switchEventNow(std::string id, BrokenFile broken);
-    exec::task<Outcome> createEventNow(std::string name,
-                                       std::optional<std::chrono::year_month_day> date,
-                                       BrokenFile broken);
+    stdexec::task<std::vector<SettingsProblem>> exclusive(stdexec::task<Outcome> change);
+    stdexec::task<Outcome> applyEventNow(EventSettings event, BrokenFile broken);
+    stdexec::task<Outcome> applyBoxNow(BoxSettings box, BrokenFile broken);
+    stdexec::task<Outcome> switchEventNow(std::string id, BrokenFile broken);
+    stdexec::task<Outcome> createEventNow(std::string name,
+                                          std::optional<std::chrono::year_month_day> date,
+                                          BrokenFile broken);
     /// Makes the box let go of the devices, shuts them down, builds the ones for the current settings and hands them
     /// over.
-    exec::task<Outcome> replaceDevices();
+    stdexec::task<Outcome> replaceDevices();
     /// The box's detach, with its stop turned into false, so the caller can tidy up first.
-    exec::task<bool> detach();
+    stdexec::task<bool> detach();
     void forgetInOtherEvents(const std::vector<std::string> &removed);
     void forgetInOpenEvent();
-    exec::task<void> shutDownAll(ShutdownSender requests_done);
+    stdexec::task<void> shutDownAll(ShutdownSender requests_done);
     AdminRequestsOptions requestOptions();
     DeviceContext context() const;
     /// The event as the core runs it, with the Wi-Fi text of these devices.

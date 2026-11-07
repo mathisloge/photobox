@@ -53,7 +53,7 @@ BuiltDevices buildDevices(const DeviceContext &context)
     return devices;
 }
 
-exec::task<void> shutDownDevices(BuiltDevices devices)
+stdexec::task<void> shutDownDevices(BuiltDevices devices)
 {
     // A press must not reach a box that no longer uses these, so the buzzers are cut off first.
     for (auto &[id, buzzer] : devices.buzzers)

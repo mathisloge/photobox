@@ -129,7 +129,7 @@ ApplySender BoxController::createEvent(std::string name,
         stdexec::starts_on(options_.settings_thread, exclusive(createEventNow(std::move(name), date, broken))));
 }
 
-exec::task<std::vector<SettingsProblem>> BoxController::exclusive(exec::task<Outcome> change)
+stdexec::task<std::vector<SettingsProblem>> BoxController::exclusive(stdexec::task<Outcome> change)
 {
     // A change that arrives while the box shuts down would build devices nobody stops.
     if (stopping_)
@@ -160,13 +160,13 @@ exec::task<std::vector<SettingsProblem>> BoxController::exclusive(exec::task<Out
     co_return std::move(*outcome);
 }
 
-exec::task<bool> BoxController::detach()
+stdexec::task<bool> BoxController::detach()
 {
     co_return co_await (photobox_->detachDevices() | stdexec::then([](ServiceDevices) { return true; }) |
                         stdexec::upon_stopped([] { return false; }));
 }
 
-exec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event, BrokenFile broken)
+stdexec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event, BrokenFile broken)
 {
     if (auto saved = store_.saveEvent(std::move(event), broken); not saved)
     {
@@ -217,7 +217,7 @@ std::vector<std::string> removedTargets(const BoxSettings &before, const BoxSett
 }
 } // namespace
 
-exec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, BrokenFile broken)
+stdexec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box, BrokenFile broken)
 {
     const bool devices_changed = devicesOf(box) != devicesOf(store_.box());
     auto removed = removedTargets(store_.box(), box);
@@ -261,7 +261,7 @@ void BoxController::forgetInOpenEvent()
     }
 }
 
-exec::task<BoxController::Outcome> BoxController::switchEventNow(std::string id, BrokenFile broken)
+stdexec::task<BoxController::Outcome> BoxController::switchEventNow(std::string id, BrokenFile broken)
 {
     if (auto switched = store_.switchEvent(id, broken); not switched)
     {
@@ -271,9 +271,9 @@ exec::task<BoxController::Outcome> BoxController::switchEventNow(std::string id,
     co_return co_await replaceDevices();
 }
 
-exec::task<BoxController::Outcome> BoxController::createEventNow(std::string name,
-                                                                 std::optional<std::chrono::year_month_day> date,
-                                                                 BrokenFile broken)
+stdexec::task<BoxController::Outcome> BoxController::createEventNow(std::string name,
+                                                                    std::optional<std::chrono::year_month_day> date,
+                                                                    BrokenFile broken)
 {
     if (auto created = store_.createEvent(std::move(name), date, broken); not created)
     {
@@ -283,7 +283,7 @@ exec::task<BoxController::Outcome> BoxController::createEventNow(std::string nam
     co_return co_await replaceDevices();
 }
 
-exec::task<BoxController::Outcome> BoxController::replaceDevices()
+stdexec::task<BoxController::Outcome> BoxController::replaceDevices()
 {
     // The box lets go first, so the old devices stop before the new ones take their port and folder.
     if (not co_await detach())
@@ -395,7 +395,7 @@ ShutdownSender BoxController::shutdown()
                                 stdexec::upon_stopped([]() noexcept {}));
 }
 
-exec::task<void> BoxController::shutDownAll(ShutdownSender requests_done)
+stdexec::task<void> BoxController::shutDownAll(ShutdownSender requests_done)
 {
     // A second shutdown() finds nothing left to stop.
     if (shut_down_)

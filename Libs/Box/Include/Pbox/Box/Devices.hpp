@@ -17,7 +17,7 @@
 #include <Pbox/Core/Printer.hpp>
 #include <Pbox/Core/Scheduler.hpp>
 #include <Pbox/Settings/Settings.hpp>
-#include <exec/task.hpp>
+#include <stdexec/execution.hpp>
 #include "DeviceStatus.hpp"
 
 namespace Pbox
@@ -67,5 +67,5 @@ BuiltDevices buildDevices(const DeviceContext &context);
  *
  * Asking all first means the slowest device sets the wait, not their sum.
  */
-exec::task<void> shutDownDevices(BuiltDevices devices);
+stdexec::task<void> shutDownDevices(BuiltDevices devices);
 } // namespace Pbox
