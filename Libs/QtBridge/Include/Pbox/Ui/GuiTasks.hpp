@@ -192,8 +192,13 @@ struct GuiAnswer
  * @code
  * GuiTask<void> AdminBoxModel::askForQueues()
  * {
- *     const boost::scope::scope_exit done{[this] { queues_asked_ = false; }};
- *     setQueues(co_await tasks_.answer(requests_.printerQueues()));
+ *     std::vector<PrinterQueue> queues;
+ *     {
+ *         // Reset as soon as the answer is in, before it is handed on, also on a stop.
+ *         const boost::scope::scope_exit answered{[this] { queues_asked_ = false; }};
+ *         queues = co_await tasks_.answer(requests_.printerQueues());
+ *     }
+ *     setQueues(std::move(queues));
  * }
  * @endcode
  */

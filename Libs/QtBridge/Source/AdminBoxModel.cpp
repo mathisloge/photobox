@@ -285,12 +285,13 @@ GuiTask<void> AdminBoxModel::askForPaper(std::string destination)
         setPaper({}, tr("Die Papiergrößen konnten nicht gelesen werden"));
         co_return;
     }
-    if (not sizes->has_value())
+    auto &listing = *sizes;
+    if (not listing.has_value())
     {
-        setPaper({}, QString::fromStdString(sizes->error()));
+        setPaper({}, QString::fromStdString(listing.error()));
         co_return;
     }
-    setPaper(std::move(**sizes), {});
+    setPaper(std::move(*listing), {});
 }
 
 void AdminBoxModel::refreshPaper()

@@ -158,10 +158,9 @@ void CameraPageModel::restore(const std::map<std::string, std::string> &saved)
 
 GuiTask<void> CameraPageModel::readCamera()
 {
-    // A refresh asked for while a read waited reads once more, so the page ends up with what the camera has now.
-    for (bool again = true; again;)
+    while (true)
     {
-        again = false;
+        bool again{false};
         std::optional<std::vector<CameraSetting>> settings;
         {
             // The next refresh may read again as soon as this one is answered, also when the box shut down first.
@@ -191,18 +190,25 @@ GuiTask<void> CameraPageModel::readCamera()
         read_problem_.clear();
         setSettings(std::move(*settings));
         Q_EMIT stateChanged();
-        // A read that began while this one showed its answer reads once more itself.
-        if (again and std::exchange(reading_, true))
+        // A refresh asked for while this read waited reads once more, so the page ends up with what the camera has now.
+        if (not again)
+        {
+            co_return;
+        }
+        // A read that began while this one showed its answer takes the repeat over.
+        if (reading_)
         {
             read_again_ = true;
             co_return;
         }
+        reading_ = true;
     }
 }
 
 GuiTask<void> CameraPageModel::writeValue(QString id, QString value, std::uint64_t restores)
 {
     bool refused{false};
+    // A taken value is handed on before the write ends, and a refused one only after it, as the page expects.
     {
         // The write ends on every way out, also when the box shut down first.
         const boost::scope::scope_exit write_done{[this] { endWrite(); }};

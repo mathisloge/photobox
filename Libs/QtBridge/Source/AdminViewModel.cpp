@@ -472,14 +472,14 @@ GuiTask<void> AdminViewModel::copyFile(std::filesystem::path source, ImportPlace
         Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden"));
         co_return;
     }
-    if (not copied->has_value())
+    auto &copy = *copied;
+    if (not copy.has_value())
     {
         // The system's reason stays in English, after a German sentence that says what failed.
-        Q_EMIT importFailed(
-            tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copied->error())));
+        Q_EMIT importFailed(tr("Die Datei konnte nicht kopiert werden: %1").arg(QString::fromStdString(copy.error())));
         co_return;
     }
-    Q_EMIT imported(QString::fromStdString((*copied)->generic_string()), shown_place);
+    Q_EMIT imported(QString::fromStdString(copy->generic_string()), shown_place);
 }
 
 bool AdminViewModel::importing() const

@@ -195,6 +195,8 @@ TEST_CASE("a sender from another thread is only awaited through answer", "[ui][t
     using Direct = decltype(stdexec::schedule(worker.scheduler()));
     using Answered = decltype(tasks.answer(stdexec::schedule(worker.scheduler())));
     STATIC_REQUIRE_FALSE(AwaitableInGuiTask<Direct>);
+    // The mistake a model would really make: awaiting a request from the controller without answer().
+    STATIC_REQUIRE_FALSE(AwaitableInGuiTask<Pbox::ResultSender<int>>);
     STATIC_REQUIRE(AwaitableInGuiTask<Answered>);
 }
 

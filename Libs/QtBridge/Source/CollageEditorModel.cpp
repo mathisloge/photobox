@@ -146,24 +146,25 @@ GuiTask<void> CollageEditorModel::readSlots(std::filesystem::path file, std::str
         setAnswer(session_id, {}, tr("Die Collage-Vorlage kann nicht gelesen werden"));
         co_return;
     }
-    if (not slots->has_value())
+    auto &read = *slots;
+    if (not read.has_value())
     {
         // The reason stays in English like every template problem, after a German sentence.
         setAnswer(session_id,
                   {},
-                  tr("Die Collage-Vorlage kann nicht gelesen werden: %1").arg(QString::fromStdString(slots->error())));
+                  tr("Die Collage-Vorlage kann nicht gelesen werden: %1").arg(QString::fromStdString(read.error())));
         co_return;
     }
     if (choose == ChooseSlots::All)
     {
         QStringList all;
-        for (const auto &slot : **slots)
+        for (const auto &slot : *read)
         {
             all.append(QString::fromStdString(slot));
         }
         sessions_.setData(sessions_.index(row), all, AdminSessionModel::SlotsRole);
     }
-    sessions_.setAvailableSlots(row, std::move(**slots));
+    sessions_.setAvailableSlots(row, std::move(*read));
 }
 
 GuiTask<void> CollageEditorModel::renderPreview(std::string session_id, CollageSettings collage, std::uint64_t edits)
@@ -171,7 +172,8 @@ GuiTask<void> CollageEditorModel::renderPreview(std::string session_id, CollageS
     // Empty when the request failed. Otherwise the preview, or why it cannot be made.
     std::optional<std::expected<EncodedImage, std::string>> answer;
     {
-        // Another preview may start once this one is answered, also when the box shut down first.
+        // Another preview may start once this one is answered, also when the box shut down first. A stop only
+        // comes while the box shuts down, so the page needs no word about it then.
         const boost::scope::scope_exit answered{[this] { previewing_ = false; }};
         try
         {
@@ -193,9 +195,10 @@ GuiTask<void> CollageEditorModel::renderPreview(std::string session_id, CollageS
         setAnswer(session_id, {}, tr("Die Vorschau konnte nicht gemacht werden"));
         co_return;
     }
-    if (not answer->has_value())
+    auto &rendered = *answer;
+    if (not rendered.has_value())
     {
-        setAnswer(session_id, {}, tr("Die Vorschau geht nicht: %1").arg(QString::fromStdString(answer->error())));
+        setAnswer(session_id, {}, tr("Die Vorschau geht nicht: %1").arg(QString::fromStdString(rendered.error())));
         co_return;
     }
     try
@@ -203,7 +206,7 @@ GuiTask<void> CollageEditorModel::renderPreview(std::string session_id, CollageS
         QString source;
         if (previews_ != nullptr)
         {
-            previews_->store(**answer);
+            previews_->store(*rendered);
             source = previews_->source();
         }
         setAnswer(session_id, std::move(source), {});

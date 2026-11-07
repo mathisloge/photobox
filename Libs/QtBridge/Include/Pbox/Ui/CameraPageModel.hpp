@@ -94,6 +94,7 @@ class CameraPageModel : public QObject
     GuiTask<void> readCamera();
     /// Gives the camera one value and says applied() once it took it, unless restore() took the value back meanwhile.
     GuiTask<void> writeValue(QString id, QString value, std::uint64_t restores);
+    /// Lets the camera focus once, and shows a problem if it cannot.
     GuiTask<void> focus();
     /// Gives the camera its earlier values back, one after the other. One it refuses does not stop the others.
     GuiTask<void> restoreValues(std::vector<std::pair<std::string, std::string>> back);
