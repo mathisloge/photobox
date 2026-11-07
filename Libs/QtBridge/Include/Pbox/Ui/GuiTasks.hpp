@@ -13,7 +13,8 @@ namespace Pbox::Ui
 {
 namespace Detail
 {
-/// The part of GuiTasks that its hops reach. Everything in it is only read and written on the GUI thread.
+/// The part of GuiTasks that its hops reach. Only the GUI thread reads and writes `closed`. The dispatcher is safe from
+/// any thread.
 struct GuiQueue
 {
     GuiQueue() = default;
@@ -57,6 +58,17 @@ class GuiScheduler
     {
         using operation_state_concept = stdexec::operation_state_t;
 
+        Operation(Detail::GuiQueue *queue, Receiver receiver)
+            : queue{queue}
+            , receiver{std::move(receiver)}
+        {}
+        // The posted hop points at this operation, so it must stay where it was started.
+        Operation(const Operation &) = delete;
+        Operation &operator=(const Operation &) = delete;
+        Operation(Operation &&) = delete;
+        Operation &operator=(Operation &&) = delete;
+        ~Operation() = default;
+
         Detail::GuiQueue *queue;
         Receiver receiver;
 
@@ -88,7 +100,7 @@ class GuiScheduler
         template <stdexec::receiver Receiver>
         Operation<Receiver> connect(Receiver receiver) const
         {
-            return {queue, std::move(receiver)};
+            return Operation<Receiver>{queue, std::move(receiver)};
         }
 
         Env get_env() const noexcept
@@ -111,6 +123,7 @@ class GuiScheduler
         return {queue_};
     }
 
+    /// Two schedulers are the same when they hop onto the same queue.
     bool operator==(const GuiScheduler &) const noexcept = default;
 
   private:
@@ -187,12 +200,17 @@ struct GuiAnswer
 class GuiTasks
 {
   public:
+    /// Construct it on the GUI thread, because its hops are delivered on the thread that made it.
     GuiTasks() = default;
     GuiTasks(const GuiTasks &) = delete;
     GuiTasks &operator=(const GuiTasks &) = delete;
     GuiTasks(GuiTasks &&) = delete;
     GuiTasks &operator=(GuiTasks &&) = delete;
-    /// Closes, stops every flow and delivers this model's own remaining hops. Call it on the GUI thread.
+    /**
+     * Closes, stops every flow and delivers this model's own remaining hops.
+     *
+     * Call it on the GUI thread, and never from inside one of this model's own flows, which it would wait for forever.
+     */
     ~GuiTasks();
 
     /**
@@ -212,6 +230,7 @@ class GuiTasks
      * A closed model gets no answer: the flow then ends without its next step.
      *
      * @param sender What the flow waits for, such as a request to the controller.
+     * @return A sender with the same completions, which a GuiTask can await.
      */
     template <stdexec::sender Sender>
     auto answer(Sender &&sender)

@@ -10,6 +10,7 @@
 #include <thread>
 #include <Pbox/Core/Describe.hpp>
 #include <Pbox/Logging/Logger.hpp>
+#include <boost/scope/scope_fail.hpp>
 
 DEFINE_LOGGER(gui_tasks);
 
@@ -36,6 +37,8 @@ GuiTasks::~GuiTasks()
 void GuiTasks::run(GuiTask<void> task)
 {
     ++running_;
+    // A flow that could not be started must not be counted, or the destructor would wait for it forever.
+    const boost::scope::scope_fail not_started{[this] { --running_; }};
     stdexec::spawn(
         stdexec::write_env(std::move(task), stdexec::prop{stdexec::get_start_scheduler, GuiScheduler{queue_}}) |
             stdexec::upon_error([](std::exception_ptr error) noexcept {

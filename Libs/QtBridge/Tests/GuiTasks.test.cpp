@@ -152,6 +152,12 @@ GuiTask<void> touchesTheModelAfterwards(GuiTasks &tasks,
     ++after;
 }
 
+GuiTask<void> waitsLong(GuiTasks &tasks, Worker &worker, bool &after)
+{
+    co_await tasks.answer(worker.scheduler().schedule_after(1h));
+    after = true;
+}
+
 enum class Ending
 {
     Value,
@@ -300,6 +306,20 @@ TEST_CASE("the destructor returns when the answer comes during its wait", "[ui][
     REQUIRE(after == 0);
 }
 
+TEST_CASE("the destructor stops a flow's long work", "[ui][tasks]")
+{
+    Worker worker;
+    bool after{false};
+    const auto start = std::chrono::steady_clock::now();
+    {
+        GuiTasks tasks;
+        tasks.run(waitsLong(tasks, worker, after));
+    }
+    // The stop reaches the timer on the other thread, so nothing waits for the hour.
+    REQUIRE(std::chrono::steady_clock::now() - start < 2s);
+    REQUIRE_FALSE(after);
+}
+
 TEST_CASE("a guard runs on a value, a failure and a stop, on the GUI thread", "[ui][tasks]")
 {
     Worker worker;
@@ -340,7 +360,8 @@ TEST_CASE("answers and the destructor in any order", "[ui][tasks]")
 {
     Worker worker;
     std::mt19937 random{42};
-    std::uniform_int_distribution<int> pause{0, 200};
+    // Wide enough that some rounds see the answer arrive, also on a busy machine under a sanitizer.
+    std::uniform_int_distribution<int> pause{0, 1000};
     int resumed{0};
     int stopped{0};
     for (int round = 0; round < 2000; ++round)
