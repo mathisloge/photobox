@@ -29,7 +29,9 @@ GuiDispatcher::GuiDispatcher(QObject *context)
 void GuiDispatcher::post(std::move_only_function<void()> task) const
 {
     // A context that is already gone takes nothing. The view models also require their senders to end first.
-    if (context_.isNull())
+    // Read once and before the seal, so the receiving thread may free this dispatcher as soon as the task ran.
+    QObject *const context = context_.data();
+    if (context == nullptr)
     {
         return;
     }
@@ -38,7 +40,7 @@ void GuiDispatcher::post(std::move_only_function<void()> task) const
     envelope->sealed.store(true, std::memory_order_release);
     // Qt drops queued calls whose context object has been deleted.
     QMetaObject::invokeMethod(
-        context_.data(),
+        context,
         [envelope = std::move(envelope)] {
             if (envelope->sealed.load(std::memory_order_acquire))
             {

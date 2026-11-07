@@ -23,6 +23,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/GuestTranslation.hpp
         Include/Pbox/Ui/GuestViewModel.hpp
         Include/Pbox/Ui/GuiDispatcher.hpp
+        Include/Pbox/Ui/GuiTasks.hpp
         Include/Pbox/Ui/LiveViewBridge.hpp
         Include/Pbox/Ui/PreviewImageProvider.hpp
         Include/Pbox/Ui/QrImageProvider.hpp
@@ -42,6 +43,7 @@ qt_add_qml_module(
         Source/GuestTranslation.cpp
         Source/GuestViewModel.cpp
         Source/GuiDispatcher.cpp
+        Source/GuiTasks.cpp
         Source/LiveViewBridge.cpp
         Source/PreviewImageProvider.cpp
         Source/QrImageProvider.cpp
@@ -60,7 +62,7 @@ target_include_directories(
 target_link_libraries(
     PhotoboxQtBridge
     PUBLIC Qt6::Quick Qt6::Multimedia Photobox::Core Photobox::Box
-    PRIVATE Photobox::Logging Photobox::Net
+    PRIVATE Boost::headers Photobox::Logging Photobox::Net
 )
 
 photobox_add_tests(
@@ -74,11 +76,12 @@ photobox_add_tests(
         Tests/CameraPageModel.test.cpp
         Tests/EspHomeModel.test.cpp
         Tests/GuestViewModel.test.cpp
+        Tests/GuiTasks.test.cpp
         Tests/LiveViewBridge.test.cpp
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
         Tests/StorageTargetModel.test.cpp
-    LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging Qt6::Test
+    LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging Boost::headers Qt6::Test
 )
 if(TARGET QtBridgeTests)
     # The admin's tests run a real controller on the fake devices of the Box tests.
