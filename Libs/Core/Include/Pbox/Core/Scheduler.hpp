@@ -13,6 +13,13 @@
 
 namespace Pbox
 {
+namespace Detail
+{
+// Shared by the declared completions and the real ones, so that the two always agree.
+template <class Env>
+concept CannotBeStopped = stdexec::unstoppable_token<stdexec::stop_token_of_t<Env>>;
+} // namespace Detail
+
 /**
  * The one scheduler type the core uses.
  *
@@ -73,7 +80,7 @@ class ExecutorScheduler
         void start() & noexcept
         {
             executor->post([this] {
-                if constexpr (stdexec::unstoppable_token<stdexec::stop_token_of_t<stdexec::env_of_t<Receiver>>>)
+                if constexpr (Detail::CannotBeStopped<stdexec::env_of_t<Receiver>>)
                 {
                     stdexec::set_value(std::move(receiver));
                 }
@@ -98,7 +105,7 @@ class ExecutorScheduler
         template <class, class ReceiverEnv>
         static consteval auto get_completion_signatures() noexcept
         {
-            if constexpr (stdexec::unstoppable_token<stdexec::stop_token_of_t<ReceiverEnv>>)
+            if constexpr (Detail::CannotBeStopped<ReceiverEnv>)
             {
                 return stdexec::completion_signatures<stdexec::set_value_t()>{};
             }

@@ -2,12 +2,6 @@
 
 Refactorings that would make the code clearly more readable, less coupled or easier to maintain, but that did not fit the task at hand. Each entry says where, what is wrong, and what would be better. Remove an entry once it is done.
 
-## `ExecutorScheduler` writes its "cannot be stopped" condition twice
-
-- **Where:** `Libs/Core/Include/Pbox/Core/Scheduler.hpp`, `ScheduleOperation::start` and `ScheduleSender::get_completion_signatures`.
-- **What is wrong:** both spell out `stdexec::unstoppable_token<stdexec::stop_token_of_t<...>>`. If one changes and the other does not, the declared completions and the real ones disagree.
-- **Better:** one named concept, for example `template <class Env> concept CannotBeStopped = ...`, used by both.
-
 ## `ForwardStop` exists three times
 
 - **Where:** `Libs/Sessions/Source/ShotRunner.cpp`, `Libs/Core/Source/Photobox.cpp`, `Libs/Devices/WebDav/Source/WebDavTarget.cpp`.
