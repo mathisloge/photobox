@@ -154,8 +154,6 @@ class BoxController
     /// Makes the box let go of the devices, shuts them down, builds the ones for the current settings and hands them
     /// over.
     stdexec::task<Outcome> replaceDevices();
-    /// The box's detach, with its stop turned into false, so the caller can tidy up first.
-    stdexec::task<bool> detach();
     void forgetInOtherEvents(const std::vector<std::string> &removed);
     void forgetInOpenEvent();
     stdexec::task<void> shutDownAll(ShutdownSender requests_done);

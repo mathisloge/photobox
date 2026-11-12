@@ -240,9 +240,8 @@ stdexec::task<void> WebDavTarget::Impl::send(Upload upload)
         {
             // A stopped upload is turned into a flag here, so its sockets and the
             // open photo are closed on the pool's thread before the caller hears of it.
-            finished = co_await (stdexec::write_env(connectAndSend(upload, event_folder),
-                                                    stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
-                                 stdexec::then([] { return true; }) | stdexec::upon_stopped([] { return false; }));
+            finished = co_await completed(stdexec::write_env(connectAndSend(upload, event_folder),
+                                                             stdexec::prop{stdexec::get_stop_token, stop.get_token()}));
         }
         catch (const std::exception &failure)
         {

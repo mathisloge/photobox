@@ -8,12 +8,6 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **What is wrong:** two stop callbacks of `Pbox::ForwardStop` pass the caller's stop and the target's shutdown on to the upload's own stop source.
 - **Better:** `stdexec::counting_scope` with `associate` may pass the caller's stop through without help. The target's shutdown can then be the scope's stop.
 
-## "A stop as false" is spelled out by hand
-
-- **Where:** `Libs/Box/Source/BoxController.cpp` (`detach()`), `Libs/Core/Source/Photobox.cpp` (`detachWhenQuiet()` and `SessionHost::spawn`), `Libs/Devices/WebDav/Source/WebDavTarget.cpp` (`send()`).
-- **What is wrong:** `| then([] { return true; }) | upon_stopped([] { return false; })` repeats a small idea in long form. `stdexec::stopped_as_optional` does it for senders with a value, but not for those without one.
-- **Better:** one named helper such as `completed(sender)` for value-less senders, and `stopped_as_optional` where there is a value. `detach()` can then go, because `DetachSender` has a value.
-
 ## The devices repeat their scope and shutdown
 
 - **Where:** `GPhoto2Camera`, `CupsPrinter`, `EspHomeClient`, `WebDavTarget`, `DownloadServer`, `EventStorage`, `Photobox`, `BoxController`.

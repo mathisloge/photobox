@@ -8,6 +8,7 @@
  */
 
 #pragma once
+#include <utility>
 #include <stdexec/execution.hpp>
 
 namespace Pbox
@@ -24,4 +25,15 @@ struct ForwardStop
         target->request_stop();
     }
 };
+
+/**
+ * Completes with true once a sender without a value is done, and with false where it was stopped.
+ * A failure passes through.
+ */
+template <stdexec::sender Sender>
+auto completed(Sender &&sender)
+{
+    return std::forward<Sender>(sender) | stdexec::then([]() noexcept { return true; }) |
+           stdexec::upon_stopped([]() noexcept { return false; });
+}
 } // namespace Pbox

@@ -160,12 +160,6 @@ stdexec::task<std::vector<SettingsProblem>> BoxController::exclusive(stdexec::ta
     co_return std::move(*outcome);
 }
 
-stdexec::task<bool> BoxController::detach()
-{
-    co_return co_await (photobox_->detachDevices() | stdexec::then([](ServiceDevices) { return true; }) |
-                        stdexec::upon_stopped([] { return false; }));
-}
-
 stdexec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings event, BrokenFile broken)
 {
     if (auto saved = store_.saveEvent(std::move(event), broken); not saved)
@@ -180,7 +174,7 @@ stdexec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings
     // The lights follow each buzzer's session, so new triggers hand the same devices back with new links.
     if (buzzers != buzzer_sessions_)
     {
-        if (not co_await detach() or stopping_)
+        if (not co_await stdexec::stopped_as_optional(photobox_->detachDevices()) or stopping_)
         {
             co_return std::nullopt;
         }
@@ -286,7 +280,7 @@ stdexec::task<BoxController::Outcome> BoxController::createEventNow(std::string 
 stdexec::task<BoxController::Outcome> BoxController::replaceDevices()
 {
     // The box lets go first, so the old devices stop before the new ones take their port and folder.
-    if (not co_await detach())
+    if (not co_await stdexec::stopped_as_optional(photobox_->detachDevices()))
     {
         co_return std::nullopt;
     }

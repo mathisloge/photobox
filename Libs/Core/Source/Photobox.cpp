@@ -390,8 +390,7 @@ stdexec::task<ServiceDevices> Photobox::detachWhenQuiet()
     // A session or a print job can end on many paths, so the box simply looks again now and then.
     while (not quiet())
     {
-        const bool woke = co_await (runtime_.core.schedule_after(kQuietCheck) | stdexec::then([] { return true; }) |
-                                    stdexec::upon_stopped([] { return false; }));
+        const bool woke = co_await completed(runtime_.core.schedule_after(kQuietCheck));
         if (not woke)
         {
             // The box shuts down, so nothing here needs tidying up.
