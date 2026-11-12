@@ -2,8 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <QCoreApplication>
 #include <QSignalSpy>
 #include <QVariantMap>
+#include <chrono>
+#include <memory>
 #include <utility>
 #include <vector>
 #include <Pbox/Ui/AdminViewModel.hpp>
@@ -465,4 +468,44 @@ TEST_CASE("an answer that changes nothing leaves the rows alone", "[admin][camer
     camera.refresh();
     f.settle();
     REQUIRE(changed.isEmpty());
+}
+
+TEST_CASE("an admin that goes away during a camera write tells no one it is busy", "[admin][camera]")
+{
+    Pbox::Testing::ControllerRig rig;
+    std::chrono::steady_clock::time_point now{};
+    const auto settle = [&rig] {
+        for (int turn = 0; turn < 10; ++turn)
+        {
+            rig.settle();
+            QCoreApplication::processEvents();
+        }
+    };
+    auto admin =
+        std::make_unique<Pbox::Ui::AdminViewModel>(rig.controller, [&now] { return now; }, std::chrono::minutes{5});
+    settle();
+    admin->unlock(QString{});
+    rig.camera_settings.settings = {
+        {.id = "iso", .label = "ISO", .value = "100", .choices = {"100", "200", "400"}},
+    };
+    admin->camera()->refresh();
+    settle();
+    admin->camera()->apply(QStringLiteral("iso"), QStringLiteral("400"));
+    REQUIRE(admin->camera()->writing());
+
+    bool going{false};
+    int calls_while_going{0};
+    QObject::connect(admin.get(), &Pbox::Ui::AdminViewModel::busyChanged, admin.get(), [&] {
+        if (going)
+        {
+            ++calls_while_going;
+        }
+    });
+    going = true;
+    admin.reset();
+    REQUIRE(calls_while_going == 0);
+
+    settle();
+    rig.shutDown();
+    QCoreApplication::processEvents();
 }

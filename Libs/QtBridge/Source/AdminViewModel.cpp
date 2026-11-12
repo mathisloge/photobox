@@ -163,6 +163,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
 
 AdminViewModel::~AdminViewModel()
 {
+    // The camera page ends its open writes while it goes away, after the members declared after it are gone.
+    // Its last signals must not reach this half-destroyed object as busyChanged.
+    QObject::disconnect(&camera_, &CameraPageModel::writingChanged, this, &AdminViewModel::busyChanged);
     controller_.deviceStatus().setObserver({});
 }
 
