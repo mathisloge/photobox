@@ -212,15 +212,12 @@ class Photobox::SessionHost final : public SessionContext
         {
             finish();
         }
-        // exec::async_scope destroys this piece of work right after this
-        // returns. By then nothing in it holds a stop callback on stop_. A
-        // task ends its frame before it completes ([task.promise]/3, /5 and
-        // /8), and the core's timer drops its callback first. What is left
-        // only keeps pointers to the host that nothing follows. A task that
-        // never started is destroyed then as well, so its arguments must not
-        // reach into the session. The host can go at once, and nothing may
-        // touch it after this line.
-        box_.retireIfDone(*this);
+        // The scope destroys this piece of work only after this returns.
+        // exec::async_scope deletes the operation inside the final set_value.
+        // That work may still own values that belong to the session, such as
+        // an after() action or the arguments of a task that never started.
+        // Retiring later keeps the host and its session alive until then.
+        box_.retireLater(*this);
     }
 
     Photobox &box_;
