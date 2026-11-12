@@ -20,12 +20,6 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **What is wrong:** it has the name and the signature of `Pbox::describe`, but answers through `describeFailure`, so it gives another text. Once `Pbox/Core/Describe.hpp` reaches that file, directly or through another header, every unqualified call is ambiguous.
 - **Better:** a name that says what it gives, such as `describeForLog`, or one `describe` in Net that both use.
 
-## Reasons that `stdexec::task` made stale
-
-`stdexec::task` destroys a stopped coroutine's frame at once, on the thread where it ends, before it reports the stop. `exec::task` destroyed it later, with the operation that held it. The places below were written around the old rule. They still work, but their reason no longer holds:
-
-- **Where:** `Libs/Core/Source/Photobox.cpp`, `SessionHost::workDone()` and `retireLater()`. **What is wrong:** retiring later was first justified by the coroutine frame outliving `workDone()`. That part no longer holds, only the scope's own operation does. **Better:** check whether a host can be retired at once, and simplify if so.
-
 ## A guard's signal reaches a half-destroyed AdminViewModel
 
 - **Where:** `Libs/QtBridge/Source/AdminViewModel.cpp`, the connect from `CameraPageModel::writingChanged` to `AdminViewModel::busyChanged`.
