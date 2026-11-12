@@ -225,37 +225,26 @@ stdexec::task<void> WebDavTarget::Impl::send(Upload upload)
 {
     const auto event_folder = std::filesystem::path{upload.remote_path}.parent_path().generic_string();
     const auto caller = co_await stdexec::read_env(stdexec::get_stop_token);
-    std::exception_ptr error;
-    bool finished{false};
-    // The stop source and its callbacks end with this block, before the caller
-    // hears of the result. A stopped upload never resumes, and they would
-    // otherwise refer to a target that may be gone by then.
+    // The upload stops when its caller stops it, and when the target shuts down.
+    // The stop source and its callbacks end with the frame. A task destroys its
+    // frame before it reports a value, an error or a stop ([task.promise]/3, /5, /8).
+    stdexec::inplace_stop_source stop;
+    const stdexec::inplace_stop_callback<ForwardStop> caller_stopped{caller, ForwardStop{&stop}};
+    const stdexec::inplace_stop_callback<ForwardStop> shutting_down{shutdown_source.get_token(), ForwardStop{&stop}};
+    try
     {
-        // The upload stops when its caller stops it, and when the target shuts down.
-        stdexec::inplace_stop_source stop;
-        const stdexec::inplace_stop_callback<ForwardStop> caller_stopped{caller, ForwardStop{&stop}};
-        const stdexec::inplace_stop_callback<ForwardStop> shutting_down{shutdown_source.get_token(),
-                                                                        ForwardStop{&stop}};
-        try
-        {
-            // A stopped upload is turned into a flag here, so its sockets and the
-            // open photo are closed on the pool's thread before the caller hears of it.
-            finished = co_await completed(stdexec::write_env(connectAndSend(upload, event_folder),
-                                                             stdexec::prop{stdexec::get_stop_token, stop.get_token()}));
-        }
-        catch (const std::exception &failure)
-        {
-            error = std::make_exception_ptr(std::runtime_error{
-                std::format("Uploading to {}:{} failed: {}", address.host, address.port, describeFailure(failure))});
-        }
+        // A stop goes on to the caller as it is. The sockets and the open photo
+        // live in connectAndSend's frame, which ends before its stop is reported.
+        // Every co_await comes back to the start scheduler first, a stop included
+        // ([task.promise]/6, [exec.affine]/5). upload() starts this task on the
+        // pool, so they close on the pool's thread before the caller hears of it.
+        co_await stdexec::write_env(connectAndSend(upload, event_folder),
+                                    stdexec::prop{stdexec::get_stop_token, stop.get_token()});
     }
-    if (error)
+    catch (const std::exception &failure)
     {
-        std::rethrow_exception(error);
-    }
-    if (not finished)
-    {
-        co_await stdexec::just_stopped();
+        throw std::runtime_error{
+            std::format("Uploading to {}:{} failed: {}", address.host, address.port, describeFailure(failure))};
     }
 }
 
