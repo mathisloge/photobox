@@ -38,6 +38,7 @@ target_link_libraries(
     PhotoboxBox
     PUBLIC Photobox::Core Photobox::Settings
     PRIVATE
+        Boost::headers
         Photobox::Storage
         Photobox::CupsPrinter
         Photobox::WebDavTarget

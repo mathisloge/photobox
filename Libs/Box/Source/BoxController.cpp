@@ -13,6 +13,7 @@
 #include <Pbox/Devices/Cups/Queues.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <Pbox/Storage/EventStorage.hpp>
+#include <boost/scope/scope_exit.hpp>
 
 DEFINE_LOGGER(box);
 
@@ -140,19 +141,12 @@ stdexec::task<std::vector<SettingsProblem>> BoxController::exclusive(stdexec::ta
     {
         co_return std::vector{busyProblem()};
     }
-    // Set and cleared by hand, not by a guard: a stopped coroutine's frame may go away later on another thread.
     busy_ = true;
-    Outcome outcome;
-    try
-    {
-        outcome = co_await std::move(change);
-    }
-    catch (...)
-    {
-        busy_ = false;
-        throw;
-    }
-    busy_ = false;
+    // Cleared on every way out, and before the caller hears of it. A task's frame ends before it reports a value, a
+    // failure or a stop ([task.promise]). Each co_await comes back to the settings thread first ([exec.affine]), so
+    // the frame ends there too.
+    const boost::scope::scope_exit clear_busy{[this] { busy_ = false; }};
+    auto outcome = co_await std::move(change);
     if (not outcome.has_value())
     {
         co_await stdexec::just_stopped();

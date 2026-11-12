@@ -22,9 +22,8 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 
 ## Reasons that `stdexec::task` made stale
 
-`stdexec::task` destroys a stopped coroutine's frame at once, on the thread where it ends, before it reports the stop. `exec::task` destroyed it later, with the operation that held it. Three places were written around the old rule. They still work, but their reason no longer holds:
+`stdexec::task` destroys a stopped coroutine's frame at once, on the thread where it ends, before it reports the stop. `exec::task` destroyed it later, with the operation that held it. The places below were written around the old rule. They still work, but their reason no longer holds:
 
-- **Where:** `Libs/Box/Source/BoxController.cpp`, `exclusive()`. **What is wrong:** `busy_` is set and cleared by hand because "a stopped coroutine's frame may go away later on another thread". **Better:** a `boost::scope::scope_exit` that clears `busy_`, which also covers the stop.
 - **Where:** `Libs/Devices/WebDav/Source/WebDavTarget.cpp`, `send()`. **What is wrong:** the inner block exists so the stop source and its callbacks end before the caller hears of the result, "and they would otherwise refer to a target that may be gone". **Better:** check whether the block is still needed, and drop it with its comment if not.
 - **Where:** `Libs/Core/Source/Photobox.cpp`, `SessionHost::workDone()` and `retireLater()`. **What is wrong:** retiring later was first justified by the coroutine frame outliving `workDone()`. That part no longer holds, only the scope's own operation does. **Better:** check whether a host can be retired at once, and simplify if so.
 

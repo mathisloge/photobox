@@ -255,6 +255,29 @@ TEST_CASE("a shutdown while a change waits builds no new devices", "[box]")
     REQUIRE(rig.fakes.built.size() == 1);
 }
 
+TEST_CASE("a change whose caller stops waiting goes on to its end and leaves the box free for the next", "[box]")
+{
+    ControllerRig rig;
+    rig.controller.photobox().startSession("single");
+    rig.settle();
+    // New buzzer sessions hand the devices back, so this change waits for the running session.
+    auto event = rig.controller.snapshot().event;
+    event.sessions.front().triggers = {"button-1"};
+    ControllerRig::Result left{rig};
+    rig.start(left, rig.controller.applyEvent(event));
+    REQUIRE_FALSE(left.problems.has_value());
+    // The box's own scope runs the change, so a stop from its caller does not reach it. Only a shutdown does.
+    left.scope.request_stop();
+    rig.settle();
+    REQUIRE_FALSE(left.problems.has_value());
+    // The session ends first, so the next change has nothing to wait for.
+    takePhoto(rig);
+    rig.advance(60s);
+    REQUIRE(left.problems.has_value());
+    REQUIRE(left.problems->empty());
+    REQUIRE(rig.apply(rig.controller.applyBox(rig.controller.snapshot().box)).empty());
+}
+
 TEST_CASE("the status lists every device", "[box][status]")
 {
     ControllerRig rig{[](const fs::path &root) {
