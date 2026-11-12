@@ -144,7 +144,7 @@ stdexec::task<std::vector<SettingsProblem>> BoxController::exclusive(stdexec::ta
     busy_ = true;
     // Cleared on every way out, and before the caller hears of it. A task's frame ends before it reports a value, a
     // failure or a stop ([task.promise]). Each co_await comes back to the settings thread first ([exec.affine]), so
-    // the frame ends there too.
+    // the frame ends there too. This holds because every caller starts exclusive() on the settings thread.
     const boost::scope::scope_exit clear_busy{[this] { busy_ = false; }};
     auto outcome = co_await std::move(change);
     if (not outcome.has_value())

@@ -35,8 +35,8 @@ target_sources(
                 Include/Pbox/Core/Runtime.hpp
                 Include/Pbox/Core/Scheduler.hpp
                 Include/Pbox/Core/Session.hpp
-                Include/Pbox/Core/StorageTarget.hpp
                 Include/Pbox/Core/Stops.hpp
+                Include/Pbox/Core/StorageTarget.hpp
     PRIVATE
         Source/AsioExecutor.cpp
         Source/Lights.cpp

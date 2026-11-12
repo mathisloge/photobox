@@ -233,8 +233,9 @@ stdexec::task<void> WebDavTarget::Impl::send(Upload upload)
     const stdexec::inplace_stop_callback<ForwardStop> shutting_down{shutdown_source.get_token(), ForwardStop{&stop}};
     try
     {
-        // A stop goes on to the caller as it is. The sockets and the open photo
-        // live in connectAndSend's frame, which ends before its stop is reported.
+        // A stop goes on to the caller as it is. The sockets live in
+        // connectAndSend's frame and the open photo in the exchange it awaits.
+        // Both end before the stop is reported.
         // Every co_await comes back to the start scheduler first, a stop included
         // ([task.promise]/6, [exec.affine]/5). upload() starts this task on the
         // pool, so they close on the pool's thread before the caller hears of it.

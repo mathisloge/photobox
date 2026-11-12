@@ -18,6 +18,7 @@ namespace Pbox
  */
 struct ForwardStop
 {
+    /** The source that receives the stop. */
     stdexec::inplace_stop_source *target;
 
     void operator()() const noexcept
