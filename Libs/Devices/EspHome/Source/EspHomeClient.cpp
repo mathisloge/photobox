@@ -28,22 +28,6 @@ namespace beast = boost::beast;
 namespace http = beast::http;
 using exec::asio::use_sender;
 
-std::string describe(const std::exception_ptr &error)
-{
-    try
-    {
-        std::rethrow_exception(error);
-    }
-    catch (const std::exception &exception)
-    {
-        return describeFailure(exception);
-    }
-    catch (...)
-    {
-        return "unknown error";
-    }
-}
-
 HttpAddress plainHttp(const std::string &url)
 {
     auto address = parseHttpUrl(url);
@@ -72,11 +56,11 @@ EspHomeClient::~EspHomeClient()
 
 void EspHomeClient::start()
 {
-    scope_.spawn(stdexec::starts_on(pool_.get_scheduler(), follow()) |
-                 stdexec::upon_error([this](std::exception_ptr error) noexcept {
-                     LOG_ERROR(
-                         logger_esphome(), "Following {} stopped unexpectedly: {}", options_.url, describe(error));
-                 }));
+    scope_.spawn(
+        stdexec::starts_on(pool_.get_scheduler(), follow()) |
+        stdexec::upon_error([this](std::exception_ptr error) noexcept {
+            LOG_ERROR(logger_esphome(), "Following {} stopped unexpectedly: {}", options_.url, describeFailure(error));
+        }));
 }
 
 void EspHomeClient::post(std::string path)
@@ -85,7 +69,7 @@ void EspHomeClient::post(std::string path)
     scope_.spawn(stdexec::schedule(pool_.get_scheduler()) |
                  stdexec::then([this, path = std::move(path)]() mutable { queue(std::move(path)); }) |
                  stdexec::upon_error([this](std::exception_ptr error) noexcept {
-                     LOG_ERROR(logger_esphome(), "A command to {} was lost: {}", options_.url, describe(error));
+                     LOG_ERROR(logger_esphome(), "A command to {} was lost: {}", options_.url, describeFailure(error));
                  }));
 }
 

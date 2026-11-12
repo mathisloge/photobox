@@ -15,4 +15,11 @@ namespace Pbox
  * their message is kept, such as "Connection refused".
  */
 std::string describeFailure(const std::exception &failure);
+
+/**
+ * Says why a stored failure happened, the same way as for the failure itself.
+ *
+ * A stored failure that is no std::exception reads as "unknown error".
+ */
+std::string describeFailure(const std::exception_ptr &failure);
 } // namespace Pbox

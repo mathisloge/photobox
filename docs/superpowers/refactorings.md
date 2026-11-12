@@ -14,12 +14,6 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **What is wrong:** each holds an async scope and a `shut_down_` flag, terminates in its destructor when shutdown did not finish, and builds the same `unstoppable(scope.on_empty() | then(...))` in `shutdown()`.
 - **Better:** a small class that owns the scope, the flag and the destructor check, and offers `shutdown()`. Weigh it against the anti-goal of an abstraction for its looks only, once the GUI tasks have shown how such a class reads.
 
-## ESPHome keeps its own `describe`
-
-- **Where:** `Libs/Devices/EspHome/Source/EspHomeClient.cpp`, the file-local `describe(const std::exception_ptr &)`.
-- **What is wrong:** it has the name and the signature of `Pbox::describe`, but answers through `describeFailure`, so it gives another text. Once `Pbox/Core/Describe.hpp` reaches that file, directly or through another header, every unqualified call is ambiguous.
-- **Better:** a name that says what it gives, such as `describeForLog`, or one `describe` in Net that both use.
-
 ## A guard's signal reaches a half-destroyed AdminViewModel
 
 - **Where:** `Libs/QtBridge/Source/AdminViewModel.cpp`, the connect from `CameraPageModel::writingChanged` to `AdminViewModel::busyChanged`.

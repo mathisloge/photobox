@@ -15,4 +15,20 @@ std::string describeFailure(const std::exception &failure)
     }
     return failure.what();
 }
+
+std::string describeFailure(const std::exception_ptr &failure)
+{
+    try
+    {
+        std::rethrow_exception(failure);
+    }
+    catch (const std::exception &exception)
+    {
+        return describeFailure(exception);
+    }
+    catch (...)
+    {
+        return "unknown error";
+    }
+}
 } // namespace Pbox
