@@ -36,6 +36,7 @@ target_sources(
                 Include/Pbox/Core/Scheduler.hpp
                 Include/Pbox/Core/Session.hpp
                 Include/Pbox/Core/StorageTarget.hpp
+                Include/Pbox/Core/Stops.hpp
     PRIVATE
         Source/AsioExecutor.cpp
         Source/Lights.cpp
@@ -59,5 +60,6 @@ photobox_add_tests(
         Tests/Photobox.test.cpp
         Tests/QrCode.test.cpp
         Tests/Scheduler.test.cpp
+        Tests/Stops.test.cpp
     LIBS Photobox::Core Photobox::TestSupport
 )

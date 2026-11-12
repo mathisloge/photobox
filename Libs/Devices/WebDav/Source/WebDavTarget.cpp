@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
+#include <Pbox/Core/Stops.hpp>
 #include <Pbox/Net/Failure.hpp>
 #include <Pbox/Net/Resolve.hpp>
 #include <boost/asio/ip/address.hpp>
@@ -65,15 +66,6 @@ void limitSendBuffer(asio::ip::tcp::socket &socket)
     socket.set_option(asio::socket_base::send_buffer_size{64 * 1024}, ignored);
     socket.set_option(asio::ip::tcp::no_delay{true}, ignored);
 }
-
-struct ForwardStop
-{
-    stdexec::inplace_stop_source *target;
-    void operator()() const noexcept
-    {
-        target->request_stop();
-    }
-};
 
 } // namespace
 

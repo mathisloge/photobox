@@ -2,12 +2,6 @@
 
 Refactorings that would make the code clearly more readable, less coupled or easier to maintain, but that did not fit the task at hand. Each entry says where, what is wrong, and what would be better. Remove an entry once it is done.
 
-## `ForwardStop` exists three times
-
-- **Where:** `Libs/Sessions/Source/ShotRunner.cpp`, `Libs/Core/Source/Photobox.cpp`, `Libs/Devices/WebDav/Source/WebDavTarget.cpp`.
-- **What is wrong:** the same small callback that passes a stop request on to another `inplace_stop_source` is written in each file.
-- **Better:** one shared helper in Core. In WebDav the need may go away entirely with `stdexec::counting_scope` and `associate`, which pass the caller's stop through without help.
-
 ## "A stop as false" is spelled out by hand
 
 - **Where:** `Libs/Box/Source/BoxController.cpp` (`detach()`), `Libs/Core/Source/Photobox.cpp` (`detachWhenQuiet()` and `SessionHost::spawn`), `Libs/Devices/WebDav/Source/WebDavTarget.cpp` (`send()`).

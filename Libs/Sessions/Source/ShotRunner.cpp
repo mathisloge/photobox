@@ -10,6 +10,7 @@
 #include <Pbox/Collage/Render.hpp>
 #include <Pbox/Core/Describe.hpp>
 #include <Pbox/Core/Offload.hpp>
+#include <Pbox/Core/Stops.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <exec/when_any.hpp>
 
@@ -24,15 +25,6 @@ struct DecodedShot
 {
     PixelBuffer preview;
     std::optional<EncodedImage> slot_photo;
-};
-
-struct ForwardStop
-{
-    stdexec::inplace_stop_source *target;
-    void operator()() const noexcept
-    {
-        target->request_stop();
-    }
 };
 
 std::chrono::milliseconds until(Clock::time_point deadline, Clock::time_point now)

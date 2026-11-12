@@ -8,6 +8,7 @@
 #include <exception>
 #include <utility>
 #include <Pbox/Core/Describe.hpp>
+#include <Pbox/Core/Stops.hpp>
 #include <Pbox/Logging/Logger.hpp>
 
 DEFINE_LOGGER(photobox);
@@ -27,15 +28,6 @@ auto logErrors()
         LOG_ERROR(logger_photobox(), "A step of the box failed: {}", describe(error));
     });
 }
-
-struct ForwardStop
-{
-    stdexec::inplace_stop_source *target;
-    void operator()() const noexcept
-    {
-        target->request_stop();
-    }
-};
 } // namespace
 
 /**
