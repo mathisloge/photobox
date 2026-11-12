@@ -21,7 +21,7 @@ void giveCameraSettings(AdminRig &f)
 {
     f.rig.camera_settings.settings = {
         {.id = "iso", .label = "ISO", .value = "100", .choices = {"100", "200", "400"}},
-        {.id = "autofocus", .label = "Autofokus", .kind = Pbox::SettingKind::Toggle, .value = "0"},
+        {.id = "autofocus", .label = "Autofokus", .kind = Pbox::SettingKind::Toggle, .value = "0", .choices = {}},
     };
 }
 
