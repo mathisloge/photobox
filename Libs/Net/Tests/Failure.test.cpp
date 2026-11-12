@@ -29,3 +29,8 @@ TEST_CASE("a stored failure that is no exception is unknown", "[net][failure]")
 {
     REQUIRE(Pbox::describeFailure(std::make_exception_ptr(42)) == "unknown error");
 }
+
+TEST_CASE("an empty stored failure is unknown", "[net][failure]")
+{
+    REQUIRE(Pbox::describeFailure(std::exception_ptr{}) == "unknown error");
+}

@@ -18,6 +18,10 @@ std::string describeFailure(const std::exception &failure)
 
 std::string describeFailure(const std::exception_ptr &failure)
 {
+    if (not failure)
+    {
+        return "unknown error";
+    }
     try
     {
         std::rethrow_exception(failure);
