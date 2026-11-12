@@ -2,6 +2,12 @@
 
 Refactorings that would make the code clearly more readable, less coupled or easier to maintain, but that did not fit the task at hand. Each entry says where, what is wrong, and what would be better. Remove an entry once it is done.
 
+## WebDav forwards stops by hand
+
+- **Where:** `Libs/Devices/WebDav/Source/WebDavTarget.cpp`, `Impl::send()`.
+- **What is wrong:** two stop callbacks of `Pbox::ForwardStop` pass the caller's stop and the target's shutdown on to the upload's own stop source.
+- **Better:** `stdexec::counting_scope` with `associate` may pass the caller's stop through without help. The target's shutdown can then be the scope's stop.
+
 ## "A stop as false" is spelled out by hand
 
 - **Where:** `Libs/Box/Source/BoxController.cpp` (`detach()`), `Libs/Core/Source/Photobox.cpp` (`detachWhenQuiet()` and `SessionHost::spawn`), `Libs/Devices/WebDav/Source/WebDavTarget.cpp` (`send()`).
