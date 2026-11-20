@@ -193,8 +193,10 @@ The flow sits behind a small interface, so it can be tested without a camera. `L
   {
       /// The longest wait for one event while this shot's JPEG is still missing.
       std::chrono::milliseconds wait_for_jpeg{1000};
-      /// Once the JPEG is in, the capture ends after this long without an event, or on CaptureComplete.
+      /// Once the JPEG is in, the capture ends after this long without an event. CaptureComplete does not end it.
       std::chrono::milliseconds quiet_after_jpeg{500};
+      /// The longest time spent draining leftovers before the capture.
+      std::chrono::milliseconds drain_budget{1000};
       /// The whole wait for files, from the end of capture().
       std::chrono::milliseconds budget{3000};
   };
@@ -206,9 +208,9 @@ The flow sits behind a small interface, so it can be tested without a camera. `L
 - Produces: the error for a capture without a JPEG, `Error{"The camera saved no JPEG. Set it to JPEG or RAW+JPEG", GP_ERROR_NOT_SUPPORTED}`, so `deviceLost()` is false.
 
 The flow of `captureFiles`, in this order:
-1. **Drain.** Before `capture()`, call `waitForEvent(0ms)` until it answers `Timeout`, at most 20 times. A `FileAdded` there arrived too late for the last shot. Log it as a warning, and `remove` it unless `keep_photos`. It is never part of this shot.
+1. **Drain.** Before `capture()`, call `waitForEvent(0ms)` until it answers `Timeout`, or until `drain_budget` has passed. Count by time, not by events, because many other events can queue up in front of a leftover file. A `FileAdded` there arrived too late for the last shot. Log it as a warning, and `remove` it unless `keep_photos`. It is never part of this shot.
 2. **Capture.** Call `capture()`. Right after it returns, install a `boost::scope::scope_exit` that removes every file collected for this shot unless `keep_photos`, and logs each failed remove as today. The returned file is the first one collected.
-3. **Wait.** Collect each `FileAdded` once, because some cameras report the returned path again. Before this shot's JPEG is in, wait `wait_for_jpeg` per call and ignore `CaptureComplete`. Once it is in, wait `quiet_after_jpeg` per call, and end on `Timeout` or `CaptureComplete`. Always end when `budget` has passed. A throwing `waitForEvent` ends the wait with a warning and keeps what was collected. Write a `LOG_TRACE` for every event, with the milliseconds since `capture()` returned, so the hand test can tune the times.
+3. **Wait.** Collect each `FileAdded` once, because some cameras report the returned path again. Before this shot's JPEG is in, wait `wait_for_jpeg` per call and ignore `CaptureComplete`. Once it is in, wait `quiet_after_jpeg` per call, and end on the first `Timeout`. `CaptureComplete` never ends the wait, because some cameras report the RAW after it. Always end when `budget` has passed. A throwing `waitForEvent` ends the wait with a warning and keeps what was collected. Write a `LOG_TRACE` for every event, with the milliseconds since `capture()` returned, so the hand test can tune the times.
 4. **Sort.** The first collected file whose extension is `jpg` or `jpeg` (any case) is the JPEG. The first other file with an `extensionOf` value is the RAW. Every other file is logged as a warning and only deleted.
 5. **Download.** Without a JPEG, throw the error above. Download the JPEG and let a failure throw. Download the RAW in a `try`. A failure there is logged as a warning, and the result has no RAW.
 
@@ -218,6 +220,8 @@ Ruling: files are sorted by extension only. The spec also allows the MIME type, 
   - `"a JPEG alone is delivered and removed"`: returned `IMG_1.JPG` and no events. The result's JPEG has that file's bytes and no RAW. `removed == {IMG_1.JPG}`.
   - `"the RAW returned first still finds the late JPEG"`: returned `IMG_1.CR3`, then `FileAdded IMG_1.JPG`. JPEG and RAW are both set, the RAW's extension is `"CR3"`, and both are removed.
   - `"a JPEG after capture-complete is still found"`: returned `IMG_1.CR3`, then `CaptureComplete`, then `FileAdded IMG_1.JPG`. The JPEG is set.
+  - `"a RAW after capture-complete is still found"`: returned `IMG_1.JPG`, then `CaptureComplete`, then `FileAdded IMG_1.CR3`. The RAW is set.
+  - `"a leftover behind many other events is still drained"`: 30 drain events of kind `Other`, then `FileAdded IMG_0.CR3`, then returned `IMG_1.JPG`. There is no RAW, and `IMG_0.CR3` was removed before `capture()`.
   - `"a leftover from the last shot is not this shot's file"`: a drain event `FileAdded IMG_0.CR3`, then returned `IMG_1.JPG`. No RAW, and `IMG_0.CR3` was removed before `capture()` ran.
   - `"a RAW alone fails and its file is removed"`: returned `IMG_1.NEF` and only timeouts until the budget is used up. It throws `Error` with `GP_ERROR_NOT_SUPPORTED`, and `removed == {IMG_1.NEF}`.
   - `"a failed RAW download still delivers the JPEG"`: the RAW's download throws. The JPEG is set, there is no RAW, and both files are removed.
@@ -364,7 +368,8 @@ Storage measures and tells an observer. `Photobox` has no timer of its own, beca
   using SpaceObserver = std::move_only_function<void()>;
   /// The free bytes where the event folder lies, as last measured, or nothing before the first measurement. Safe from any thread.
   virtual std::optional<std::uint64_t> freeBytes() const { return std::nullopt; }
-  /// Safe from any thread. An empty observer stops the calls. Once this returns, the old observer is not called again.
+  /// Safe from any thread. A new observer is called once right away, so a disk that is already low is noticed. An empty
+  /// observer stops the calls. Once this returns, the old observer is not called again.
   virtual void setSpaceObserver(SpaceObserver observer) {}
   ```
 - Produces: `EventStorageOptions::space_check{30s}` and `EventStorageOptions::measure_space`, a `std::function<std::optional<std::uint64_t>(const std::filesystem::path &)>`. The default calls `std::filesystem::space(folder, error).available` and gives nothing on an error.
@@ -388,7 +393,7 @@ Storage measures and tells an observer. `Photobox` has no timer of its own, beca
 - Produces, in `Photobox`:
   - A private `checkSpace()` on the core. It reads the storage, sets `state_.space_warning`, and publishes only on a change.
   - It runs after every keep in `SessionHost::keep`, and from the storage's observer, which spawns a hop to the core into `scope_`.
-  - The observer is set in the constructor and in `attachDevices`. It is cleared before `detachDevices` hands the storage back, and in `shutdown()`.
+  - The observer is set in the constructor and in `attachDevices`, both on the core. It is cleared on the core too: before `detachDevices` hands the storage back, and in `shutdown()` through a hop to the core before it waits for the scope to empty, because `services_` is core-only.
   - While detached, the last warning stays.
 - Produces: `TestStorage::setFreeBytes(std::optional<std::uint64_t>)`, which also calls the observer, and `TestStorage::savesFailing()`, which is true after `failWrites()`.
 - Produces: `DeviceStatusBoard` adds an `"Event-Ordner"` row with `DeviceHealth::Error` and the detail `Speicher fast voll: noch 1,4 GB frei` while free space is below the limit and saves do not fail. Write the decimal comma explicitly, because `std::format("{:.1f}")` gives `1.4`. The saves-failing row stays as it is.
@@ -396,7 +401,8 @@ Storage measures and tells an observer. `Photobox` has no timer of its own, beca
 - [ ] **Step 1: Write the failing tests.**
   - `EventStorage.test.cpp`: `"free space is measured after a write"`. A `measure_space` that returns 5 GB, then 1 GB after a keep. `REQUIRE(storage.freeBytes() == 1'000'000'000)` once the keep has completed, and the observer was called.
   - `EventStorage.test.cpp`: `"free space is measured on a timer"`. Advance the manual thread by 30 s with a changed measurement, and `freeBytes()` follows.
-  - `EventStorage.test.cpp`: `"a cleared space observer is not called"`.
+  - `EventStorage.test.cpp`: `"a cleared space observer is not called"`, and `"a new space observer is called at once"`.
+  - `Photobox.test.cpp`: `"a disk that is low at start warns at once"`. `setFreeBytes(1'000'000'000)` before the box is built, then drive without taking a photo. `REQUIRE(state.space_warning.has_value())`.
   - `Photobox.test.cpp`: `"guests see a warning when space runs low"`. `storage.setFreeBytes(1'500'000'000)` and drive. `REQUIRE(state.space_warning == SpaceWarning{.free_bytes = 1'500'000'000})`. Then 3 GB and drive, and `REQUIRE_FALSE(state.space_warning)`.
   - `Photobox.test.cpp`: `"the warning appears during a session after a keep"`. Start a single session with free space at 3 GB, set 1 GB without driving, then complete the capture. `REQUIRE(state.space_warning.has_value())` and `REQUIRE(state.screen != GuestScreen::Idle)`.
   - `Photobox.test.cpp`: `"failing saves warn guests"`. `failWrites()`, take a photo, then `REQUIRE(state.space_warning->saves_failing)`.
