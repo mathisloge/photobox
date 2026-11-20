@@ -78,12 +78,19 @@ void removeFile(CaptureIo &io, const CameraFileRef &file)
 
 // Files reported now came too late for the last shot. They are never part of
 // the next one. Time counts instead of events, because many other events can
-// queue up in front of a leftover file.
-void drainLeftovers(CaptureIo &io, bool keep_photos, milliseconds budget)
+// queue up in front of a leftover file. A camera that keeps reporting property
+// changes never answers Timeout, so a quiet spell without files ends the drain too.
+void drainLeftovers(CaptureIo &io, bool keep_photos, const CaptureTiming &timing)
 {
     const auto start = io.now();
-    while (io.now() - start < budget)
+    auto last_file = start;
+    while (io.now() - start < timing.drain_budget)
     {
+        if (io.now() - last_file >= timing.quiet_after_jpeg)
+        {
+            LOG_TRACE_L1(logger_gphoto2(), "Drain: no file for {} ms", timing.quiet_after_jpeg.count());
+            return;
+        }
         CameraEvent event;
         try
         {
@@ -106,6 +113,7 @@ void drainLeftovers(CaptureIo &io, bool keep_photos, milliseconds budget)
         }
         if (event.kind == CameraEvent::Kind::FileAdded and event.file.has_value())
         {
+            last_file = io.now();
             LOG_WARNING(logger_gphoto2(),
                         "{}/{} came too late for the last photo and is not part of the next one",
                         event.file->folder,
@@ -116,27 +124,39 @@ void drainLeftovers(CaptureIo &io, bool keep_photos, milliseconds budget)
             }
         }
     }
-    LOG_WARNING(logger_gphoto2(), "The camera still reported events after {} ms of draining", budget.count());
+    LOG_WARNING(
+        logger_gphoto2(), "The camera still reported files after {} ms of draining", timing.drain_budget.count());
 }
 
 // Waits for the rest of this shot's files. The JPEG may come after the RAW,
-// and the RAW after capture-complete, so only a quiet camera after the JPEG
-// or the budget ends the wait.
+// and the RAW after capture-complete. So once the JPEG is in, the wait ends
+// after a quiet spell without new files. Property events do not count, because
+// some cameras never stop sending them.
 void collectFiles(CaptureIo &io, std::vector<CameraFileRef> &collected, const CaptureTiming &timing)
 {
     const auto start = io.now();
+    // The JPEG always arrives with a file, so the quiet window after the JPEG
+    // starts at the later of the JPEG and the last file.
+    auto last_file = start;
     bool have_jpeg = isJpeg(collected.front());
     while (true)
     {
-        const auto elapsed = io.now() - start;
-        if (elapsed >= timing.budget)
+        const auto now = io.now();
+        if (now - start >= timing.budget)
         {
             LOG_TRACE_L1(logger_gphoto2(), "The wait for files used up its {} ms", timing.budget.count());
             return;
         }
-        // Rounding up keeps a last sliver of budget from turning into a 0 ms poll loop.
-        const auto left = std::chrono::ceil<milliseconds>(timing.budget - elapsed);
-        const auto timeout = std::min(have_jpeg ? timing.quiet_after_jpeg : timing.wait_for_jpeg, left);
+        if (have_jpeg and now - last_file >= timing.quiet_after_jpeg)
+        {
+            LOG_TRACE_L1(logger_gphoto2(), "No new file for {} ms after the JPEG", timing.quiet_after_jpeg.count());
+            return;
+        }
+        // Rounding up keeps a last sliver of time from turning into a 0 ms poll loop.
+        const auto budget_left = std::chrono::ceil<milliseconds>(start + timing.budget - now);
+        const auto window_left = have_jpeg ? std::chrono::ceil<milliseconds>(last_file + timing.quiet_after_jpeg - now)
+                                           : timing.wait_for_jpeg;
+        const auto timeout = std::min(window_left, budget_left);
         CameraEvent event;
         try
         {
@@ -158,12 +178,14 @@ void collectFiles(CaptureIo &io, std::vector<CameraFileRef> &collected, const Ca
         switch (event.kind)
         {
         case CameraEvent::Kind::Timeout:
+            // The wait asked for the rest of the window, so the camera stayed quiet through it.
             if (have_jpeg)
             {
                 return;
             }
             break;
         case CameraEvent::Kind::FileAdded:
+            last_file = io.now();
             // Some cameras report the path capture() returned once more.
             if (event.file.has_value() and not std::ranges::contains(collected, *event.file))
             {
@@ -181,7 +203,7 @@ void collectFiles(CaptureIo &io, std::vector<CameraFileRef> &collected, const Ca
 
 CameraPhoto captureFiles(CaptureIo &io, bool keep_photos, const CaptureTiming &timing)
 {
-    drainLeftovers(io, keep_photos, timing.drain_budget);
+    drainLeftovers(io, keep_photos, timing);
 
     std::vector<CameraFileRef> collected;
     // Room up front, so storing the returned file cannot fail once the camera holds it.

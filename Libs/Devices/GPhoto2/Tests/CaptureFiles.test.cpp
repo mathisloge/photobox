@@ -70,8 +70,9 @@ struct FailingWait
  * A camera that answers from scripts.
  *
  * Waits before capture() answer from drain, later ones from waits. An empty
- * script answers Timeout. Every Timeout moves the clock on by the wait's
- * timeout, so a budget runs out the way it would on a real camera.
+ * script answers Timeout, or Other for a chattering camera. Every Timeout
+ * moves the clock on by the wait's timeout, so a budget runs out the way it
+ * would on a real camera. Every Other moves it on by other_step.
  */
 class ScriptedIo final : public CaptureIo
 {
@@ -79,6 +80,7 @@ class ScriptedIo final : public CaptureIo
     CameraFileRef capture() override
     {
         captured = true;
+        captured_at = clock;
         removed_before_capture = removed;
         return returned;
     }
@@ -88,6 +90,11 @@ class ScriptedIo final : public CaptureIo
         // A flow that never stops waiting fails here instead of hanging the run.
         REQUIRE(++wait_calls < 1000);
         auto &script = captured ? waits : drain;
+        if (script.empty() and (captured ? chatter_after_capture : chatter_before_capture))
+        {
+            clock += other_step;
+            return ofKind(CameraEvent::Kind::Other);
+        }
         if (script.empty())
         {
             clock += timeout;
@@ -103,6 +110,10 @@ class ScriptedIo final : public CaptureIo
         if (event.kind == CameraEvent::Kind::Timeout)
         {
             clock += timeout;
+        }
+        if (event.kind == CameraEvent::Kind::Other)
+        {
+            clock += other_step;
         }
         return event;
     }
@@ -132,6 +143,10 @@ class ScriptedIo final : public CaptureIo
     CameraFileRef returned{file("IMG_1.JPG")};
     std::deque<std::variant<CameraEvent, FailingWait>> waits;
     std::set<std::string> failing_downloads;
+    // A chattering camera answers Other without end once its script is empty.
+    bool chatter_before_capture{false};
+    bool chatter_after_capture{false};
+    std::chrono::milliseconds other_step{0};
 
     bool captured{false};
     std::vector<CameraFileRef> removed;
@@ -139,6 +154,7 @@ class ScriptedIo final : public CaptureIo
     std::vector<CameraFileRef> downloaded;
     int wait_calls{0};
     std::chrono::steady_clock::time_point clock{};
+    std::chrono::steady_clock::time_point captured_at{};
 };
 } // namespace
 
@@ -276,6 +292,45 @@ TEST_CASE("a path reported twice is collected once", "[gphoto2]")
     const auto photo = captureFiles(io, false);
     REQUIRE(textOf(photo.jpeg) == "IMG_1.JPG");
     REQUIRE(io.removed == std::vector{file("IMG_1.JPG")});
+}
+
+TEST_CASE("a camera that keeps reporting properties ends the wait once quiet", "[gphoto2]")
+{
+    ScriptedIo io;
+    io.chatter_after_capture = true;
+    io.other_step = 100ms;
+    const auto photo = captureFiles(io, false);
+    REQUIRE(textOf(photo.jpeg) == "IMG_1.JPG");
+    // The JPEG came back with capture(), so the quiet window starts there.
+    REQUIRE(io.clock - io.captured_at <= 500ms + 100ms);
+}
+
+TEST_CASE("a RAW among property events restarts the quiet window", "[gphoto2]")
+{
+    ScriptedIo io;
+    io.other_step = 100ms;
+    for (int i = 0; i < 4; ++i)
+    {
+        io.waits.emplace_back(ofKind(CameraEvent::Kind::Other));
+    }
+    io.waits.emplace_back(added("IMG_1.CR3"));
+    io.chatter_after_capture = true;
+    const auto photo = captureFiles(io, false);
+    REQUIRE(photo.raw.has_value());
+    REQUIRE(textOf(photo.raw->bytes) == "IMG_1.CR3");
+    REQUIRE(io.clock - io.captured_at >= 400ms + 500ms);
+    REQUIRE(io.clock - io.captured_at <= 400ms + 500ms + 100ms);
+}
+
+TEST_CASE("a chattering camera still drains quickly", "[gphoto2]")
+{
+    ScriptedIo io;
+    io.chatter_before_capture = true;
+    io.other_step = 100ms;
+    const auto photo = captureFiles(io, false);
+    REQUIRE(textOf(photo.jpeg) == "IMG_1.JPG");
+    // The drain ends after about quiet_after_jpeg, well before its 1000 ms budget.
+    REQUIRE(io.captured_at - std::chrono::steady_clock::time_point{} <= 500ms + 100ms);
 }
 
 TEST_CASE("extensions are plain words", "[gphoto2]")
