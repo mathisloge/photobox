@@ -69,7 +69,7 @@ struct CaptureRequest
     }
 
     /// Completes the capture with its photo. Only whoever won tryClaim() calls it.
-    virtual void deliver(EncodedImage photo) noexcept = 0;
+    virtual void deliver(CameraPhoto photo) noexcept = 0;
     /// Completes the capture with an error. Only whoever won tryClaim() calls it.
     virtual void fail(std::exception_ptr error) noexcept = 0;
     /// Completes the capture as stopped. Only whoever won tryClaim() calls it.

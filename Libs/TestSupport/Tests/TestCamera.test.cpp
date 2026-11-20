@@ -24,7 +24,8 @@ struct CaptureResult
 
 void spawnCapture(exec::async_scope &scope, TestCamera &camera, CaptureResult &result)
 {
-    scope.spawn(camera.capture() | stdexec::then([&](Pbox::EncodedImage image) { result.image = std::move(image); }) |
+    scope.spawn(camera.capture() |
+                stdexec::then([&](Pbox::CameraPhoto photo) { result.image = std::move(photo.jpeg); }) |
                 stdexec::upon_error([&](std::exception_ptr) { result.failed = true; }) |
                 stdexec::upon_stopped([&] { result.stopped = true; }));
 }

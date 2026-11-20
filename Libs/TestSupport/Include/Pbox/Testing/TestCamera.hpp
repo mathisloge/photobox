@@ -47,6 +47,8 @@ class TestCamera final : public Camera
     std::size_t pendingCaptures() const;
 
     /// Completes the oldest pending capture.
+    void completeCapture(CameraPhoto photo);
+    /// A photo without a RAW.
     void completeCapture(EncodedImage image);
     void failCapture(std::exception_ptr error);
     /// The camera gives up on the oldest capture by itself, as a disconnecting camera would.
@@ -72,7 +74,7 @@ class TestCamera final : public Camera
         PendingCapture(PendingCapture &&) = delete;
         PendingCapture &operator=(PendingCapture &&) = delete;
         virtual ~PendingCapture() = default;
-        virtual void complete(EncodedImage image) noexcept = 0;
+        virtual void complete(CameraPhoto photo) noexcept = 0;
         virtual void fail(std::exception_ptr error) noexcept = 0;
         virtual void abandon() noexcept = 0;
     };

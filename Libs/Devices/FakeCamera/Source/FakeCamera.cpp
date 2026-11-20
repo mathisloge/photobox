@@ -81,7 +81,7 @@ CaptureSender FakeCamera::capture()
 {
     const auto seed = ++capture_counter_;
     return stdexec::schedule(runtime_.workers) | stdexec::then([size = options_.capture_size, seed] {
-               return encodeJpeg(makeTestPattern(size, seed).view());
+               return CameraPhoto{.jpeg = encodeJpeg(makeTestPattern(size, seed).view())};
            });
 }
 

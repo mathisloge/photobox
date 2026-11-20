@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <Pbox/Core/CameraPhoto.hpp>
 #include <Pbox/Core/CameraSettings.hpp>
 #include <Pbox/Imaging/Image.hpp>
 
@@ -71,7 +72,7 @@ class Device
     /// Throws Error.
     virtual EncodedImage capturePreview() = 0;
     /// Takes a photo, downloads it and removes it from the camera. Throws Error.
-    virtual EncodedImage capturePhoto() = 0;
+    virtual CameraPhoto capturePhoto() = 0;
     /// Returns nothing if the camera has no setting with this name.
     virtual std::optional<Widget> readWidget(std::string_view name) = 0;
     /// Throws Error, or std::invalid_argument for a value the setting does not accept.

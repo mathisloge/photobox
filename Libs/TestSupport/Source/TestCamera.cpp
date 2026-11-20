@@ -19,9 +19,9 @@ struct TestCaptureOperation final : PendingOperation<TestCamera, TestCamera::Pen
 {
     using PendingOperation<TestCamera, TestCamera::PendingCapture, Receiver>::PendingOperation;
 
-    void complete(EncodedImage image) noexcept override
+    void complete(CameraPhoto photo) noexcept override
     {
-        this->finish(stdexec::set_value, std::move(image));
+        this->finish(stdexec::set_value, std::move(photo));
     }
 
     void fail(std::exception_ptr error) noexcept override
@@ -104,9 +104,14 @@ std::size_t TestCamera::pendingCaptures() const
     return pending_.size();
 }
 
+void TestCamera::completeCapture(CameraPhoto photo)
+{
+    takeOldest().complete(std::move(photo));
+}
+
 void TestCamera::completeCapture(EncodedImage image)
 {
-    takeOldest().complete(std::move(image));
+    completeCapture(CameraPhoto{.jpeg = std::move(image)});
 }
 
 void TestCamera::failCapture(std::exception_ptr error)

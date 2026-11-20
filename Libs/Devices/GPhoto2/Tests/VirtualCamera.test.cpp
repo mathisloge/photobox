@@ -130,7 +130,7 @@ TEST_CASE("a capture returns the JPEG from the camera folder", "[vcamera]")
     const CameraFolder folder;
     const auto device = connectVirtualCamera();
     const auto photo = device->capturePhoto();
-    REQUIRE(Pbox::readJpegSize(photo.bytes()) == Pbox::Size{1200, 800});
+    REQUIRE(Pbox::readJpegSize(photo.jpeg.bytes()) == Pbox::Size{1200, 800});
 }
 
 TEST_CASE("the virtual camera has no live view", "[vcamera]")
@@ -183,14 +183,14 @@ TEST_CASE("the async camera connects to the virtual camera and takes a photo", "
 
     // A hanging capture fails the test after a while instead of blocking the run.
     auto [photo] =
-        stdexec::sync_wait(exec::when_any(async.camera.capture() | stdexec::then([](Pbox::EncodedImage image) {
-                                              return std::optional{std::move(image)};
+        stdexec::sync_wait(exec::when_any(async.camera.capture() | stdexec::then([](Pbox::CameraPhoto captured) {
+                                              return std::optional{std::move(captured)};
                                           }),
                                           async.core_scheduler.schedule_after(10s) |
-                                              stdexec::then([] { return std::optional<Pbox::EncodedImage>{}; })))
+                                              stdexec::then([] { return std::optional<Pbox::CameraPhoto>{}; })))
             .value();
     REQUIRE(photo.has_value());
-    REQUIRE(Pbox::readJpegSize(photo->bytes()) == Pbox::Size{1200, 800});
+    REQUIRE(Pbox::readJpegSize(photo->jpeg.bytes()) == Pbox::Size{1200, 800});
 }
 
 TEST_CASE("curated settings read from the virtual camera", "[vcamera]")

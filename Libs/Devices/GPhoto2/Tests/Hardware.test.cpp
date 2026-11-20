@@ -51,7 +51,7 @@ TEST_CASE("a connected camera captures a photo", "[hardware]")
 {
     auto device = connectOrSkip();
     const auto photo = device->capturePhoto();
-    REQUIRE(Pbox::readJpegSize(photo.bytes()).width >= 1000);
+    REQUIRE(Pbox::readJpegSize(photo.jpeg.bytes()).width >= 1000);
 }
 
 TEST_CASE("a connected camera reports curated settings", "[hardware]")

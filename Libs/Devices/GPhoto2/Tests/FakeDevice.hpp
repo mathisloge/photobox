@@ -21,7 +21,7 @@
 namespace Pbox::Testing
 {
 /// What the scripted camera answers next. Without a scripted answer, a preview returns steady_preview or fails.
-using Answer = std::variant<EncodedImage, std::exception_ptr>;
+using Answer = std::variant<EncodedImage, CameraPhoto, std::exception_ptr>;
 
 /// Everything a test wants to script or observe, shared with the devices the factory hands out.
 struct FakeCameraScript
@@ -77,7 +77,7 @@ class FakeDevice final : public GPhoto2::Device
         return take(std::move(answer));
     }
 
-    EncodedImage capturePhoto() override
+    CameraPhoto capturePhoto() override
     {
         std::unique_lock lock{script_->mutex};
         ++script_->capture_calls;
@@ -90,7 +90,7 @@ class FakeDevice final : public GPhoto2::Device
         }
         auto answer = std::move(script_->captures.front());
         script_->captures.pop_front();
-        return take(std::move(answer));
+        return takePhoto(std::move(answer));
     }
 
     std::optional<GPhoto2::Widget> readWidget(std::string_view name) override
@@ -134,6 +134,20 @@ class FakeDevice final : public GPhoto2::Device
             std::rethrow_exception(*error);
         }
         return std::move(std::get<EncodedImage>(answer));
+    }
+
+    // A scripted JPEG stands for a camera that saves no RAW.
+    static CameraPhoto takePhoto(Answer answer)
+    {
+        if (auto *error = std::get_if<std::exception_ptr>(&answer))
+        {
+            std::rethrow_exception(*error);
+        }
+        if (auto *photo = std::get_if<CameraPhoto>(&answer))
+        {
+            return std::move(*photo);
+        }
+        return CameraPhoto{.jpeg = std::move(std::get<EncodedImage>(answer))};
     }
 
     std::shared_ptr<FakeCameraScript> script_;

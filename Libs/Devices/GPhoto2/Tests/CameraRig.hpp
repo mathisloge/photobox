@@ -82,8 +82,8 @@ struct Rig
 
     void capture()
     {
-        scope.spawn(camera.capture() | stdexec::then([this](Pbox::EncodedImage image) {
-                        photo = std::move(image);
+        scope.spawn(camera.capture() | stdexec::then([this](Pbox::CameraPhoto captured) {
+                        photo = std::move(captured.jpeg);
                         events.emplace_back("photo");
                     }) |
                     stdexec::upon_error([this](std::exception_ptr) noexcept {

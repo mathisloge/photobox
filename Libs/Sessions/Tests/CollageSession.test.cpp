@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <Pbox/Core/CameraPhoto.hpp>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Imaging/Jpeg.hpp>
 #include <Pbox/Sessions/CollageSession.hpp>
@@ -286,6 +287,23 @@ TEST_CASE("a collage keeps every shot and the collage", "[collage][storage]")
     REQUIRE(parts == std::vector<std::string>{"shot-1", "shot-2", "collage"});
     REQUIRE(f.storage.bytes.front() == red_bytes);
     REQUIRE(Pbox::readJpegSize(f.storage.bytes.back()) == Pbox::Size{1772, 1181});
+}
+
+TEST_CASE("a shot's RAW reaches the session with its JPEG", "[collage][storage]")
+{
+    Fixture f{collageConfig(Pbox::CaptureMode::Automatic)};
+    f.start();
+    f.advance(3s);
+    REQUIRE(f.camera.pendingCaptures() == 1);
+    f.camera.completeCapture(Pbox::CameraPhoto{
+        .jpeg = solid({255, 0, 0}),
+        .raw = Pbox::RawPhoto{Pbox::EncodedImage{std::vector<std::byte>(4, std::byte{0x52})}, "CR3"}});
+    f.settle();
+    f.advance(2s);
+    f.takeShot(solid({0, 0, 255}));
+    f.advance(2s);
+    REQUIRE(f.last().screen == GuestScreen::Presentation);
+    REQUIRE(f.storage.kept.front().part == "shot-1");
 }
 
 TEST_CASE("shots of an aborted collage are kept", "[collage][storage]")

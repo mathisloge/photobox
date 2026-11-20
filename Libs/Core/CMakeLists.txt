@@ -17,6 +17,7 @@ target_sources(
                 Include/Pbox/Core/Buzzer.hpp
                 Include/Pbox/Core/Camera.hpp
                 Include/Pbox/Core/CameraLight.hpp
+                Include/Pbox/Core/CameraPhoto.hpp
                 Include/Pbox/Core/CameraSettings.hpp
                 Include/Pbox/Core/CaptureMode.hpp
                 Include/Pbox/Core/DeviceHealth.hpp

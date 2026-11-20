@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <Pbox/Core/CameraPhoto.hpp>
 #include <Pbox/Core/Scheduler.hpp>
 #include <Pbox/Core/Session.hpp>
 #include <Pbox/Imaging/Image.hpp>
@@ -22,8 +23,8 @@ struct TakenShot
     PixelBuffer preview;
     /// Set when a slot was given, prepared at that slot's size.
     std::optional<EncodedImage> slot_photo;
-    /// The camera's own JPEG, handed on as it is. A session that does not need it drops it.
-    EncodedImage original;
+    /// What the camera brought back, handed on as it is. A session that does not need it drops it.
+    CameraPhoto original;
 };
 
 /// What ShotRunner tells its session.

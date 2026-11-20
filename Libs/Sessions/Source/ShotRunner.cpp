@@ -47,16 +47,16 @@ DecodedShot decodeShot(const EncodedImage &original, std::optional<Size> slot, S
 // that must count as a failed photo instead of leaving the session stuck.
 auto photoOrReason(CaptureSender request, ExecutorScheduler core, Clock::duration timeout)
 {
-    auto from_camera =
-        std::move(request) |
-        stdexec::then([](EncodedImage image) noexcept { return Result<EncodedImage>{std::move(image)}; }) |
-        stdexec::upon_error(
-            [](std::exception_ptr error) noexcept { return Result<EncodedImage>{std::unexpected(describe(error))}; }) |
-        stdexec::upon_stopped([]() noexcept {
-            return Result<EncodedImage>{std::unexpected(std::string{"the camera stopped the capture"})};
-        });
+    auto from_camera = std::move(request) |
+                       stdexec::then([](CameraPhoto photo) noexcept { return Result<CameraPhoto>{std::move(photo)}; }) |
+                       stdexec::upon_error([](std::exception_ptr error) noexcept {
+                           return Result<CameraPhoto>{std::unexpected(describe(error))};
+                       }) |
+                       stdexec::upon_stopped([]() noexcept {
+                           return Result<CameraPhoto>{std::unexpected(std::string{"the camera stopped the capture"})};
+                       });
     auto too_late = core.schedule_after(timeout) | stdexec::then([]() noexcept {
-                        return Result<EncodedImage>{std::unexpected(std::string{"the camera did not answer in time"})};
+                        return Result<CameraPhoto>{std::unexpected(std::string{"the camera did not answer in time"})};
                     });
     return exec::when_any(std::move(from_camera), std::move(too_late));
 }
@@ -240,10 +240,10 @@ stdexec::task<void> ShotRunner::attempt(std::uint64_t attempt, std::shared_ptr<s
 
     decoding_ = true;
     // The original is only read on the workers. It is never decoded at full size.
-    EncodedImage original{std::move(*photo)};
+    CameraPhoto original{std::move(*photo)};
     auto decoded =
         co_await offload(context_.runtime().workers, [&original, slot = slot_, size = context_.timings().preview_size] {
-            return decodeShot(original, slot, size);
+            return decodeShot(original.jpeg, slot, size);
         });
     if (attempt != current_attempt_)
     {

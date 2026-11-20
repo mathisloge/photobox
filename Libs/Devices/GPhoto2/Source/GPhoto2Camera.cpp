@@ -28,7 +28,7 @@ struct Request final : CaptureRequest
         : operation{operation}
     {}
 
-    void deliver(EncodedImage photo) noexcept override;
+    void deliver(CameraPhoto photo) noexcept override;
     void fail(std::exception_ptr error) noexcept override;
     void stop() noexcept override;
 
@@ -104,7 +104,7 @@ struct CaptureOperation
 };
 
 template <class Receiver>
-void Request<Receiver>::deliver(EncodedImage photo) noexcept
+void Request<Receiver>::deliver(CameraPhoto photo) noexcept
 {
     operation->on_stop.reset();
     stdexec::set_value(std::move(operation->receiver), std::move(photo));
@@ -361,7 +361,7 @@ stdexec::task<void> GPhoto2Camera::connect()
 stdexec::task<void> GPhoto2Camera::captureOldest()
 {
     auto request = queue_.front();
-    std::optional<EncodedImage> photo;
+    std::optional<CameraPhoto> photo;
     std::exception_ptr failure;
     bool busy{false};
     bool lost{false};
@@ -393,7 +393,7 @@ stdexec::task<void> GPhoto2Camera::captureOldest()
         {
             LOG_WARNING(logger_gphoto2_camera(),
                         "A photo of {} bytes arrived after its capture was stopped and is dropped",
-                        photo->bytes().size());
+                        photo->jpeg.bytes().size());
         }
         co_return;
     }

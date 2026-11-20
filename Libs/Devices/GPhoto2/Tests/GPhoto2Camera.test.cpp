@@ -209,7 +209,7 @@ TEST_CASE("a capture whose stop was requested before it started completes stoppe
     stop.request_stop();
     bool was_stopped{false};
     rig.scope.spawn(stdexec::write_env(rig.camera.capture(), stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
-                    stdexec::then([](Pbox::EncodedImage) {}) |
+                    stdexec::then([](Pbox::CameraPhoto) {}) |
                     stdexec::upon_stopped([&]() noexcept { was_stopped = true; }));
     REQUIRE(was_stopped);
     rig.manual.executor.advanceBy(1s);
@@ -253,7 +253,7 @@ TEST_CASE("stopping a capture that is already running completes at once", "[gpho
         }
     } clean_up{*script, scope, camera};
     scope.spawn(stdexec::write_env(camera.capture(), stdexec::prop{stdexec::get_stop_token, stop.get_token()}) |
-                stdexec::then([&](Pbox::EncodedImage) { done = true; }) |
+                stdexec::then([&](Pbox::CameraPhoto) { done = true; }) |
                 stdexec::upon_error([&](std::exception_ptr) noexcept { done = true; }) |
                 stdexec::upon_stopped([&]() noexcept {
                     was_stopped = true;
@@ -276,16 +276,16 @@ TEST_CASE("stopping a capture that is already running completes at once", "[gpho
         script->block_capture = false;
     }
     script->capture_released.notify_all();
-    auto [second] = stdexec::sync_wait(exec::when_any(camera.capture() | stdexec::then([](Pbox::EncodedImage image) {
-                                                          return std::optional{std::move(image)};
+    auto [second] = stdexec::sync_wait(exec::when_any(camera.capture() | stdexec::then([](Pbox::CameraPhoto photo) {
+                                                          return std::optional{std::move(photo)};
                                                       }),
                                                       core_scheduler.schedule_after(5s) | stdexec::then([] {
-                                                          return std::optional<Pbox::EncodedImage>{};
+                                                          return std::optional<Pbox::CameraPhoto>{};
                                                       })))
                         .value();
     REQUIRE(second.has_value());
     const auto expected = jpeg({300, 200}, 2);
-    REQUIRE(std::ranges::equal(second->bytes(), expected.bytes()));
+    REQUIRE(std::ranges::equal(second->jpeg.bytes(), expected.bytes()));
 }
 
 TEST_CASE("shutdown closes the device and stops all timers", "[gphoto2camera]")
@@ -319,7 +319,7 @@ TEST_CASE("a shutdown during a blocking capture starts no further device call", 
     // Both are queued before the first reaches the device, so the loop would take the second one next.
     for (int i = 0; i < 2; ++i)
     {
-        scope.spawn(camera.capture() | stdexec::then([](Pbox::EncodedImage) {}) |
+        scope.spawn(camera.capture() | stdexec::then([](Pbox::CameraPhoto) {}) |
                     stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
     }
     {

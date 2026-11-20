@@ -9,19 +9,20 @@
 #include <Pbox/Imaging/Image.hpp>
 #include <exec/any_sender_of.hpp>
 #include <stdexec/execution.hpp>
+#include "CameraPhoto.hpp"
 #include "CameraSettings.hpp"
 #include "DeviceHealth.hpp"
 #include "DeviceSenders.hpp"
 
 namespace Pbox
 {
-using CaptureCompletions = stdexec::completion_signatures<stdexec::set_value_t(EncodedImage),
+using CaptureCompletions = stdexec::completion_signatures<stdexec::set_value_t(CameraPhoto),
                                                           stdexec::set_error_t(std::exception_ptr),
                                                           stdexec::set_stopped_t()>;
 
 /// The receiver forwards its stop token, so a capture that takes too long can be
 /// cancelled through the erased sender.
-using CaptureSender = ResultSender<EncodedImage>;
+using CaptureSender = ResultSender<CameraPhoto>;
 
 using LiveViewSink = std::move_only_function<void(PooledFrame)>;
 

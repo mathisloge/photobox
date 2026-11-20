@@ -48,7 +48,7 @@ class CollageSession final : public Session
                   {.taken =
                        [this](TakenShot shot) {
                            // Each shot is saved right away, so an aborted collage still keeps it.
-                           context_.run(keepShot(std::move(shot.original), view_.shot));
+                           context_.run(keepShot(std::move(shot.original.jpeg), view_.shot));
                            taken(std::move(shot.preview), std::move(*shot.slot_photo));
                        },
                    .failed = [this](std::string reason) { failed(reason); },

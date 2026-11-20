@@ -126,7 +126,7 @@ class LibGPhoto2Device final : public Device
         return copyOut(file.get());
     }
 
-    EncodedImage capturePhoto() override
+    CameraPhoto capturePhoto() override
     {
         CameraFilePath path{};
         check(gp_camera_capture(camera_.get(), GP_CAPTURE_IMAGE, &path, context_.get()), "Could not take a photo");
@@ -145,7 +145,7 @@ class LibGPhoto2Device final : public Device
                         path.name,
                         gp_result_as_string(result));
         }
-        return photo;
+        return CameraPhoto{.jpeg = std::move(photo)};
     }
 
     std::optional<Widget> readWidget(std::string_view name) override

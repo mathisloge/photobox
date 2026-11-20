@@ -47,8 +47,8 @@ TEST_CASE("captures produce a JPEG of the configured size", "[fakecamera]")
     Pbox::Testing::ManualRuntime manual;
     Pbox::FakeCamera camera{manual.runtime()};
     std::optional<Pbox::EncodedImage> image;
-    Pbox::Testing::drive(manual.executor, camera.capture() | stdexec::then([&](Pbox::EncodedImage captured) {
-                                              image = std::move(captured);
+    Pbox::Testing::drive(manual.executor, camera.capture() | stdexec::then([&](Pbox::CameraPhoto captured) {
+                                              image = std::move(captured.jpeg);
                                           }));
     REQUIRE(image.has_value());
     REQUIRE(Pbox::readJpegSize(image->bytes()) == Pbox::Size{3000, 2000});
