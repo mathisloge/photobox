@@ -1209,7 +1209,9 @@ class ElsewhereStorage final : public Pbox::PhotoStorage
         : thread_{thread}
     {}
 
-    Pbox::KeepSender keep(Pbox::EncodedImage image, Pbox::PhotoName /*name*/) override
+    Pbox::KeepSender keep(Pbox::EncodedImage image,
+                          std::optional<Pbox::RawPhoto> /*raw*/,
+                          Pbox::PhotoName /*name*/) override
     {
         return stdexec::schedule(Pbox::ExecutorScheduler{thread_}) |
                stdexec::then([image = std::move(image)]() mutable noexcept {

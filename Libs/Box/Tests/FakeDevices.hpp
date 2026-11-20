@@ -67,9 +67,9 @@ struct FakeDevices
             --fakes_.live_storages[built_.event_folder];
         }
 
-        KeepSender keep(EncodedImage image, PhotoName name) override
+        KeepSender keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name) override
         {
-            return inner_.keep(std::move(image), std::move(name));
+            return inner_.keep(std::move(image), std::move(raw), std::move(name));
         }
 
         void resend(std::string target_id) override

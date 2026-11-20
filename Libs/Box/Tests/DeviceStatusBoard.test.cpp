@@ -27,9 +27,9 @@ using Pbox::Testing::TestPrinter;
 class CountingStorage final : public Pbox::PhotoStorage
 {
   public:
-    Pbox::KeepSender keep(Pbox::EncodedImage image, Pbox::PhotoName name) override
+    Pbox::KeepSender keep(Pbox::EncodedImage image, std::optional<Pbox::RawPhoto> raw, Pbox::PhotoName name) override
     {
-        return inner_.keep(std::move(image), std::move(name));
+        return inner_.keep(std::move(image), std::move(raw), std::move(name));
     }
 
     void resend(std::string /*target_id*/) override

@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <Pbox/Core/CameraPhoto.hpp>
 #include <Pbox/Imaging/Image.hpp>
 #include <exec/any_sender_of.hpp>
 #include <stdexec/execution.hpp>
@@ -55,8 +56,13 @@ class PhotoStorage
     PhotoStorage &operator=(PhotoStorage &&) = delete;
     virtual ~PhotoStorage() = default;
 
-    /// Hands the image back once it is written. It ignores stop requests and may complete on any thread.
-    virtual KeepSender keep(EncodedImage image, PhotoName name) = 0;
+    /**
+     * Hands the image back once it is written. It ignores stop requests and may complete on any thread.
+     *
+     * The RAW, when there is one, is written next to the JPEG under the same stem. The shot is kept even when only
+     * the RAW could not be written.
+     */
+    virtual KeepSender keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name) = 0;
 
     /// How many uploads wait for each target, by target id. Safe to call from any thread.
     virtual std::map<std::string, std::size_t> backlog() const

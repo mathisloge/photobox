@@ -80,7 +80,9 @@ class Photobox::SessionHost final : public SessionContext
         }
         // Ending the session must not cut the write short.
         auto kept = co_await stdexec::unstoppable(box_.services_.storage->keep(
-            std::move(image), PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}));
+            std::move(image),
+            std::nullopt,
+            PhotoName{.session_id = session_id_, .started = started_, .part = std::move(part)}));
         // The task resumes on the core, so the page is only ever touched there.
         if (kept.file.has_value())
         {

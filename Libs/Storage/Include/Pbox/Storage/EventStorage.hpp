@@ -72,7 +72,7 @@ class EventStorage final : public PhotoStorage
     /// Terminates unless shutdown() has completed, because storage work would outlive the storage.
     ~EventStorage() override;
 
-    KeepSender keep(EncodedImage image, PhotoName name) override;
+    KeepSender keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name) override;
 
     /**
      * Finishes photos being written, stops the uploads and shuts the targets down.
@@ -105,8 +105,14 @@ class EventStorage final : public PhotoStorage
     /// Runs the keep in the storage's scope, so shutdown waits for it.
     void spawnKeep(Detail::PendingKeep &keep);
     void open();
-    /// Returns the saved file relative to the event folder, or nothing when it could not be written.
-    std::optional<std::string> write(const EncodedImage &image, const PhotoName &name);
+    /// The files a keep wrote, relative to the event folder.
+    struct Written
+    {
+        std::optional<std::string> jpeg;
+        std::optional<std::string> raw;
+    };
+    /// Writes the JPEG, then the RAW. The JPEG is nothing when it could not be written. The RAW is nothing without one.
+    Written write(const EncodedImage &image, const std::optional<RawPhoto> &raw, const PhotoName &name);
     void queue(const std::string &file);
     void queueEverything(const std::string &target_id);
     void save();

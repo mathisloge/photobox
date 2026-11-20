@@ -23,14 +23,21 @@ namespace
 constexpr std::string_view kQueueFile = "uploads.txt";
 constexpr std::string_view kPhotoFolder = "photos";
 
-// Never overwrite a photo. A second photo with the same name gets "_2" and so on.
-std::filesystem::path freeName(const std::filesystem::path &folder, const std::string &name)
+// Never overwrite a photo. A second photo with the same stem gets "_2" and so on. The stem is free only when no file
+// with any of the extensions exists, so a JPEG and its RAW always move together.
+std::string freeStem(const std::filesystem::path &folder,
+                     const std::string &stem,
+                     const std::vector<std::string> &extensions)
 {
-    const std::filesystem::path base{name};
-    auto candidate = folder / base;
-    for (int n = 2; std::filesystem::exists(candidate); ++n)
+    const auto taken = [&](const std::string &candidate) {
+        return std::ranges::any_of(extensions, [&](const std::string &extension) {
+            return std::filesystem::exists(folder / (candidate + extension));
+        });
+    };
+    auto candidate = stem;
+    for (int n = 2; taken(candidate); ++n)
     {
-        candidate = folder / std::format("{}_{}{}", base.stem().string(), n, base.extension().string());
+        candidate = std::format("{}_{}", stem, n);
     }
     return candidate;
 }
@@ -85,10 +92,15 @@ struct PendingKeep
 
     void run(EventStorage &storage) noexcept
     {
-        file = storage.write(image, name);
-        if (file.has_value())
+        const auto written = storage.write(image, raw, name);
+        file = written.jpeg;
+        // The JPEG goes first, so a target never holds a RAW without its JPEG.
+        for (const auto *queued : {&written.jpeg, &written.raw})
         {
-            storage.queue(*file);
+            if (queued->has_value())
+            {
+                storage.queue(**queued);
+            }
         }
         finish();
     }
@@ -96,6 +108,7 @@ struct PendingKeep
     virtual void finish() noexcept = 0;
 
     EncodedImage image;
+    std::optional<RawPhoto> raw;
     PhotoName name;
     std::optional<std::string> file;
 
@@ -111,11 +124,16 @@ struct KeepOperation final : Detail::PendingKeep
 {
     using operation_state_concept = stdexec::operation_state_t;
 
-    KeepOperation(EventStorage &storage, EncodedImage photo, PhotoName photo_name, Receiver receiver)
+    KeepOperation(EventStorage &storage,
+                  EncodedImage photo,
+                  std::optional<RawPhoto> raw_photo,
+                  PhotoName photo_name,
+                  Receiver receiver)
         : storage{&storage}
         , receiver{std::move(receiver)}
     {
         image = std::move(photo);
+        raw = std::move(raw_photo);
         name = std::move(photo_name);
     }
 
@@ -137,12 +155,14 @@ struct KeepSenderImpl
 
     EventStorage *storage;
     EncodedImage image;
+    std::optional<RawPhoto> raw;
     PhotoName name;
 
     template <stdexec::receiver Receiver>
     KeepOperation<Receiver> connect(Receiver receiver) &&
     {
-        return KeepOperation<Receiver>{*storage, std::move(image), std::move(name), std::move(receiver)};
+        return KeepOperation<Receiver>{
+            *storage, std::move(image), std::move(raw), std::move(name), std::move(receiver)};
     }
 };
 } // namespace
@@ -169,9 +189,9 @@ EventStorage::~EventStorage()
     }
 }
 
-KeepSender EventStorage::keep(EncodedImage image, PhotoName name)
+KeepSender EventStorage::keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name)
 {
-    return KeepSenderImpl{this, std::move(image), std::move(name)};
+    return KeepSenderImpl{this, std::move(image), std::move(raw), std::move(name)};
 }
 
 template <class Receiver>
@@ -232,8 +252,15 @@ void EventStorage::open()
     startIdleTargets();
 }
 
-std::optional<std::string> EventStorage::write(const EncodedImage &image, const PhotoName &name)
+EventStorage::Written EventStorage::write(const EncodedImage &image,
+                                          const std::optional<RawPhoto> &raw,
+                                          const PhotoName &name)
 {
+    Written written;
+    std::filesystem::path stem;
+    const auto relative = [](const std::filesystem::path &file) {
+        return std::format("{}/{}", kPhotoFolder, file.filename().string());
+    };
     try
     {
         const auto folder = options_.event_folder / kPhotoFolder;
@@ -243,18 +270,43 @@ std::optional<std::string> EventStorage::write(const EncodedImage &image, const 
             syncFolder(options_.event_folder);
             syncFolder(options_.event_folder.parent_path());
         }
-        const auto file = freeName(folder, photoFileName(name));
+        std::vector<std::string> extensions{".jpg"};
+        if (raw.has_value())
+        {
+            extensions.push_back("." + raw->extension);
+        }
+        stem = folder / freeStem(folder, std::filesystem::path{photoFileName(name)}.stem().string(), extensions);
+        auto file = stem;
+        file += ".jpg";
+        LOG_TRACE_L1(logger_storage(), "Writing the JPEG {}", file.string());
         writeFileAtomically(file, image.bytes());
         saves_failing_ = false;
-        return std::format("{}/{}", kPhotoFolder, file.filename().string());
+        written.jpeg = relative(file);
     }
     catch (const std::exception &error)
     {
         // The photo still goes back to the session, so it can be shown and printed.
         LOG_ERROR(logger_storage(), "A photo could not be saved: {}", error.what());
         saves_failing_ = true;
-        return std::nullopt;
+        return written;
     }
+    if (raw.has_value())
+    {
+        // A RAW that fails must not fail the shot, so saves_failing_ stays as the JPEG left it.
+        try
+        {
+            auto file = stem;
+            file += "." + raw->extension;
+            LOG_TRACE_L1(logger_storage(), "Writing the RAW {}", file.string());
+            writeFileAtomically(file, raw->bytes.bytes());
+            written.raw = relative(file);
+        }
+        catch (const std::exception &error)
+        {
+            LOG_ERROR(logger_storage(), "A RAW could not be saved: {}", error.what());
+        }
+    }
+    return written;
 }
 
 void EventStorage::queue(const std::string &file)
@@ -308,7 +360,8 @@ void EventStorage::queueEverything(const std::string &target_id)
         LOG_ERROR(logger_storage(), "The photos could not be sent again: {}", error.what());
         return;
     }
-    // Their names start with the time they were taken, so this is the order they were kept in.
+    // Their names start with the time they were taken, so this is the order they were kept in. A RAW sorts before its
+    // JPEG here, which is accepted because both are sent.
     std::ranges::sort(files);
     for (auto &file : files)
     {

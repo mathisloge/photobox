@@ -10,6 +10,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include <Pbox/Storage/EventStorage.hpp>
 #include <Pbox/Testing/Drive.hpp>
@@ -84,11 +85,20 @@ struct Rig
         return named;
     }
 
-    std::vector<std::byte> keep(std::string_view content, std::string part = "photo")
+    /// The optional RAW is its content and its extension.
+    std::vector<std::byte> keep(std::string_view content,
+                                std::string part = "photo",
+                                std::optional<std::pair<std::string, std::string>> raw = {})
     {
         exec::async_scope scope;
         std::optional<Pbox::KeptPhoto> back;
+        std::optional<Pbox::RawPhoto> raw_photo;
+        if (raw.has_value())
+        {
+            raw_photo = Pbox::RawPhoto{.bytes = Pbox::EncodedImage{bytesOf(raw->first)}, .extension = raw->second};
+        }
         scope.spawn(storage.keep(Pbox::EncodedImage{bytesOf(content)},
+                                 std::move(raw_photo),
                                  {.session_id = "single", .started = kStart, .part = std::move(part)}) |
                     stdexec::then([&](Pbox::KeptPhoto kept) { back = std::move(kept); }));
         thread.runReady();
@@ -304,6 +314,7 @@ TEST_CASE("shutdown finishes a photo being written", "[storage]")
     exec::async_scope scope;
     bool handed_back{false};
     scope.spawn(rig.storage.keep(Pbox::EncodedImage{bytesOf("late")},
+                                 std::nullopt,
                                  {.session_id = "single", .started = kStart, .part = "photo"}) |
                 stdexec::then([&](Pbox::KeptPhoto) { handed_back = true; }));
     rig.shutDown();
@@ -488,4 +499,54 @@ TEST_CASE("uploads wait while their target is not set up", "[storage]")
     again.b->completeUpload();
     again.thread.runReady();
     REQUIRE(again.b->completed() == std::vector<std::string>{"mein-event/2026-11-14_20-15-03_single_shot-1.jpg"});
+}
+
+TEST_CASE("a RAW is written next to its JPEG", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("jpeg", "photo", std::pair<std::string, std::string>{"raw", "CR3"});
+    REQUIRE(contentOf(folder.event / "photos" / kFirstName) == bytesOf("jpeg"));
+    REQUIRE(contentOf(folder.event / "photos" / "2026-11-14_20-15-03_single_photo.CR3") == bytesOf("raw"));
+}
+
+TEST_CASE("a name clash moves the JPEG and its RAW together", "[storage]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event / "photos");
+    std::ofstream{folder.event / "photos" / "2026-11-14_20-15-03_single_photo.CR3"} << "old";
+    Rig rig{folder.event};
+    rig.keep("jpeg", "photo", std::pair<std::string, std::string>{"raw", "CR3"});
+    REQUIRE(std::filesystem::exists(folder.event / "photos" / "2026-11-14_20-15-03_single_photo_2.jpg"));
+    REQUIRE(std::filesystem::exists(folder.event / "photos" / "2026-11-14_20-15-03_single_photo_2.CR3"));
+    REQUIRE_FALSE(std::filesystem::exists(folder.event / "photos" / kFirstName));
+}
+
+TEST_CASE("every target gets the JPEG before its RAW", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    rig.keep("jpeg", "photo", std::pair<std::string, std::string>{"raw", "CR3"});
+    rig.thread.runReady();
+    rig.a->completeUpload();
+    rig.thread.runReady();
+    rig.a->completeUpload();
+    rig.thread.runReady();
+    REQUIRE(rig.a->completed() == std::vector<std::string>{"mein-event/2026-11-14_20-15-03_single_photo.jpg",
+                                                           "mein-event/2026-11-14_20-15-03_single_photo.CR3"});
+}
+
+TEST_CASE("a RAW that cannot be written keeps the JPEG", "[storage]")
+{
+    const Folder folder;
+    const auto blocker = folder.event / "photos" / "2026-11-14_20-15-03_single_photo.CR3.tmp";
+    std::filesystem::create_directories(blocker);
+    std::ofstream{blocker / "inside"} << "x";
+    Rig rig{folder.event};
+    rig.keep("jpeg", "photo", std::pair<std::string, std::string>{"raw", "CR3"});
+    REQUIRE(rig.file == "photos/" + std::string{kFirstName});
+    REQUIRE_FALSE(std::filesystem::exists(folder.event / "photos" / "2026-11-14_20-15-03_single_photo.CR3"));
+    REQUIRE_FALSE(rig.storage.savesFailing());
+    REQUIRE(textOf(folder.event / "uploads.txt") ==
+            std::format("a\tphotos/{}\nb\tphotos/{}\n", kFirstName, kFirstName));
 }

@@ -31,7 +31,7 @@ class TestStorage final : public PhotoStorage
     /// Terminates while a keep is still held, because it would be left dangling.
     ~TestStorage() override;
 
-    KeepSender keep(EncodedImage image, PhotoName name) override;
+    KeepSender keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name) override;
     void resend(std::string target_id) override;
     ShutdownSender shutdown() override;
 
@@ -46,6 +46,10 @@ class TestStorage final : public PhotoStorage
 
     std::vector<PhotoName> kept;
     std::vector<std::vector<std::byte>> bytes;
+    /// The RAW's extension of each keep, or nothing when it had none. In the order of kept.
+    std::vector<std::optional<std::string>> raw_extensions;
+    /// The RAW's bytes of each keep, empty when it had none. In the order of kept.
+    std::vector<std::vector<std::byte>> raw_bytes;
     /// The targets it was asked to send everything to again.
     std::vector<std::string> resent;
 

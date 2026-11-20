@@ -101,10 +101,21 @@ TestStorage::~TestStorage()
     }
 }
 
-KeepSender TestStorage::keep(EncodedImage image, PhotoName name)
+KeepSender TestStorage::keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name)
 {
     const auto data = image.bytes();
     bytes.emplace_back(data.begin(), data.end());
+    if (raw.has_value())
+    {
+        const auto raw_data = raw->bytes.bytes();
+        raw_extensions.emplace_back(raw->extension);
+        raw_bytes.emplace_back(raw_data.begin(), raw_data.end());
+    }
+    else
+    {
+        raw_extensions.emplace_back(std::nullopt);
+        raw_bytes.emplace_back();
+    }
     std::optional<std::string> file;
     if (not fail_writes_ and fail_part_ != name.part)
     {
