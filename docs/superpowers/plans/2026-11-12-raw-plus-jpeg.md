@@ -31,7 +31,7 @@
   - Admin note: `Diese Kamera kann die Fotos nicht auf ihrer Speicherkarte behalten. Sie werden nach dem Laden gelöscht.`
   - GB values have one decimal and a decimal comma, such as `1,4`.
 - Comments state intent in short real sentences and never join sentences with `;`. New public headers need Doxygen comments. Every new file starts with the three-line SPDX header. Unit tests are `<Name>.test.cpp`. Commits follow Conventional Commits and carry no Claude co-author or attribution line.
-- Instrument new device and storage paths with permanent `LOG_TRACE` lines (off by default), in the logger the file already uses.
+- Instrument new device and storage paths with permanent `LOG_TRACE_L1` lines (off by default), in the logger the file already uses.
 - Use existing libraries before hand-written code: Boost.Scope's `scope_exit` for the camera clean-up, `std::filesystem::space` for free space.
 - Load `qt-development-skills:qt-qml` for QML, `qt-development-skills:qt-ui-design` for the guest warning, and `qt-development-skills:qt-cpp-review` for the QtBridge changes.
 - Refactorings found along the way go into `docs/superpowers/refactorings.md` and the closing report, not into the change.
@@ -210,7 +210,7 @@ The flow sits behind a small interface, so it can be tested without a camera. `L
 The flow of `captureFiles`, in this order:
 1. **Drain.** Before `capture()`, call `waitForEvent(0ms)` until it answers `Timeout`, or until `drain_budget` has passed. Count by time, not by events, because many other events can queue up in front of a leftover file. A `FileAdded` there arrived too late for the last shot. Log it as a warning, and `remove` it unless `keep_photos`. It is never part of this shot.
 2. **Capture.** Call `capture()`. Right after it returns, install a `boost::scope::scope_exit` that removes every file collected for this shot unless `keep_photos`, and logs each failed remove as today. The returned file is the first one collected.
-3. **Wait.** Collect each `FileAdded` once, because some cameras report the returned path again. Before this shot's JPEG is in, wait `wait_for_jpeg` per call and ignore `CaptureComplete`. Once it is in, wait `quiet_after_jpeg` per call, and end on the first `Timeout`. `CaptureComplete` never ends the wait, because some cameras report the RAW after it. Always end when `budget` has passed. A throwing `waitForEvent` ends the wait with a warning and keeps what was collected. Write a `LOG_TRACE` for every event, with the milliseconds since `capture()` returned, so the hand test can tune the times.
+3. **Wait.** Collect each `FileAdded` once, because some cameras report the returned path again. Before this shot's JPEG is in, wait `wait_for_jpeg` per call and ignore `CaptureComplete`. Once it is in, wait `quiet_after_jpeg` per call, and end on the first `Timeout`. `CaptureComplete` never ends the wait, because some cameras report the RAW after it. Always end when `budget` has passed. A throwing `waitForEvent` ends the wait with a warning and keeps what was collected. Write a `LOG_TRACE_L1` for every event, with the milliseconds since `capture()` returned, so the hand test can tune the times.
 4. **Sort.** The first collected file whose extension is `jpg` or `jpeg` (any case) is the JPEG. The first other file with an `extensionOf` value is the RAW. Every other file is logged as a warning and only deleted.
 5. **Download.** Without a JPEG, throw the error above. Download the JPEG and let a failure throw. Download the RAW in a `try`. A failure there is logged as a warning, and the result has no RAW.
 
@@ -452,6 +452,6 @@ Storage measures and tells an observer. `Photobox` has no timer of its own, beca
 - [ ] **Step 3: Write the hand tests into the memory note.** A real camera set to RAW+JPEG:
   - With the option off: both files are in `photos/` and on a WebDAV target, and the camera holds nothing afterwards.
   - With the option on (card target), five collage shots in a row: each shot's RAW has the same camera number as its JPEG, and the card holds every file.
-  - The `LOG_TRACE` event times from Task 4 decide whether `wait_for_jpeg`, `quiet_after_jpeg` and `budget` need tuning.
+  - The `LOG_TRACE_L1` event times from Task 4 decide whether `wait_for_jpeg`, `quiet_after_jpeg` and `budget` need tuning.
   - A nearly full stick shows the warning on the guest screen, also during a session.
 - [ ] **Step 4: Commit.** Message: `test(gphoto2): check RAW+JPEG on a real camera`.
