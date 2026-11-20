@@ -17,6 +17,8 @@ target_sources(
                 Include/Pbox/Devices/GPhoto2/GPhoto2Camera.hpp
                 Include/Pbox/Devices/GPhoto2/SettingNames.hpp
     PRIVATE
+        Source/CaptureFiles.cpp
+        Source/CaptureFiles.hpp
         Source/GPhoto2Camera.cpp
         Source/Handles.hpp
         Source/LibGPhoto2Device.cpp
@@ -27,13 +29,14 @@ target_sources(
 target_link_libraries(
     PhotoboxGPhoto2Camera
     PUBLIC Photobox::Core
-    PRIVATE PkgConfig::gphoto2 Photobox::Logging
+    PRIVATE Boost::headers PkgConfig::gphoto2 Photobox::Logging
 )
 
 photobox_add_tests(
     GPhoto2Tests
     SOURCES
         Tests/CameraRig.hpp
+        Tests/CaptureFiles.test.cpp
         Tests/FakeDevice.hpp
         Tests/GPhoto2Camera.test.cpp
         Tests/GPhoto2CameraSettings.test.cpp

@@ -2,11 +2,15 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <format>
+#include <memory>
 #include <string>
 #include <utility>
 #include <Pbox/Logging/Logger.hpp>
+#include "CaptureFiles.hpp"
 #include "Handles.hpp"
 #include "Pbox/Devices/GPhoto2/Device.hpp"
 #include "Widget.hpp"
@@ -99,6 +103,86 @@ EncodedImage copyOut(CameraFile *file)
     return EncodedImage{std::vector<std::byte>(begin, begin + size)};
 }
 
+// libgphoto2 hands out event data that the caller frees with free().
+struct FreeDeleter
+{
+    void operator()(void *data) const noexcept
+    {
+        std::free(data);
+    }
+};
+using EventDataPtr = std::unique_ptr<void, FreeDeleter>;
+
+// The capture flow's calls, answered by one open camera.
+class CameraCaptureIo final : public Detail::CaptureIo
+{
+  public:
+    CameraCaptureIo(Camera *camera, GPContext *context)
+        : camera_{camera}
+        , context_{context}
+    {}
+
+    Detail::CameraFileRef capture() override
+    {
+        CameraFilePath path{};
+        check(gp_camera_capture(camera_, GP_CAPTURE_IMAGE, &path, context_), "Could not take a photo");
+        return Detail::CameraFileRef{.folder = path.folder, .name = path.name};
+    }
+
+    Detail::CameraEvent waitForEvent(std::chrono::milliseconds timeout) override
+    {
+        CameraEventType type{GP_EVENT_UNKNOWN};
+        void *raw{nullptr};
+        const int result = gp_camera_wait_for_event(camera_, static_cast<int>(timeout.count()), &type, &raw, context_);
+        // Every event type carries either nothing or one malloc'ed block: a
+        // CameraFilePath for files and folders, a text for unknown events.
+        // So the data is owned before the result is looked at.
+        const EventDataPtr data{raw};
+        check(result, "Could not wait for a camera event");
+        switch (type)
+        {
+        case GP_EVENT_TIMEOUT:
+            return Detail::CameraEvent{.kind = Detail::CameraEvent::Kind::Timeout};
+        case GP_EVENT_FILE_ADDED: {
+            if (data == nullptr)
+            {
+                return Detail::CameraEvent{.kind = Detail::CameraEvent::Kind::Other};
+            }
+            const auto *path = static_cast<const CameraFilePath *>(data.get());
+            return Detail::CameraEvent{.kind = Detail::CameraEvent::Kind::FileAdded,
+                                       .file = Detail::CameraFileRef{.folder = path->folder, .name = path->name}};
+        }
+        case GP_EVENT_CAPTURE_COMPLETE:
+            return Detail::CameraEvent{.kind = Detail::CameraEvent::Kind::CaptureComplete};
+        default:
+            return Detail::CameraEvent{.kind = Detail::CameraEvent::Kind::Other};
+        }
+    }
+
+    EncodedImage download(const Detail::CameraFileRef &file) override
+    {
+        auto camera_file = create<Detail::FilePtr>(gp_file_new, "Could not allocate a camera file");
+        check(gp_camera_file_get(
+                  camera_, file.folder.c_str(), file.name.c_str(), GP_FILE_TYPE_NORMAL, camera_file.get(), context_),
+              "Could not download the photo");
+        return copyOut(camera_file.get());
+    }
+
+    int remove(const Detail::CameraFileRef &file) override
+    {
+        return gp_camera_file_delete(camera_, file.folder.c_str(), file.name.c_str(), context_);
+    }
+
+    std::chrono::steady_clock::time_point now() override
+    {
+        return std::chrono::steady_clock::now();
+    }
+
+  private:
+    Camera *camera_;
+    GPContext *context_;
+};
+
 class LibGPhoto2Device final : public Device
 {
   public:
@@ -128,24 +212,8 @@ class LibGPhoto2Device final : public Device
 
     CameraPhoto capturePhoto() override
     {
-        CameraFilePath path{};
-        check(gp_camera_capture(camera_.get(), GP_CAPTURE_IMAGE, &path, context_.get()), "Could not take a photo");
-        auto file = create<Detail::FilePtr>(gp_file_new, "Could not allocate a camera file");
-        check(
-            gp_camera_file_get(camera_.get(), path.folder, path.name, GP_FILE_TYPE_NORMAL, file.get(), context_.get()),
-            "Could not download the photo");
-        auto photo = copyOut(file.get());
-        // The photo is safe in memory by now, so a failed clean-up only gets logged.
-        if (const int result = gp_camera_file_delete(camera_.get(), path.folder, path.name, context_.get());
-            result < GP_OK)
-        {
-            LOG_WARNING(logger_gphoto2(),
-                        "Could not remove {}{} from the camera: {}",
-                        path.folder,
-                        path.name,
-                        gp_result_as_string(result));
-        }
-        return CameraPhoto{.jpeg = std::move(photo)};
+        CameraCaptureIo io{camera_.get(), context_.get()};
+        return Detail::captureFiles(io, keep_photos_);
     }
 
     std::optional<Widget> readWidget(std::string_view name) override
@@ -180,6 +248,8 @@ class LibGPhoto2Device final : public Device
     Detail::ContextPtr context_;
     Detail::CameraPtr camera_;
     std::string model_;
+    // Stays false until the camera can be told to keep its photos.
+    bool keep_photos_{false};
 };
 
 class LibGPhoto2Factory final : public DeviceFactory
