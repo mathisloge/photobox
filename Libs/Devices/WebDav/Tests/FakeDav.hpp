@@ -23,6 +23,7 @@ struct DavRequest
     std::string method;
     std::string target;
     std::string authorization;
+    std::string content_type;
     std::string body;
 };
 
@@ -177,6 +178,7 @@ class FakeDav
                 requests_.push_back({.method = std::string{request.method_string()},
                                      .target = std::string{request.target()},
                                      .authorization = std::string{request[http::field::authorization]},
+                                     .content_type = std::string{request[http::field::content_type]},
                                      .body = request.body()});
                 hang = hang_;
                 if (const auto it = answers_.find(std::string{request.method_string()}); it != answers_.end())

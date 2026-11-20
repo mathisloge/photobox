@@ -3,9 +3,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Devices/WebDav/WebDavTarget.hpp"
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <optional>
@@ -38,6 +41,14 @@ namespace
 {
 namespace asio = boost::asio;
 namespace beast = boost::beast;
+
+/// Only JPEGs are announced as images, every other file such as a RAW goes up as plain bytes.
+std::string_view contentTypeFor(const std::filesystem::path &file)
+{
+    auto extension = file.extension().string();
+    std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return std::tolower(c); });
+    return extension == ".jpg" or extension == ".jpeg" ? "image/jpeg" : "application/octet-stream";
+}
 namespace http = beast::http;
 using exec::asio::use_sender;
 
@@ -166,7 +177,7 @@ stdexec::task<void> WebDavTarget::Impl::exchange(Stream &stream, const Upload &u
     http::request<http::file_body> request{http::verb::put, file_path, 11};
     request.set(http::field::host, host);
     request.set(http::field::authorization, authorization);
-    request.set(http::field::content_type, "image/jpeg");
+    request.set(http::field::content_type, contentTypeFor(upload.file));
     beast::error_code error;
     // The photo is streamed from the disk, so it is never held in memory as a whole.
     request.body().open(upload.file.c_str(), beast::file_mode::scan, error);

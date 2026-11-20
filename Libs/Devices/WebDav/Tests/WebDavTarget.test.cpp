@@ -26,6 +26,7 @@ struct TargetRig
         : target{std::move(options)}
     {
         std::ofstream{photo} << "jpeg bytes";
+        std::ofstream{dir.path() / "x.CR3"} << "raw bytes";
     }
     TargetRig(const TargetRig &) = delete;
     TargetRig &operator=(const TargetRig &) = delete;
@@ -36,9 +37,10 @@ struct TargetRig
         stdexec::sync_wait(target.shutdown());
     }
 
-    void upload(std::string name = "x.jpg")
+    // The local file name picks the file on disk, the remote name only where it lands.
+    void upload(std::string name = "x.jpg", const std::string &local = "x.jpg")
     {
-        stdexec::sync_wait(target.upload({.file = photo, .remote_path = "mein-event/" + name}));
+        stdexec::sync_wait(target.upload({.file = dir.path() / local, .remote_path = "mein-event/" + name}));
     }
 
     Pbox::Testing::TempDir dir;
@@ -78,6 +80,20 @@ TEST_CASE("an upload creates the event folder and puts the file", "[webdav]")
     requests = server.requests();
     REQUIRE(requests.size() == 3);
     REQUIRE(requests[2].method == "PUT");
+}
+
+TEST_CASE("a RAW is uploaded as plain bytes", "[webdav]")
+{
+    const Pbox::Testing::FakeDav server;
+    TargetRig rig{options(server)};
+    rig.upload("x.CR3", "x.CR3");
+    rig.upload("x.jpg", "x.jpg");
+    const auto requests = server.requests();
+    REQUIRE(requests.size() == 3);
+    REQUIRE(requests[1].method == "PUT");
+    REQUIRE(requests[1].content_type == "application/octet-stream");
+    REQUIRE(requests[2].method == "PUT");
+    REQUIRE(requests[2].content_type == "image/jpeg");
 }
 
 TEST_CASE("existing folders are fine", "[webdav]")
