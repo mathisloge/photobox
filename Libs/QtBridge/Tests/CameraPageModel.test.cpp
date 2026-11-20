@@ -509,3 +509,18 @@ TEST_CASE("an admin that goes away during a camera write tells no one it is busy
     rig.shutDown();
     QCoreApplication::processEvents();
 }
+
+TEST_CASE("a camera that cannot keep photos says so", "[admin][camera]")
+{
+    AdminRig f;
+    auto &camera = *f.admin.camera();
+    REQUIRE_FALSE(camera.keepingFails());
+    f.rig.camera_settings.photo_keeping = Pbox::PhotoKeeping::NotPossible;
+    camera.refresh();
+    f.settle();
+    REQUIRE(camera.keepingFails());
+    f.rig.camera_settings.photo_keeping = Pbox::PhotoKeeping::OnCard;
+    camera.refresh();
+    f.settle();
+    REQUIRE_FALSE(camera.keepingFails());
+}

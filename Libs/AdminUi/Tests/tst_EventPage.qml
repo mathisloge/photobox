@@ -33,6 +33,7 @@ TestCase {
             property int downloadDuration: 45
             property int shotPreviewDuration: 2
             property int nextShotTimeout: 60
+            property int captureTimeout: 15
             property color paperColor: "#f2e9dc"
             property color inkColor: "#2b1d17"
             property color accentColor: "#c2185b"
@@ -100,7 +101,7 @@ TestCase {
     }
 
     function test_the_other_timings_write_their_properties_data() {
-        return [{ tag: "download", name: "downloadDuration" }, { tag: "shot", name: "shotPreviewDuration" }, { tag: "next", name: "nextShotTimeout" }];
+        return [{ tag: "download", name: "downloadDuration" }, { tag: "shot", name: "shotPreviewDuration" }, { tag: "next", name: "nextShotTimeout" }, { tag: "capture", name: "captureTimeout" }];
     }
 
     function test_the_other_timings_write_their_properties(data) {

@@ -50,6 +50,11 @@ bool CameraPageModel::connected() const
     return connected_;
 }
 
+bool CameraPageModel::keepingFails() const
+{
+    return keeping_fails_;
+}
+
 QString CameraPageModel::problem() const
 {
     return action_problem_.isEmpty() ? read_problem_ : action_problem_;
@@ -181,12 +186,14 @@ GuiTask<void> CameraPageModel::readCamera()
         if (not settings.has_value())
         {
             connected_ = false;
+            keeping_fails_ = false;
             read_problem_ = tr("Keine Kamera verbunden");
             setSettings({});
             Q_EMIT stateChanged();
             co_return;
         }
         connected_ = true;
+        keeping_fails_ = camera_->photoKeeping() == PhotoKeeping::NotPossible;
         read_problem_.clear();
         setSettings(std::move(*settings));
         Q_EMIT stateChanged();

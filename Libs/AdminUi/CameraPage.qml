@@ -57,6 +57,17 @@ RowLayout {
             text: qsTr("Aktualisieren")
             onClicked: page.camera.refresh()
         }
+        Switch {
+            objectName: "keepPhotosOnCamera"
+            text: qsTr("Fotos auf der Kamera behalten")
+            checked: page.admin.box.keepPhotosOnCamera
+            onToggled: page.admin.box.keepPhotosOnCamera = checked
+        }
+        FieldProblem {
+            objectName: "keepingFails"
+            Layout.fillWidth: true
+            text: page.camera.keepingFails ? qsTr("Diese Kamera kann die Fotos nicht auf ihrer Speicherkarte behalten. Sie werden nach dem Laden gelöscht.") : ""
+        }
         ScrollView {
             id: scroll
             Layout.fillWidth: true

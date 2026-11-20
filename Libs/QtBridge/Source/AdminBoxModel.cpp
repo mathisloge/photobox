@@ -35,6 +35,19 @@ AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status,
     connect(&storage_, &QAbstractItemModel::dataChanged, this, target_edited);
 }
 
+bool AdminBoxModel::keepPhotosOnCamera() const
+{
+    return draft_.keep_photos_on_camera;
+}
+
+void AdminBoxModel::setKeepPhotosOnCamera(bool keep)
+{
+    if (std::exchange(draft_.keep_photos_on_camera, keep) != keep)
+    {
+        Q_EMIT draftChanged();
+    }
+}
+
 bool AdminBoxModel::wifiEnabled() const
 {
     return wifi_enabled_;

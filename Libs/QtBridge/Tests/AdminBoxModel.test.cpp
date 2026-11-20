@@ -423,3 +423,17 @@ TEST_CASE("the tick replaces a broken event together with a box edit", "[admin][
     REQUIRE_FALSE(f.admin.eventBroken());
     REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
 }
+
+TEST_CASE("keeping photos on the camera is a box edit", "[admin][box]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    const auto saved = f.rig.controller.snapshot().box;
+    REQUIRE_FALSE(box.keepPhotosOnCamera());
+    box.setKeepPhotosOnCamera(true);
+    REQUIRE(box.draft().keep_photos_on_camera);
+    REQUIRE(box.changed(saved));
+    box.reset(saved);
+    REQUIRE_FALSE(box.keepPhotosOnCamera());
+    REQUIRE_FALSE(box.changed(saved));
+}

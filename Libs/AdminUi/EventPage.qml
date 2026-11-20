@@ -165,6 +165,22 @@ ScrollView {
             text: page.problem("next_shot_timeout")
         }
 
+        Label {
+            text: qsTr("Wartezeit auf das Foto der Kamera in Sekunden")
+        }
+        SpinBox {
+            objectName: "captureTimeout"
+            from: 1
+            to: 3600
+            editable: true
+            value: page.event.captureTimeout
+            onValueModified: page.event.captureTimeout = value
+        }
+        FieldProblem {
+            objectName: "capture_timeoutProblem"
+            text: page.problem("capture_timeout")
+        }
+
         MenuSeparator {
             Layout.fillWidth: true
         }

@@ -172,6 +172,16 @@ void AdminEventModel::setNextShotTimeout(int seconds)
     setSeconds(draft_.next_shot_timeout, seconds);
 }
 
+int AdminEventModel::captureTimeout() const
+{
+    return secondsOf(draft_.capture_timeout);
+}
+
+void AdminEventModel::setCaptureTimeout(int seconds)
+{
+    setSeconds(draft_.capture_timeout, seconds);
+}
+
 void AdminEventModel::setColor(Color &field, const QColor &color)
 {
     Q_EMIT touched();

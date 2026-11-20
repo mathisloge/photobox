@@ -665,6 +665,7 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     const bool saved = snapshot.event != saved_.event or snapshot.box != saved_.box or
                        snapshot.event_id != saved_.event_id or snapshot.box_broken != saved_.box_broken or
                        snapshot.event_broken != saved_.event_broken or snapshot.menu_pin != saved_.menu_pin;
+    const bool box_saved = snapshot.box != saved_.box;
     // Taken before the reload, so the problems are built once for the whole change.
     const bool problems_changed = problems != problems_;
     problems_ = std::move(problems);
@@ -710,6 +711,11 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     else if (problems_changed)
     {
         problemsUpdated();
+    }
+    // Whether the camera can keep photos follows the box setting, so the page's note is read again.
+    if (box_saved)
+    {
+        camera_.refresh();
     }
 }
 

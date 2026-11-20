@@ -41,6 +41,8 @@ class AdminBoxModel : public QObject
     /// What the download QR code points at, such as "http://192.168.4.1:8080".
     Q_PROPERTY(QString downloadAddress READ downloadAddress WRITE setDownloadAddress NOTIFY draftChanged FINAL)
     Q_PROPERTY(int downloadPort READ downloadPort WRITE setDownloadPort NOTIFY draftChanged FINAL)
+    /// Whether the camera keeps the photos on its card after loading them.
+    Q_PROPERTY(bool keepPhotosOnCamera READ keepPhotosOnCamera WRITE setKeepPhotosOnCamera NOTIFY draftChanged FINAL)
     /// The box's IPv4 addresses, each a map of interface and ipv4, read by refreshAddresses().
     Q_PROPERTY(QVariantList addresses READ addresses NOTIFY addressesChanged FINAL)
     Q_PROPERTY(bool printerEnabled READ printerEnabled WRITE setPrinterEnabled NOTIFY draftChanged FINAL)
@@ -68,6 +70,8 @@ class AdminBoxModel : public QObject
     AdminBoxModel(AdminBoxModel &&) = delete;
     AdminBoxModel &operator=(AdminBoxModel &&) = delete;
 
+    bool keepPhotosOnCamera() const;
+    void setKeepPhotosOnCamera(bool keep);
     bool wifiEnabled() const;
     void setWifiEnabled(bool enabled);
     QString wifiSsid() const;

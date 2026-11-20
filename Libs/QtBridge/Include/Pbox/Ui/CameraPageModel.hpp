@@ -35,6 +35,8 @@ class CameraPageModel : public QObject
     Q_PROPERTY(QVariantList settings READ settings NOTIFY settingsChanged FINAL)
     /// Whether the camera answered the last question about its settings.
     Q_PROPERTY(bool connected READ connected NOTIFY stateChanged FINAL)
+    /// Whether the camera cannot keep photos on its card, so the admin's wish to keep them is not met.
+    Q_PROPERTY(bool keepingFails READ keepingFails NOTIFY stateChanged FINAL)
     /// What went wrong, or empty.
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged FINAL)
 
@@ -51,6 +53,7 @@ class CameraPageModel : public QObject
 
     QVariantList settings() const;
     bool connected() const;
+    bool keepingFails() const;
     QString problem() const;
     /// Whether a value is on its way to the camera. Nothing else may change the draft until it has answered.
     bool writing() const;
@@ -107,6 +110,7 @@ class CameraPageModel : public QObject
     // What the camera had before each value the admin gave.
     std::map<std::string, std::string> before_;
     bool connected_{false};
+    bool keeping_fails_{false};
     bool held_{false};
     int writes_{0};
     // Counted by restore(), so a value it took back does not join the draft when its answer comes later.

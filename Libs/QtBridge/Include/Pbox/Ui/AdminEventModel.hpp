@@ -40,6 +40,8 @@ class AdminEventModel : public QObject
     Q_PROPERTY(int shotPreviewDuration READ shotPreviewDuration WRITE setShotPreviewDuration NOTIFY changed FINAL)
     /// How long a manual collage waits for the next press before it ends.
     Q_PROPERTY(int nextShotTimeout READ nextShotTimeout WRITE setNextShotTimeout NOTIFY changed FINAL)
+    /// How long a shot waits for the camera's photo before it fails.
+    Q_PROPERTY(int captureTimeout READ captureTimeout WRITE setCaptureTimeout NOTIFY changed FINAL)
     Q_PROPERTY(QColor paperColor READ paperColor WRITE setPaperColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor inkColor READ inkColor WRITE setInkColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor accentColor READ accentColor WRITE setAccentColor NOTIFY changed FINAL)
@@ -65,6 +67,8 @@ class AdminEventModel : public QObject
     void setShotPreviewDuration(int seconds);
     int nextShotTimeout() const;
     void setNextShotTimeout(int seconds);
+    int captureTimeout() const;
+    void setCaptureTimeout(int seconds);
     QColor paperColor() const;
     void setPaperColor(const QColor &color);
     QColor inkColor() const;

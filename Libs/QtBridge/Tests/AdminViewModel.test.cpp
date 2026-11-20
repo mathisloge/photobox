@@ -834,6 +834,7 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
                              "downloadDuration",
                              "shotPreviewDuration",
                              "nextShotTimeout",
+                             "captureTimeout",
                              "paperColor",
                              "inkColor",
                              "accentColor",
@@ -848,6 +849,8 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
         CAPTURE(name);
         REQUIRE(hasProperty(collage, name));
     }
+    REQUIRE(hasProperty(*f.admin.box(), "keepPhotosOnCamera"));
+    REQUIRE(hasProperty(*f.admin.camera(), "keepingFails"));
     for (const auto *signature : {"useTemplate(int,QString)", "readTemplateSlots(int)", "previewSession(int)"})
     {
         CAPTURE(signature);
@@ -907,12 +910,14 @@ TEST_CASE("the other timings reach the event", "[admin]")
     event.setDownloadDuration(90);
     event.setShotPreviewDuration(4);
     event.setNextShotTimeout(30);
+    event.setCaptureTimeout(25);
     f.admin.apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot().event;
     REQUIRE(saved.download_duration == 90s);
     REQUIRE(saved.shot_preview_duration == 4s);
     REQUIRE(saved.next_shot_timeout == 30s);
+    REQUIRE(saved.capture_timeout == 25s);
     REQUIRE(event.downloadDuration() == 90);
 }
 

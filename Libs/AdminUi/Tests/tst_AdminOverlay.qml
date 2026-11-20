@@ -43,6 +43,7 @@ TestCase {
         property QtObject camera: QtObject {
             property var settings: []
             property string problem: ""
+            property bool keepingFails: false
             function refresh() {}
             function apply(id, value) {}
             function focusNow() {}
@@ -51,6 +52,7 @@ TestCase {
         signal importFailed(string message)
         function importFile(file, place) {}
         property QtObject box: QtObject {
+            property bool keepPhotosOnCamera: false
             property bool wifiEnabled: false
             property string wifiSsid: ""
             property string wifiPassword: ""
@@ -81,6 +83,7 @@ TestCase {
             property int downloadDuration: 45
             property int shotPreviewDuration: 2
             property int nextShotTimeout: 60
+            property int captureTimeout: 15
             property color paperColor: "#f2e9dc"
             property color inkColor: "#2b1d17"
             property color accentColor: "#c2185b"

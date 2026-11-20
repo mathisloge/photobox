@@ -27,9 +27,13 @@ TestCase {
     // Stands in for the admin view model and its camera model, and records what the page asks for.
     QtObject {
         id: stubAdmin
+        property QtObject box: QtObject {
+            property bool keepPhotosOnCamera: false
+        }
         property QtObject camera: QtObject {
             property var settings: []
             property string problem: ""
+            property bool keepingFails: false
             property int refreshes: 0
             property int focuses: 0
             property string appliedId: ""
@@ -98,6 +102,8 @@ TestCase {
         camera.settings = testCase.fullList;
         camera.problem = "";
         camera.refreshes = 0;
+        camera.keepingFails = false;
+        stubAdmin.box.keepPhotosOnCamera = false;
         camera.focuses = 0;
         camera.appliedId = "";
         camera.appliedValue = "";
@@ -198,6 +204,30 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase);
         mouseClick(rowControl(page, 6, "action"));
         tryCompare(stubAdmin.camera, "focuses", 1);
+    }
+
+    function test_the_keep_switch_edits_the_box() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const keep = findChild(page, "keepPhotosOnCamera");
+        verify(!!keep, "Object exists");
+        compare(keep.text, "Fotos auf der Kamera behalten");
+        compare(keep.checked, false);
+        mouseClick(keep);
+        compare(stubAdmin.box.keepPhotosOnCamera, true);
+        mouseClick(keep);
+        compare(stubAdmin.box.keepPhotosOnCamera, false);
+    }
+
+    function test_the_note_shows_only_for_a_camera_that_cannot_keep() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const note = findChild(page, "keepingFails");
+        verify(!!note, "Object exists");
+        compare(note.visible, false);
+        stubAdmin.camera.keepingFails = true;
+        compare(note.visible, true);
+        compare(note.text, "Diese Kamera kann die Fotos nicht auf ihrer Speicherkarte behalten. Sie werden nach dem Laden gelöscht.");
+        stubAdmin.camera.keepingFails = false;
+        compare(note.visible, false);
     }
 
     function test_the_camera_can_be_asked_again() {
