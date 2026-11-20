@@ -37,6 +37,8 @@ struct FakeCameraScript
     int capture_calls{0};
     int devices_destroyed{0};
     // Lets a test hold capturePhoto() inside the device until it says so.
+    // What the camera was last told about keeping photos.
+    bool keeping{false};
     bool block_capture{false};
     bool capture_entered{false};
     std::condition_variable capture_released;
@@ -91,6 +93,12 @@ class FakeDevice final : public GPhoto2::Device
         auto answer = std::move(script_->captures.front());
         script_->captures.pop_front();
         return takePhoto(std::move(answer));
+    }
+
+    void keepPhotos(bool keep) override
+    {
+        const std::scoped_lock lock{script_->mutex};
+        script_->keeping = keep;
     }
 
     std::optional<GPhoto2::Widget> readWidget(std::string_view name) override

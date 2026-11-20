@@ -109,6 +109,8 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     DoneSender applySetting(std::string id, std::string value) override;
     DoneSender focusNow() override;
     void setDesiredSettings(std::map<std::string, std::string> settings) override;
+    void setKeepPhotosOnCamera(bool keep) override;
+    PhotoKeeping photoKeeping() const override;
 
     /**
      * Stops the camera loop and closes the device.
@@ -144,6 +146,12 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     void applySettingTo(GPhoto2::Device &device, std::string_view id, std::string_view value);
     /// Applies the event's settings to a freshly opened camera and only logs what it rejects.
     void applyDesiredSettings();
+    /**
+     * Tells the device whether to keep photos and, when asked to, points the camera at its card.
+     *
+     * A camera that cannot do it is told to delete its photos, and a warning is logged once.
+     */
+    void applyPhotoKeeping();
     void setHealth(DeviceHealth health);
     void finishShutdown() noexcept;
 
@@ -164,6 +172,9 @@ class GPhoto2Camera final : public Camera, public CameraSettings
     std::string last_connect_error_;
     LiveViewSink sink_;
     std::map<std::string, std::string> desired_settings_;
+    // The wish is set on the camera thread, the answer is read from any thread.
+    bool keep_photos_wish_{false};
+    std::atomic<PhotoKeeping> photo_keeping_{PhotoKeeping::Off};
 
     // The observer is set from another thread while the loop may already report.
     std::mutex health_mutex_;

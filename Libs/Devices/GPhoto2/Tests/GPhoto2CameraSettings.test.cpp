@@ -228,3 +228,80 @@ TEST_CASE("desired settings follow the curated order and never drive autofocus",
     rig.manual.executor.runReady();
     REQUIRE(rig.writes() == std::vector<Write>{{"iso", "400"}, {"f-number", "f/4"}});
 }
+
+namespace
+{
+void addCaptureTarget(Pbox::Testing::FakeCameraScript &script, std::vector<std::string> choices)
+{
+    script.widgets["capturetarget"] = Widget{.name = "capturetarget",
+                                             .label = "Capture Target",
+                                             .kind = SettingKind::Choice,
+                                             .value = choices.front(),
+                                             .choices = std::move(choices),
+                                             .read_only = false};
+}
+
+bool keeping(SettingsRig &rig)
+{
+    const std::scoped_lock lock{rig.script->mutex};
+    return rig.script->keeping;
+}
+} // namespace
+
+TEST_CASE("keeping photos switches the camera to its card on connect", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM", "Memory card"});
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE(std::ranges::count(rig.writes(), Write{"capturetarget", "Memory card"}) == 1);
+    REQUIRE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::OnCard);
+}
+
+TEST_CASE("keeping photos turned on while connected applies at once", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM", "Memory card"});
+    rig.manual.executor.runReady();
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::Off);
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE(std::ranges::count(rig.writes(), Write{"capturetarget", "Memory card"}) == 1);
+    REQUIRE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::OnCard);
+}
+
+TEST_CASE("a camera without a card target deletes its photos", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE_FALSE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::NotPossible);
+}
+
+TEST_CASE("a camera without a card choice deletes its photos", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM"});
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE_FALSE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::NotPossible);
+}
+
+TEST_CASE("turning keeping off leaves the capture target alone", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM", "Memory card"});
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    const auto before = std::ranges::count_if(rig.writes(), [](const Write &w) { return w.first == "capturetarget"; });
+    REQUIRE(before == 1);
+    rig.camera.setKeepPhotosOnCamera(false);
+    rig.manual.executor.runReady();
+    REQUIRE_FALSE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::Off);
+    REQUIRE(std::ranges::count_if(rig.writes(), [](const Write &w) { return w.first == "capturetarget"; }) == before);
+}

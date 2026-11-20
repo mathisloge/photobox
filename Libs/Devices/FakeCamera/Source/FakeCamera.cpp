@@ -115,6 +115,16 @@ DoneSender FakeCamera::focusNow()
     return stdexec::schedule(runtime_.core);
 }
 
+void FakeCamera::setKeepPhotosOnCamera(bool keep)
+{
+    keep_photos_ = keep;
+}
+
+PhotoKeeping FakeCamera::photoKeeping() const
+{
+    return keep_photos_ ? PhotoKeeping::OnCard : PhotoKeeping::Off;
+}
+
 void FakeCamera::setDesiredSettings(std::map<std::string, std::string> settings)
 {
     scope_.spawn(stdexec::schedule(runtime_.core) | stdexec::then([this, settings = std::move(settings)]() noexcept {

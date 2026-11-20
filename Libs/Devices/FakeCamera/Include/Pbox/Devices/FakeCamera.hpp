@@ -53,6 +53,9 @@ class FakeCamera final : public Camera, public CameraSettings
     DoneSender applySetting(std::string id, std::string value) override;
     DoneSender focusNow() override;
     void setDesiredSettings(std::map<std::string, std::string> settings) override;
+    void setKeepPhotosOnCamera(bool keep) override;
+    /// OnCard while asked to keep and Off otherwise, so the developer-mode camera page never shows the note.
+    PhotoKeeping photoKeeping() const override;
 
     /// Stops the frame loop. Completes once no frame work is left. No other call is allowed afterwards.
     ShutdownSender shutdown() override;
@@ -71,6 +74,7 @@ class FakeCamera final : public Camera, public CameraSettings
     Clock::time_point next_frame_;
     std::uint32_t frame_counter_{0};
     std::atomic_uint32_t capture_counter_{0};
+    std::atomic_bool keep_photos_{false};
     std::atomic_bool shut_down_{false};
     exec::async_scope scope_;
 };

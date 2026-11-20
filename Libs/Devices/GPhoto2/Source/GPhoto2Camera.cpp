@@ -4,6 +4,7 @@
 
 #include "Pbox/Devices/GPhoto2/GPhoto2Camera.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <exception>
 #include <format>
@@ -151,6 +152,15 @@ void stopUnlessClaimed(Detail::CaptureRequest &request) noexcept
 
 // The curated id that focusNow() drives.
 constexpr std::string_view kAutofocusAction = "autofocus";
+constexpr std::string_view kCaptureTargetWidget = "capturetarget";
+
+bool containsCard(std::string_view choice)
+{
+    constexpr std::string_view card = "card";
+    return std::ranges::search(choice, card, [](char a, char b) {
+               return std::tolower(static_cast<unsigned char>(a)) == b;
+           }).begin() != choice.end();
+}
 
 void requireKnownSetting(std::string_view id)
 {
@@ -355,6 +365,7 @@ stdexec::task<void> GPhoto2Camera::connect()
     preview_failures_ = 0;
     // Applied before reporting Ok, so the first photo already uses the event's settings.
     applyDesiredSettings();
+    applyPhotoKeeping();
     setHealth(DeviceHealth::Ok);
 }
 
@@ -566,6 +577,48 @@ void GPhoto2Camera::applyDesiredSettings()
     }
 }
 
+void GPhoto2Camera::applyPhotoKeeping()
+{
+    if (not keep_photos_wish_)
+    {
+        device_->keepPhotos(false);
+        photo_keeping_ = PhotoKeeping::Off;
+        return;
+    }
+    // The capture target is not a curated setting, so it is written by its own name.
+    std::string reason;
+    try
+    {
+        const auto widget = device_->readWidget(kCaptureTargetWidget);
+        if (not widget.has_value() or widget->read_only)
+        {
+            reason = "it has no capture target it may change";
+        }
+        else if (const auto card = std::ranges::find_if(widget->choices, containsCard); card == widget->choices.end())
+        {
+            reason = "its capture target has no card choice";
+        }
+        else
+        {
+            device_->writeWidget(kCaptureTargetWidget, *card);
+            LOG_TRACE_L1(logger_gphoto2_camera(), "The capture target is now {}", *card);
+        }
+    }
+    catch (const std::exception &error)
+    {
+        reason = std::format("the capture target could not be set: {}", error.what());
+    }
+    if (reason.empty())
+    {
+        device_->keepPhotos(true);
+        photo_keeping_ = PhotoKeeping::OnCard;
+        return;
+    }
+    LOG_WARNING(logger_gphoto2_camera(), "The photos cannot stay on the camera, because {}", reason);
+    device_->keepPhotos(false);
+    photo_keeping_ = PhotoKeeping::NotPossible;
+}
+
 SettingsSender GPhoto2Camera::readSettings()
 {
     return onCameraThread(scope_, camera_thread_, [this] {
@@ -612,5 +665,22 @@ void GPhoto2Camera::setDesiredSettings(std::map<std::string, std::string> settin
                          applyDesiredSettings();
                      }
                  }));
+}
+
+void GPhoto2Camera::setKeepPhotosOnCamera(bool keep)
+{
+    scope_.spawn(stdexec::schedule(camera_thread_) | stdexec::then([this, keep]() noexcept {
+                     keep_photos_wish_ = keep;
+                     // A connected camera switches now. Every later connect applies the wish again.
+                     if (device_ != nullptr)
+                     {
+                         applyPhotoKeeping();
+                     }
+                 }));
+}
+
+PhotoKeeping GPhoto2Camera::photoKeeping() const
+{
+    return photo_keeping_.load();
 }
 } // namespace Pbox

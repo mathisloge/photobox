@@ -216,6 +216,11 @@ class LibGPhoto2Device final : public Device
         return Detail::captureFiles(io, keep_photos_);
     }
 
+    void keepPhotos(bool keep) override
+    {
+        keep_photos_ = keep;
+    }
+
     std::optional<Widget> readWidget(std::string_view name) override
     {
         const std::string owned{name};
@@ -248,7 +253,7 @@ class LibGPhoto2Device final : public Device
     Detail::ContextPtr context_;
     Detail::CameraPtr camera_;
     std::string model_;
-    // Stays false until the camera can be told to keep its photos.
+    // Only changes on the camera thread, between two captures.
     bool keep_photos_{false};
 };
 

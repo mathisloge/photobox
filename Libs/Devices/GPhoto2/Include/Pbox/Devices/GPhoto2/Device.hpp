@@ -73,6 +73,8 @@ class Device
     virtual EncodedImage capturePreview() = 0;
     /// Takes a photo, downloads it and removes it from the camera. Throws Error.
     virtual CameraPhoto capturePhoto() = 0;
+    /// From now on captures leave their files on the camera.
+    virtual void keepPhotos(bool keep) = 0;
     /// Returns nothing if the camera has no setting with this name.
     virtual std::optional<Widget> readWidget(std::string_view name) = 0;
     /// Throws Error, or std::invalid_argument for a value the setting does not accept.

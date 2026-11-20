@@ -5,6 +5,7 @@
 #pragma once
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -53,11 +54,25 @@ class TestCameraSettings final : public CameraSettings
         desired = std::move(wanted);
     }
 
+    void setKeepPhotosOnCamera(bool keep) override
+    {
+        keep_photos = keep;
+    }
+
+    PhotoKeeping photoKeeping() const override
+    {
+        return photo_keeping;
+    }
+
     std::vector<CameraSetting> settings;
     bool fail_reads{false};
     /// Every value it took, in order.
     std::vector<std::pair<std::string, std::string>> applied;
     int focuses{0};
     std::map<std::string, std::string> desired;
+    /// The last value given to setKeepPhotosOnCamera.
+    std::optional<bool> keep_photos;
+    /// What photoKeeping answers.
+    PhotoKeeping photo_keeping{PhotoKeeping::Off};
 };
 } // namespace Pbox::Testing
