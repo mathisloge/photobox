@@ -62,7 +62,7 @@ class SingleSession final : public Session
     // The photo is saved before guests see it, so it is never lost after it was shown.
     stdexec::task<void> present(TakenShot shot)
     {
-        auto photo = co_await context_.keep(std::move(shot.original.jpeg), "photo");
+        auto photo = co_await context_.keep(std::move(shot.original.jpeg), std::move(shot.original.raw), "photo");
         if (context_.ended())
         {
             co_return;

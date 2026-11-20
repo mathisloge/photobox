@@ -48,7 +48,7 @@ class CollageSession final : public Session
                   {.taken =
                        [this](TakenShot shot) {
                            // Each shot is saved right away, so an aborted collage still keeps it.
-                           context_.run(keepShot(std::move(shot.original.jpeg), view_.shot));
+                           context_.run(keepShot(std::move(shot.original), view_.shot));
                            taken(std::move(shot.preview), std::move(*shot.slot_photo));
                        },
                    .failed = [this](std::string reason) { failed(reason); },
@@ -171,9 +171,9 @@ class CollageSession final : public Session
     }
 
     // The collage prints, so the shot's original is only saved.
-    stdexec::task<void> keepShot(EncodedImage original, int shot)
+    stdexec::task<void> keepShot(CameraPhoto original, int shot)
     {
-        co_await context_.keep(std::move(original), std::format("shot-{}", shot));
+        co_await context_.keep(std::move(original.jpeg), std::move(original.raw), std::format("shot-{}", shot));
     }
 
     stdexec::task<void> render()
@@ -194,7 +194,7 @@ class CollageSession final : public Session
             context_.finish();
             co_return;
         }
-        auto collage = co_await context_.keep(std::move(rendered->jpeg), "collage");
+        auto collage = co_await context_.keep(std::move(rendered->jpeg), std::nullopt, "collage");
         if (context_.ended())
         {
             co_return;

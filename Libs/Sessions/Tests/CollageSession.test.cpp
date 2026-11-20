@@ -304,6 +304,12 @@ TEST_CASE("a shot's RAW reaches the session with its JPEG", "[collage][storage]"
     f.advance(2s);
     REQUIRE(f.last().screen == GuestScreen::Presentation);
     REQUIRE(f.storage.kept.front().part == "shot-1");
+    REQUIRE(f.storage.raw_extensions == std::vector<std::optional<std::string>>{"CR3", std::nullopt, std::nullopt});
+    REQUIRE(f.storage.kept.back().part == "collage");
+    // The stored shot is the camera's JPEG, never its RAW.
+    const auto captured = solid({255, 0, 0});
+    const auto expected = captured.bytes();
+    REQUIRE(f.storage.bytes.front() == std::vector<std::byte>(expected.begin(), expected.end()));
 }
 
 TEST_CASE("shots of an aborted collage are kept", "[collage][storage]")

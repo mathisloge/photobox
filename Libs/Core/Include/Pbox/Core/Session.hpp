@@ -71,7 +71,7 @@ class SessionContext
      * Await it only from work started by run(), because it resumes on the core
      * and updates the session's download page there.
      */
-    virtual stdexec::task<EncodedImage> keep(EncodedImage image, std::string part) = 0;
+    virtual stdexec::task<EncodedImage> keep(EncodedImage image, std::optional<RawPhoto> raw, std::string part) = 0;
 
     /// True when the box has a printer, so a session can offer prints.
     virtual bool canPrint() const = 0;

@@ -780,8 +780,8 @@ class ProbeSession final : public Pbox::Session
   private:
     stdexec::task<void> keepPhoto()
     {
-        auto image =
-            co_await context_.keep(Pbox::EncodedImage{std::vector<std::byte>(5, std::byte{0x17})}, *log_.keep_part);
+        auto image = co_await context_.keep(
+            Pbox::EncodedImage{std::vector<std::byte>(5, std::byte{0x17})}, std::nullopt, *log_.keep_part);
         const auto bytes = image.bytes();
         log_.kept_back.emplace(bytes.begin(), bytes.end());
     }
@@ -790,7 +790,7 @@ class ProbeSession final : public Pbox::Session
     {
         for (const auto &part : log_.keep_parts)
         {
-            co_await context_.keep(Pbox::EncodedImage{std::vector<std::byte>(5, std::byte{0x17})}, part);
+            co_await context_.keep(Pbox::EncodedImage{std::vector<std::byte>(5, std::byte{0x17})}, std::nullopt, part);
         }
         if (log_.present_after_keeping)
         {
@@ -1171,6 +1171,28 @@ TEST_CASE("a kept photo carries the session and its start", "[photobox][storage]
     REQUIRE(box.storage.kept ==
             std::vector<Pbox::PhotoName>{{.session_id = "a", .started = kSessionStart, .part = "photo"}});
     REQUIRE(box.log.kept_back == std::vector<std::byte>(5, std::byte{0x17}));
+}
+
+TEST_CASE("a single photo keeps its RAW", "[photobox][storage]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestStorage storage;
+    Pbox::Photobox photobox{manual.runtime(),
+                            {.camera = camera, .services = {.storage = &storage}},
+                            Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
+    manual.executor.runReady();
+    photobox.startSession("single");
+    manual.executor.runReady();
+    manual.executor.advanceBy(3s);
+    camera.completeCapture(Pbox::CameraPhoto{
+        .jpeg = cameraPhoto(),
+        .raw = Pbox::RawPhoto{Pbox::EncodedImage{std::vector<std::byte>(4, std::byte{0x52})}, "CR3"}});
+    manual.executor.runReady();
+    REQUIRE(storage.raw_extensions.size() == 1);
+    REQUIRE(storage.raw_extensions.front() == "CR3");
+    REQUIRE(storage.raw_bytes.front() == std::vector<std::byte>(4, std::byte{0x52}));
+    Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }
 
 TEST_CASE("without storage the photo comes straight back", "[photobox][storage]")
