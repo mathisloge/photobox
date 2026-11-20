@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -37,6 +38,8 @@ struct FakeCameraScript
     int capture_calls{0};
     int devices_destroyed{0};
     // Lets a test hold capturePhoto() inside the device until it says so.
+    // Settings whose write fails like a camera that refuses it.
+    std::set<std::string, std::less<>> failing_writes;
     // What the camera was last told about keeping photos.
     bool keeping{false};
     bool block_capture{false};
@@ -115,6 +118,10 @@ class FakeDevice final : public GPhoto2::Device
         if (it == script_->widgets.end())
         {
             throw GPhoto2::Error{"No such setting", -2};
+        }
+        if (script_->failing_writes.contains(name))
+        {
+            throw GPhoto2::Error{"The camera refused the write", -3};
         }
         // Rejects what libgphoto2 rejects, so tests see the same errors as with a real camera.
         if (it->second.read_only)

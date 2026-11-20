@@ -305,3 +305,48 @@ TEST_CASE("turning keeping off leaves the capture target alone", "[gphoto2camera
     REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::Off);
     REQUIRE(std::ranges::count_if(rig.writes(), [](const Write &w) { return w.first == "capturetarget"; }) == before);
 }
+
+TEST_CASE("a failed card write deletes the photos", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM", "Memory card"});
+    rig.script->failing_writes.insert("capturetarget");
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE_FALSE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::NotPossible);
+}
+
+TEST_CASE("a read-only card target deletes the photos", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM", "Memory card"});
+    rig.script->widgets["capturetarget"].read_only = true;
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE_FALSE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::NotPossible);
+    REQUIRE(std::ranges::none_of(rig.writes(), [](const Write &w) { return w.first == "capturetarget"; }));
+}
+
+TEST_CASE("a reconnected camera keeps its photos again", "[gphoto2camera]")
+{
+    SettingsRig rig;
+    addCaptureTarget(*rig.script, {"Internal RAM", "Memory card"});
+    rig.camera.setKeepPhotosOnCamera(true);
+    rig.manual.executor.runReady();
+    REQUIRE(keeping(rig));
+
+    // A failed photo drops the device, and the fresh one has to be told again.
+    {
+        const std::scoped_lock lock{rig.script->mutex};
+        rig.script->keeping = false;
+    }
+    rig.script->captures.emplace_back(broken());
+    rig.capture();
+    rig.manual.executor.advanceBy(1100ms);
+    REQUIRE(rig.script->connects == 2);
+    REQUIRE(keeping(rig));
+    REQUIRE(rig.camera.photoKeeping() == Pbox::PhotoKeeping::OnCard);
+    REQUIRE(std::ranges::count(rig.writes(), Write{"capturetarget", "Memory card"}) == 2);
+}
