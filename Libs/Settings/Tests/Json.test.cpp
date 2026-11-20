@@ -352,3 +352,19 @@ TEST_CASE("an old event file gets the default look", "[settings][json]")
     REQUIRE(old.has_value());
     REQUIRE(old->theme == Pbox::EventTheme{});
 }
+
+TEST_CASE("the box keeps photos on the camera when told", "[settings]")
+{
+    const auto box = parseBoxSettings(R"({"keep_photos_on_camera":true})");
+    REQUIRE(box.has_value());
+    REQUIRE(box->keep_photos_on_camera);
+    REQUIRE_FALSE(Pbox::BoxSettings{}.keep_photos_on_camera);
+    const auto back = parseBoxSettings(toJson(*box));
+    REQUIRE(back.has_value());
+    REQUIRE(back->keep_photos_on_camera);
+}
+
+TEST_CASE("an event waits 15 seconds for the camera by default", "[settings]")
+{
+    REQUIRE(Pbox::EventSettings{}.capture_timeout == 15s);
+}

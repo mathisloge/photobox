@@ -41,6 +41,7 @@ from the admin menu.
 | `wifi`           | The Wi-Fi guests join to reach the box, see [Phone download](#phone-download). |
 | `phone_download` | Where guests open their photos on their phone, see [Phone download](#phone-download). |
 | `admin_pin`      | The digits that open the admin menu, 4 to 8 of them, see [Admin menu](#admin-menu). Empty opens it without asking. |
+| `keep_photos_on_camera` | `true` leaves every photo on the camera's memory card too, as a second copy. Cameras without a card ignore it. Default `false`. |
 
 ### Printer
 
@@ -226,7 +227,7 @@ accident.
 | `countdown`               | Seconds before a photo, 0 to 60. 0 takes it at once.           |
 | `preview_duration`        | Seconds the finished photo or collage stays on screen, 1 to 3600. Each added copy starts it over. |
 | `download_duration`       | Seconds the result stays at least while its download codes show, 1 to 3600. Guests need time to join the Wi-Fi and scan. |
-| `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600.            |
+| `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600. Default 15.         |
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
 | `next_shot_timeout`       | Seconds a manual collage waits for the next press before it ends, 1 to 3600. |

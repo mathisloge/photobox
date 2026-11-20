@@ -209,6 +209,20 @@ TEST_CASE("a new PIN rebuilds no device", "[box]")
     REQUIRE(rig.controller.snapshot().box.admin_pin == "2468");
 }
 
+TEST_CASE("the camera hears whether to keep its photos", "[box]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "fest", "keep_photos_on_camera": true})");
+        writeText(root / "events" / "fest" / "event.json", R"({"name": "Fest"})");
+    }};
+    REQUIRE(rig.camera_settings.keep_photos == true);
+    auto box = rig.controller.snapshot().box;
+    box.keep_photos_on_camera = false;
+    REQUIRE(rig.apply(rig.controller.applyBox(box)).empty());
+    REQUIRE(rig.camera_settings.keep_photos == false);
+    REQUIRE(rig.fakes.built.size() == 1);
+}
+
 TEST_CASE("devices of one folder never run twice at once", "[box]")
 {
     ControllerRig rig;

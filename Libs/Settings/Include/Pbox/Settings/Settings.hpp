@@ -78,7 +78,7 @@ struct EventSettings
     std::chrono::seconds preview_duration{6};
     /// How long the result stays at least while guests can download it, which takes them two scans.
     std::chrono::seconds download_duration{45};
-    std::chrono::seconds capture_timeout{10};
+    std::chrono::seconds capture_timeout{15};
     /// How long a session waits for a camera that went away before it ends.
     std::chrono::seconds camera_recovery_timeout{30};
     /// How long each collage photo stays big before the next one.
@@ -184,6 +184,8 @@ struct BoxSettings
     std::optional<PhoneDownloadSettings> phone_download{};
     /// The digits that open the admin menu. Empty opens it at once, so a fresh box can be set up.
     std::string admin_pin{};
+    /// Leaves every photo on the camera's memory card too, as a second copy.
+    bool keep_photos_on_camera{false};
     bool operator==(const BoxSettings &) const = default;
 };
 } // namespace Pbox

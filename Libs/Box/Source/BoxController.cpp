@@ -188,6 +188,8 @@ BoxSettings devicesOf(BoxSettings box)
 {
     box.admin_pin.clear();
     box.current_event.clear();
+    // The camera takes this one alone, so the toggle must not rebuild storage, printer and uploads.
+    box.keep_photos_on_camera = false;
     return box;
 }
 
@@ -219,6 +221,7 @@ stdexec::task<BoxController::Outcome> BoxController::applyBoxNow(BoxSettings box
     publishSnapshot({});
     if (not devices_changed)
     {
+        giveCameraItsValues();
         co_return std::vector<SettingsProblem>{};
     }
     co_return co_await replaceDevices();
@@ -477,6 +480,7 @@ void BoxController::giveCameraItsValues()
     if (options_.camera_settings != nullptr)
     {
         options_.camera_settings->setDesiredSettings(store_.event().camera);
+        options_.camera_settings->setKeepPhotosOnCamera(store_.box().keep_photos_on_camera);
     }
 }
 
