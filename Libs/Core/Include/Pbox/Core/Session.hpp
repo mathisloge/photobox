@@ -65,6 +65,11 @@ class SessionContext
      * Saves a photo and hands it back once it is safe.
      *
      * The part tells the session's photos apart, such as "photo" or "shot-2".
+     * The raw is the RAW the camera saved next to the JPEG, or nothing, as
+     * for a rendered collage. It is written next to the JPEG under the same
+     * stem with its own extension, and only the JPEG comes back. A RAW that
+     * cannot be written never affects the returned JPEG, and the shot still
+     * counts as kept.
      * It never fails: a photo that cannot be written is reported by the
      * storage, and the image still comes back. The wait is not cut short when
      * the session ends, so a photo that is being written is always finished.
