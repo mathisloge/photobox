@@ -1843,6 +1843,24 @@ TEST_CASE("within one importance the first raised comes first", "[photobox][warn
     REQUIRE(box.ids() == std::vector<std::string>{"p.b", "s.a"});
 }
 
+TEST_CASE("raise order survives a set replacement", "[photobox][warnings]")
+{
+    WarningBox box;
+    auto printer = box.photobox.openWarningChannel();
+    auto storage = box.photobox.openWarningChannel();
+    printer.publish({warning("p.b", WarningImportance::Problem)});
+    storage.publish({warning("s.a", WarningImportance::Problem)});
+    printer.publish({warning("p.b", WarningImportance::Problem), warning("p.c", WarningImportance::Problem)});
+    box.manual.executor.runReady();
+    REQUIRE(box.ids() == std::vector<std::string>{"p.b", "s.a", "p.c"});
+    // A warning that went and came back is newly raised, so it sorts after the others.
+    printer.publish({warning("p.c", WarningImportance::Problem)});
+    box.manual.executor.runReady();
+    printer.publish({warning("p.b", WarningImportance::Problem), warning("p.c", WarningImportance::Problem)});
+    box.manual.executor.runReady();
+    REQUIRE(box.ids() == std::vector<std::string>{"s.a", "p.c", "p.b"});
+}
+
 TEST_CASE("an unchanged set publishes nothing", "[photobox][warnings]")
 {
     WarningBox box;

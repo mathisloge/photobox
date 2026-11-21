@@ -774,6 +774,38 @@ TEST_CASE("failing saves raise only their warning", "[storage][warnings]")
     REQUIRE(heard.last().front().importance == Pbox::WarningImportance::Critical);
 }
 
+TEST_CASE("a low-space warning goes once space is back", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    space.bytes = 1'500'000'000;
+    Rig rig{folder.event, space.options()};
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    REQUIRE(heard.last().size() == 1);
+    space.bytes = 3'000'000'000;
+    rig.keep("photo");
+    REQUIRE(heard.last().empty());
+}
+
+TEST_CASE("a failing-saves warning goes once saves work again", "[storage][warnings]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event);
+    std::ofstream{folder.event / "photos"} << "not a folder";
+    FakeSpace space;
+    space.bytes = 3'000'000'000;
+    Rig rig{folder.event, space.options()};
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    rig.keep("photo");
+    REQUIRE(heard.last().size() == 1);
+    REQUIRE(heard.last().front().id == "storage.saves-failing");
+    std::filesystem::remove(folder.event / "photos");
+    rig.keep("photo");
+    REQUIRE(heard.last().empty());
+}
+
 TEST_CASE("unknown space alone raises nothing", "[storage][warnings]")
 {
     const Folder folder;
