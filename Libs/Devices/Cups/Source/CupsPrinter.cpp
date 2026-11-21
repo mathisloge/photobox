@@ -242,6 +242,16 @@ void CupsPrinter::setHealthObserver(HealthObserver observer)
     }
 }
 
+void CupsPrinter::setWarningObserver(WarningObserver observer)
+{
+    const std::scoped_lock lock{health_mutex_};
+    warning_observer_ = std::move(observer);
+    if (warning_observer_)
+    {
+        warning_observer_(shown_warnings_);
+    }
+}
+
 ShutdownSender CupsPrinter::shutdown()
 {
     stop_.request_stop();
@@ -368,7 +378,7 @@ PrinterState CupsPrinter::check() const
         auto opened = Connection::open(options_.destination, options_.timeout, stop_.get_token());
         if (not opened)
         {
-            return {.health = DeviceHealth::Error, .problem = opened.error()};
+            return {.health = DeviceHealth::Error, .problem = opened.error(), .other_problem = true};
         }
         const auto &connection = *opened;
         const auto *dest = connection.dest();
@@ -395,7 +405,7 @@ PrinterState CupsPrinter::check() const
         const Cups::Ipp response{cupsDoRequest(connection.http(), request, connection.resource().c_str())};
         if (not response or not accepted(ippGetStatusCode(response.get())))
         {
-            return {.health = DeviceHealth::Error, .problem = lastCupsError()};
+            return {.health = DeviceHealth::Error, .problem = lastCupsError(), .other_problem = true};
         }
         auto *state = ippFindAttribute(response.get(), "printer-state", IPP_TAG_ENUM);
         return printerState(state != nullptr ? ippGetInteger(state, 0) : 0,
@@ -403,7 +413,7 @@ PrinterState CupsPrinter::check() const
     }
     catch (const std::exception &error)
     {
-        return {.health = DeviceHealth::Error, .problem = error.what()};
+        return {.health = DeviceHealth::Error, .problem = error.what(), .other_problem = true};
     }
 }
 
@@ -419,6 +429,22 @@ stdexec::task<void> CupsPrinter::watchHealth()
 void CupsPrinter::report(PrinterState state)
 {
     const std::scoped_lock lock{health_mutex_};
+    // Before the early return, because the second agreeing check is the same state as the first.
+    auto current = printerWarnings(state);
+    auto steady = steadyWarnings(shown_warnings_, previous_warnings_, current);
+    previous_warnings_ = std::move(current);
+    if (steady != shown_warnings_)
+    {
+        shown_warnings_ = std::move(steady);
+        LOG_TRACE_L1(logger_cups_printer(),
+                     "The printer '{}' shows {} warning(s) to guests",
+                     withoutUserInfo(options_.destination),
+                     shown_warnings_.size());
+        if (warning_observer_)
+        {
+            warning_observer_(shown_warnings_);
+        }
+    }
     if (state == health_)
     {
         return;

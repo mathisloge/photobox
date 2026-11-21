@@ -13,6 +13,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -126,6 +127,33 @@ TEST_CASE("health follows the printer", "[cups][printer]")
     REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
     ipp.reset();
     REQUIRE(within(2s, [&] { return health == DeviceHealth::Error; }));
+}
+
+TEST_CASE("a printer that goes away warns guests", "[cups][printer]")
+{
+    std::optional<Pbox::Testing::IppEvePrinter> ipp{std::in_place};
+    PrinterRig rig{{.destination = ipp->uri(), .health_interval = 100ms}};
+    std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
+    std::mutex mutex;
+    std::vector<Pbox::GuestWarning> warnings;
+    rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
+    rig.printer.setWarningObserver([&](std::vector<Pbox::GuestWarning> now) {
+        const std::scoped_lock lock{mutex};
+        warnings = std::move(now);
+    });
+    const auto ids = [&] {
+        const std::scoped_lock lock{mutex};
+        std::vector<std::string> result;
+        for (const auto &warning : warnings)
+        {
+            result.push_back(warning.id);
+        }
+        return result;
+    };
+    REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
+    REQUIRE(ids().empty());
+    ipp.reset();
+    REQUIRE(within(2s, [&] { return ids() == std::vector<std::string>{"cups.problem"}; }));
 }
 
 // A queue name goes through the CUPS scheduler, so without one the printer is not set up.

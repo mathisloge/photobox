@@ -10,6 +10,7 @@
 #include <mutex>
 #include <stop_token>
 #include <string>
+#include <vector>
 #include <Pbox/Core/Printer.hpp>
 #include <Pbox/Core/Scheduler.hpp>
 #include <exec/async_scope.hpp>
@@ -62,6 +63,12 @@ class CupsPrinter final : public Printer
 
     PrintSender print(PrintJob job) override;
     void setHealthObserver(HealthObserver observer) override;
+    /**
+     * Tells guests about a printer without paper or with another problem.
+     *
+     * A warning shows once two checks in a row agree, and goes on the first check without it.
+     */
+    void setWarningObserver(WarningObserver observer) override;
     ShutdownSender shutdown() override;
 
   private:
@@ -81,6 +88,10 @@ class CupsPrinter final : public Printer
     std::mutex health_mutex_;
     PrinterState health_;
     HealthObserver observer_;
+    WarningObserver warning_observer_;
+    // The last check's warnings, and the ones guests see, which only change after two checks agree.
+    std::vector<GuestWarning> previous_warnings_;
+    std::vector<GuestWarning> shown_warnings_;
     std::atomic_bool shut_down_{false};
     // Asked on the printer thread between and during CUPS calls, so a shutdown does not wait for a slow printer.
     std::stop_source stop_;
