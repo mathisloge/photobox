@@ -16,6 +16,8 @@ Style {
     property color alarm: "#C62828"
 
     readonly property real touch: 56
+    // The rail's red dot, which says a device of that page is in Error.
+    readonly property int dotType: 1
     readonly property color sheet: Qt.lighter(paper, 1.06)
     readonly property color line: Qt.alpha(ink, 0.25)
 
@@ -130,6 +132,16 @@ Style {
         }
     }
 
+    CustomControl {
+        controlType: style.dotType
+        background {
+            width: 14
+            height: 14
+            radius: 7
+            border.width: 0
+        }
+    }
+
     light: Theme {
         applicationWindow.background.color: style.paper
         pane.background.color: style.paper
@@ -169,6 +181,10 @@ Style {
             button.background.border.color: style.alarm
             button.text.color: style.alarm
             label.text.color: style.alarm
+        }
+        CustomControl {
+            controlType: style.dotType
+            background.color: style.alarm
         }
         itemDelegate {
             background.color: "transparent"

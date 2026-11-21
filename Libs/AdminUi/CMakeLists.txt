@@ -12,6 +12,8 @@ qt_add_qml_module(
     URI Photobox.Admin
     QML_FILES
         AdminOverlay.qml
+        AdminPage.qml
+        AdminRail.qml
         BuzzerPicks.qml
         CameraPage.qml
         CameraSettingRow.qml
@@ -33,6 +35,7 @@ qt_add_qml_module(
         StorageTargetRow.qml
         ThemeColorRow.qml
         ThemeFields.qml
+        TopBar.qml
         TouchWatcher.qml
         WifiPage.qml
 )

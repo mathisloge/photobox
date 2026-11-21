@@ -29,6 +29,9 @@ ScrollView {
     // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
     implicitWidth: 0
     contentWidth: availableWidth
+    // The style draws its scroll bars even when all fits. The lines wrap, so they never run sideways.
+    ScrollBar.horizontal.visible: false
+    ScrollBar.vertical.visible: list.contentHeight > list.availableHeight
 
     ColumnLayout {
         width: list.availableWidth

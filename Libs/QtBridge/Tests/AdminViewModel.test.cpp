@@ -507,6 +507,50 @@ TEST_CASE("the status follows the devices", "[admin]")
     REQUIRE(status.data(status.index(1), Pbox::Ui::DeviceStatusModel::HealthRole).toInt() == 2);
 }
 
+TEST_CASE("the status names the kinds in error", "[admin]")
+{
+    AdminRig f;
+    const auto &status = *f.admin.status();
+    REQUIRE(status.errorKinds().isEmpty());
+    QSignalSpy changed{&status, &Pbox::Ui::DeviceStatusModel::errorKindsChanged};
+    f.rig.fakes.built.back().printer->setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    REQUIRE(status.errorKinds() == QVariantList{static_cast<int>(Pbox::DeviceKind::Printer)});
+    REQUIRE(changed.count() == 1);
+    // A report that keeps the same kinds in error says nothing new.
+    f.admin.refreshStatus();
+    REQUIRE(changed.count() == 1);
+    f.rig.fakes.built.back().printer->setHealth(Pbox::DeviceHealth::Ok);
+    f.settle();
+    REQUIRE(status.errorKinds().isEmpty());
+    REQUIRE(changed.count() == 2);
+}
+
+TEST_CASE("the top bar names the saved event", "[admin]")
+{
+    AdminRig f;
+    REQUIRE(f.admin.eventName() == QStringLiteral("Mein Event"));
+    f.admin.eventFields()->setName(QStringLiteral("Neu"));
+    REQUIRE(f.admin.eventName() == QStringLiteral("Mein Event"));
+    f.admin.apply();
+    f.settle();
+    REQUIRE(f.admin.eventName() == QStringLiteral("Neu"));
+}
+
+TEST_CASE("the tick to replace a broken file goes with the lock", "[admin]")
+{
+    AdminRig f;
+    REQUIRE_FALSE(f.admin.replaceBroken());
+    QSignalSpy changed{&f.admin, &AdminViewModel::replaceBrokenChanged};
+    f.admin.setReplaceBroken(true);
+    REQUIRE(f.admin.replaceBroken());
+    f.admin.setReplaceBroken(true);
+    REQUIRE(changed.count() == 1);
+    f.admin.lock();
+    REQUIRE_FALSE(f.admin.replaceBroken());
+    REQUIRE(changed.count() == 2);
+}
+
 TEST_CASE("a new PIN takes effect at once", "[admin]")
 {
     AdminRig f;
@@ -819,8 +863,17 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
     const auto hasMethod = [](const QObject &object, const char *signature) {
         return object.metaObject()->indexOfMethod(signature) >= 0;
     };
-    for (const auto *name :
-         {"event", "collage", "camera", "box", "status", "sessions", "importing", "stickFolder", "busy"})
+    for (const auto *name : {"event",
+                             "collage",
+                             "camera",
+                             "box",
+                             "status",
+                             "sessions",
+                             "importing",
+                             "stickFolder",
+                             "busy",
+                             "eventName",
+                             "replaceBroken"})
     {
         CAPTURE(name);
         REQUIRE(hasProperty(f.admin, name));
@@ -881,6 +934,8 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
     REQUIRE(hasMethod(*box.storage(), "resend(int)"));
     REQUIRE(hasProperty(*f.admin.status(), "peripheralHealth"));
     REQUIRE(hasProperty(*f.admin.status(), "targetWaiting"));
+    REQUIRE(hasProperty(*f.admin.status(), "errorKinds"));
+    REQUIRE(hasMethod(f.admin, "refreshStatus()"));
     // The roles the delegates read and write.
     const auto namesOf = [](const QAbstractItemModel &model) { return model.roleNames().values(); };
     const auto sessions = namesOf(*f.admin.sessions());

@@ -9,21 +9,16 @@ import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The sessions guests can start, each with its name, colour and print settings.
-ColumnLayout {
+AdminPage {
     id: page
 
-    required property var admin
     // The storyboard's session colours.
     readonly property var swatches: ["#c2185b", "#7b5e57", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a"]
 
-    // Read once per change, then each row looks its own problems up.
-    readonly property var fieldProblems: admin.fieldProblems
-
-    function problem(field) {
-        return page.fieldProblems[field] ?? "";
-    }
-
-    spacing: 12
+    title: qsTr("Sessions")
+    group: qsTr("Vorbereitung")
+    claims: ["sessions"]
+    scrolls: false
 
     ListView {
         id: list
@@ -35,7 +30,10 @@ ColumnLayout {
         // Each row stays alive while it scrolls, because a template it asked to copy may still be on its way.
         cacheBuffer: 100000
         // A collage's row is taller than a small screen, so the page says there is more below.
-        ScrollBar.vertical: ScrollBar {}
+        // The style draws a scroll bar even when every row fits.
+        ScrollBar.vertical: ScrollBar {
+            visible: list.contentHeight > list.height
+        }
         model: page.admin.sessions
 
         delegate: ColumnLayout {

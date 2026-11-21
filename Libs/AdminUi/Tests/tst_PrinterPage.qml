@@ -19,6 +19,12 @@ TestCase {
     // Stands in for the admin view model and its box draft with one printer and two paper sizes.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
+        property var problems: []
+        property QtObject status: QtObject {
+            property var errorKinds: []
+        }
         property var fieldProblems: ({})
         property QtObject box: QtObject {
             property bool printerEnabled: true

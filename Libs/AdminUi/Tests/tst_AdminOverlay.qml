@@ -16,115 +16,8 @@ TestCase {
     width: 1280
     height: 720
 
-    // Stands in for the admin view model. It counts the touches and the applies.
-    QtObject {
+    StubAdmin {
         id: stubAdmin
-        property bool unlocked: true
-        property int lockedSeconds: 0
-        property bool pinSet: true
-        property bool boxBroken: false
-        property bool eventBroken: false
-        property bool repairNeeded: false
-        property var appliedWith: undefined
-        property bool busy: false
-        property bool waitingForGuests: false
-        property var problems: []
-        property var fieldProblems: ({})
-        property url stickFolder: "file:///media"
-        property bool importing: false
-        property QtObject collage: QtObject {
-            property bool previewing: false
-            property string session: ""
-            property string preview: ""
-            property string problem: ""
-            function useTemplate(row, path) {}
-            function readTemplateSlots(row) {}
-            function previewSession(row) {}
-        }
-        property QtObject camera: QtObject {
-            property var settings: []
-            property string problem: ""
-            property bool keepingFails: false
-            function refresh() {}
-            function apply(id, value) {}
-            function focusNow() {}
-        }
-        signal imported(string relative_path, int place)
-        signal importFailed(string message)
-        function importFile(file, place) {}
-        property QtObject box: QtObject {
-            property bool keepPhotosOnCamera: false
-            property bool wifiEnabled: false
-            property string wifiSsid: ""
-            property string wifiPassword: ""
-            property bool downloadEnabled: false
-            property string downloadAddress: ""
-            property int downloadPort: 8080
-            property var addresses: []
-            property bool printerEnabled: false
-            property string printerDestination: ""
-            property var printerQueues: []
-            property var paperSizes: []
-            property string paperSize: ""
-            property string printerProblem: ""
-            property var buzzerIds: []
-            property ListModel esphome: ListModel {}
-            property ListModel storage: ListModel {}
-            function refreshAddresses() {}
-            function refreshPrinters() {}
-            function choosePaper(media) {}
-            function useAddress(ipv4) {}
-        }
-        property QtObject event: QtObject {
-            property string name: "Hochzeit"
-            property string date: "2026-11-14"
-            property int countdown: 3
-            property int previewDuration: 6
-            property int printConfirmDelay: 5
-            property int downloadDuration: 45
-            property int shotPreviewDuration: 2
-            property int nextShotTimeout: 60
-            property int captureTimeout: 15
-            property color paperColor: "#f2e9dc"
-            property color inkColor: "#2b1d17"
-            property color accentColor: "#c2185b"
-            property string titleFont: ""
-        }
-        property var events: []
-        property string currentEvent: ""
-        property ListModel sessions: ListModel {}
-        property ListModel status: ListModel {
-            property var peripheralHealth: ({})
-            property var targetWaiting: ({})
-        }
-        property var logLines: []
-        property int touches: 0
-        property int applies: 0
-        property string newPin: ""
-        function touch() {
-            touches += 1;
-        }
-        function apply(replace) {
-            applies += 1;
-            appliedWith = replace;
-        }
-        function lock() {
-            unlocked = false;
-        }
-        function unlock(pin) {
-            unlocked = !pinSet || pin === "2468";
-            return unlocked;
-        }
-        function problemFor(field) {
-            return "";
-        }
-        function discard() {}
-        function refreshLog() {}
-        function setPin(pin, replace) {
-            newPin = pin;
-        }
-        function switchEvent(id, replace) {}
-        function createEvent(name, date, replace) {}
     }
 
     Component {
@@ -147,28 +40,72 @@ TestCase {
 
     function init() {
         stubAdmin.busy = false;
+        stubAdmin.boxBroken = false;
         stubAdmin.eventBroken = false;
         stubAdmin.repairNeeded = false;
+        stubAdmin.replaceBroken = false;
         stubAdmin.appliedWith = undefined;
         stubAdmin.unlocked = true;
         stubAdmin.pinSet = true;
+        stubAdmin.waitingForGuests = false;
         stubAdmin.problems = [];
+        stubAdmin.eventName = "Hochzeit";
+        stubAdmin.status.errorKinds = [];
         stubAdmin.touches = 0;
         stubAdmin.applies = 0;
+        stubAdmin.statusReads = 0;
         stubAdmin.newPin = "";
         stubAdmin.box.storage.clear();
     }
 
-    function problemTexts(overlay) {
-        const texts = [];
-        const visit = item => {
-            if (item.objectName === "problem")
-                texts.push(item.text);
-            for (let i = 0; i < item.children.length; ++i)
-                visit(item.children[i]);
+    // The pages in the order the rail lists them.
+    readonly property var railOrder: ["statusPage", "cameraPage", "printerPage", "storagePage", "espHomePage", "eventPage", "sessionsPage", "wifiPage"]
+
+    function openOverlay() {
+        const overlay = createTemporaryObject(overlayComponent, testCase);
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        return overlay;
+    }
+
+    // Collects what a test looks for in the order the items lie on the screen.
+    function collect(item, wanted) {
+        const found = [];
+        const visit = child => {
+            if (wanted(child))
+                found.push(child);
+            for (let i = 0; i < child.children.length; ++i)
+                visit(child.children[i]);
         };
-        visit(overlay.contentItem);
-        return texts;
+        visit(item);
+        return found;
+    }
+
+    function problemTexts(item) {
+        return collect(item, child => child.objectName === "problem").map(label => label.text);
+    }
+
+    function railEntry(overlay, page) {
+        const entry = findChild(overlay.contentItem, "rail-" + page);
+        verify(!!entry, "rail entry for " + page);
+        return entry;
+    }
+
+    // Goes to a page the way the admin does, through its rail entry.
+    function showPage(overlay, name) {
+        mouseClick(railEntry(overlay, name));
+        const page = findChild(overlay.contentItem, name);
+        tryCompare(page, "visible", true);
+        // A hidden page is laid out once it shows, and a press before that would miss its controls.
+        const content = findChild(page, "pageContent");
+        tryVerify(() => content.width > 0 && content.mapToItem(page, 0, 0).y > 0);
+        return page;
+    }
+
+    function topBarChild(overlay, name) {
+        const child = findChild(findChild(overlay.contentItem, "topBar"), name);
+        verify(!!child, "top bar has " + name);
+        return child;
     }
 
     function typePin(pad, pin) {
@@ -179,9 +116,8 @@ TestCase {
 
     // The idle lock must not fire while the admin taps buttons, so a press on a control counts as a touch.
     function test_a_press_on_a_button_counts_as_a_touch() {
-        const overlay = createTemporaryObject(overlayComponent, testCase);
-        overlay.open();
-        tryCompare(overlay, "opened", true);
+        const overlay = openOverlay();
+        showPage(overlay, "printerPage");
         const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
         verify(apply);
         mouseClick(apply);
@@ -247,16 +183,37 @@ TestCase {
         tryCompare(popup, "visible", false);
     }
 
-    // A refused Apply says why, even for a field no page shows.
+    // A refused Apply says why, on the page that claims the field, or in the top bar when no page does.
     function test_every_problem_is_listed_with_its_place() {
-        stubAdmin.problems = [{ file: "", line: 0, field: "camera.iso", message: "is not a known value" },
-                              { file: "box.json", line: 3, field: "", message: "is not valid JSON" }];
-        const overlay = createTemporaryObject(overlayComponent, testCase);
-        overlay.open();
-        tryCompare(overlay, "opened", true);
-        const texts = problemTexts(overlay);
-        verify(texts.includes("camera.iso: is not a known value"), texts);
-        verify(texts.includes("box.json:3: is not valid JSON"), texts);
+        stubAdmin.problems = [{ file: "events/a/event.json", line: 0, field: "camera.iso", message: "x" },
+                              { file: "box.json", line: 3, field: "", message: "y" }];
+        const overlay = openOverlay();
+        const camera = showPage(overlay, "cameraPage");
+        const onCamera = findChild(camera, "pageProblems");
+        compare(onCamera.visible, true);
+        compare(problemTexts(onCamera), ["events/a/event.json camera.iso: x"]);
+        const unclaimed = topBarChild(overlay, "unclaimedProblems");
+        compare(unclaimed.visible, true);
+        compare(problemTexts(unclaimed), ["box.json:3: y"]);
+        for (const name of railOrder.filter(name => name !== "cameraPage")) {
+            const page = showPage(overlay, name);
+            compare(findChild(page, "pageProblems").visible, false, name);
+        }
+    }
+
+    // The files name rows by their place, and each row belongs to the page that shows its list.
+    function test_row_problems_from_the_files_show_on_their_page() {
+        const placed = [["storage[0].webdav.url", "storagePage"], ["esphome[1].id", "espHomePage"],
+                        ["sessions[0].id", "sessionsPage"], ["sessions[0].collage.slots[2]", "sessionsPage"],
+                        ["printer.options.x", "printerPage"], ["current_event", "eventPage"]];
+        stubAdmin.problems = placed.map(([field]) => ({ file: "box.json", line: 0, field: field, message: "m" }));
+        const overlay = openOverlay();
+        for (const [field, name] of placed) {
+            const list = findChild(showPage(overlay, name), "pageProblems");
+            compare(list.visible, true, field);
+            verify(problemTexts(list).includes("box.json %1: m".arg(field)), field);
+        }
+        compare(topBarChild(overlay, "unclaimedProblems").visible, false);
     }
 
     function test_the_next_person_finds_an_empty_pad() {
@@ -284,16 +241,19 @@ TestCase {
     function test_a_running_change_holds_the_editing_pages() {
         stubAdmin.pinSet = false;
         stubAdmin.busy = true;
-        const overlay = createTemporaryObject(overlayComponent, testCase);
-        overlay.open();
-        tryCompare(overlay, "opened", true);
-        const eventPage = findChild(overlay.contentItem, "eventPage");
-        verify(!!eventPage, "Object exists");
-        compare(eventPage.enabled, false);
-        compare(findChild(overlay.contentItem, "sessionsPage").enabled, false);
-        compare(findChild(overlay.contentItem, "setPin").enabled, false);
+        const overlay = openOverlay();
+        const contentOf = name => findChild(findChild(overlay.contentItem, name), "pageContent");
+        const eventContent = contentOf("eventPage");
+        verify(!!eventContent, "Object exists");
+        compare(eventContent.enabled, false);
+        compare(contentOf("sessionsPage").enabled, false);
+        compare(topBarChild(overlay, "setPin").enabled, false);
+        // The status stays usable during a save.
+        compare(contentOf("statusPage").enabled, true);
+        // The rail too, so the admin can look at another page meanwhile.
+        compare(railEntry(overlay, "eventPage").enabled, true);
         stubAdmin.busy = false;
-        compare(eventPage.enabled, true);
+        compare(eventContent.enabled, true);
     }
 
     // Without a readable box.json the PIN is unknown, so the menu must not open by itself.
@@ -311,26 +271,28 @@ TestCase {
 
     function test_a_broken_event_is_replaced_only_when_ticked() {
         stubAdmin.eventBroken = true;
-        const overlay = createTemporaryObject(overlayComponent, testCase);
-        overlay.open();
-        tryCompare(overlay, "opened", true);
-        compare(findChild(overlay.contentItem, "brokenBanner").visible, true);
+        const overlay = openOverlay();
+        compare(topBarChild(overlay, "brokenBanner").visible, true);
+        showPage(overlay, "eventPage");
         const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
         mouseClick(apply);
         compare(stubAdmin.appliedWith, false);
-        mouseClick(findChild(overlay.contentItem, "replaceBroken"));
+        const tick = topBarChild(overlay, "replaceBroken");
+        mouseClick(tick);
+        compare(stubAdmin.replaceBroken, true);
         mouseClick(apply);
         compare(stubAdmin.appliedWith, true);
+        // The view model clears the tick with the lock, and the box follows it.
+        stubAdmin.replaceBroken = false;
+        compare(tick.checked, false);
     }
 
     // The menu is a popup that fills the screen, so the question must open above it to be reachable.
     function test_the_question_about_a_target_can_be_answered_over_the_menu() {
         const targets = stubAdmin.box.storage;
         targets.append({ targetId: "cloud", url: "https://a/dav", user: "anna", password: "x", caFile: "", saved: true });
-        const overlay = createTemporaryObject(overlayComponent, testCase);
-        overlay.open();
-        tryCompare(overlay, "opened", true);
-        findChild(overlay, "tabs").currentIndex = 5;
+        const overlay = openOverlay();
+        showPage(overlay, "storagePage");
         const list = findChild(overlay, "targetList");
         verify(!!list, "Object exists");
         tryVerify(() => list.itemAt(0) !== null);
@@ -338,7 +300,10 @@ TestCase {
         const dialog = findChild(overlay, "confirmRemove");
         verify(!!dialog, "Object exists");
         tryCompare(dialog, "opened", true);
-        mouseClick(dialog.standardButton(Dialog.Ok));
+        // The buttons are laid out after the dialog opened, and a press before that misses them.
+        const ok = dialog.standardButton(Dialog.Ok);
+        tryVerify(() => ok.mapToItem(null, 0, 0).x >= dialog.x);
+        mouseClick(ok);
         tryCompare(targets, "count", 0);
     }
 
@@ -346,10 +311,8 @@ TestCase {
     function test_locking_closes_the_dialogs_of_a_page_too() {
         const targets = stubAdmin.box.storage;
         targets.append({ targetId: "cloud", url: "https://a/dav", user: "anna", password: "x", caFile: "", saved: true });
-        const overlay = createTemporaryObject(overlayComponent, testCase);
-        overlay.open();
-        tryCompare(overlay, "opened", true);
-        findChild(overlay, "tabs").currentIndex = 5;
+        const overlay = openOverlay();
+        showPage(overlay, "storagePage");
         const list = findChild(overlay, "targetList");
         tryVerify(() => list.itemAt(0) !== null);
         const question = findChild(overlay, "confirmRemove");
@@ -363,6 +326,7 @@ TestCase {
         stubAdmin.unlocked = true;
         overlay.open();
         tryCompare(overlay, "opened", true);
+        showPage(overlay, "storagePage");
         const pick = findChild(list.itemAt(0), "pickCertificate");
         const dialog = findChild(pick, "fileDialog");
         mouseClick(pick);
@@ -372,19 +336,126 @@ TestCase {
         tryCompare(dialog, "visible", false);
     }
 
-    // Every tab must show its own page, in the order the tabs name them.
-    function test_each_tab_shows_its_page() {
-        const overlay = createTemporaryObject(overlayComponent, testCase);
+    function test_the_menu_opens_on_status() {
+        const overlay = openOverlay();
+        compare(overlay.currentPage, 0);
+        compare(findChild(overlay.contentItem, "statusPage").visible, true);
+        showPage(overlay, "printerPage");
+        overlay.close();
+        tryCompare(overlay, "opened", false);
+        stubAdmin.unlocked = true;
         overlay.open();
         tryCompare(overlay, "opened", true);
-        const tabs = findChild(overlay.contentItem, "tabs");
-        tabs.currentIndex = 2;
-        tryCompare(findChild(overlay.contentItem, "wifiPage"), "visible", true);
-        tabs.currentIndex = 6;
-        tryCompare(findChild(overlay.contentItem, "cameraPage"), "visible", true);
-        tabs.currentIndex = 7;
+        compare(overlay.currentPage, 0);
         tryCompare(findChild(overlay.contentItem, "statusPage"), "visible", true);
-        compare(findChild(overlay.contentItem, "wifiPage").visible, false);
+        compare(findChild(overlay.contentItem, "printerPage").visible, false);
+    }
+
+    // The menu has no padding of its own, so the bar and the rail use the whole screen.
+    function test_the_top_bar_and_the_rail_reach_the_edges() {
+        const overlay = openOverlay();
+        const bar = findChild(overlay.contentItem, "topBar");
+        const rail = findChild(overlay.contentItem, "rail");
+        tryVerify(() => bar.width === testCase.width);
+        compare(bar.mapToItem(null, 0, 0), Qt.point(0, 0));
+        compare(rail.mapToItem(null, 0, 0).x, 0);
+        compare(rail.width, 240);
+        compare(topBarChild(overlay, "lockAndClose").parent.height, 72);
+    }
+
+    // The style would draw the bar on every page, also where nothing scrolls.
+    function test_only_a_page_taller_than_the_screen_shows_a_scroll_bar() {
+        const overlay = openOverlay();
+        const barOf = page => findChild(page, "pageFlickable").ScrollBar.vertical;
+        compare(barOf(showPage(overlay, "printerPage")).visible, false);
+        const event = showPage(overlay, "eventPage");
+        tryCompare(barOf(event), "visible", true);
+    }
+
+    function test_the_rail_groups_the_pages() {
+        const overlay = openOverlay();
+        const entries = collect(overlay.contentItem, child => child.objectName.startsWith("rail-"));
+        compare(entries.map(entry => entry.objectName), railOrder.map(name => "rail-" + name));
+        const groups = collect(overlay.contentItem, child => child.objectName === "railGroup" && child.visible);
+        compare(groups.map(label => label.text), ["Am Abend", "Vorbereitung"]);
+    }
+
+    // Every rail entry must show its own page and hide the others.
+    function test_each_rail_entry_shows_its_page() {
+        const overlay = openOverlay();
+        for (const [index, name] of railOrder.entries()) {
+            showPage(overlay, name);
+            compare(overlay.currentPage, index);
+            compare(railEntry(overlay, name).checked, true, name);
+            for (const other of railOrder.filter(other => other !== name))
+                compare(findChild(overlay.contentItem, other).visible, false, other);
+        }
+    }
+
+    function test_a_device_in_error_puts_a_dot_on_its_page_and_on_status() {
+        const overlay = openOverlay();
+        const dotOf = name => findChild(railEntry(overlay, name), "alarmDot");
+        stubAdmin.status.errorKinds = [1];
+        compare(dotOf("printerPage").visible, true);
+        compare(dotOf("statusPage").visible, true);
+        compare(dotOf("cameraPage").visible, false);
+        // The style gives the dot its alarm red.
+        tryVerify(() => Qt.colorEqual(dotOf("printerPage").color, "#C62828"));
+        stubAdmin.status.errorKinds = [];
+        for (const name of railOrder)
+            compare(dotOf(name).visible, false, name);
+    }
+
+    function test_a_problem_marks_the_page_that_claims_it() {
+        stubAdmin.problems = [{ file: "box.json", line: 0, field: "printer.destination", message: "x" }];
+        const overlay = openOverlay();
+        for (const name of railOrder)
+            compare(findChild(railEntry(overlay, name), "problemMark").visible, name === "printerPage", name);
+        compare(topBarChild(overlay, "unclaimedProblems").visible, false);
+    }
+
+    function test_a_problem_no_page_claims_shows_in_the_top_bar() {
+        stubAdmin.problems = [{ file: "box.json", line: 0, field: "camera_recovery_timeout", message: "too short" }];
+        const overlay = openOverlay();
+        const unclaimed = topBarChild(overlay, "unclaimedProblems");
+        compare(unclaimed.visible, true);
+        compare(problemTexts(unclaimed), ["box.json camera_recovery_timeout: too short"]);
+        for (const name of railOrder)
+            compare(findChild(railEntry(overlay, name), "problemMark").visible, false, name);
+    }
+
+    function test_the_top_bar_names_the_event_and_the_pause() {
+        const overlay = openOverlay();
+        compare(topBarChild(overlay, "eventName").text, "Hochzeit");
+        compare(topBarChild(overlay, "pausedNote").visible, true);
+        compare(topBarChild(overlay, "pausedNote").text, "Neue Sessions pausiert");
+    }
+
+    function test_the_top_bar_says_when_a_change_waits_for_the_guests() {
+        const overlay = openOverlay();
+        const note = topBarChild(overlay, "waitingNote");
+        compare(note.visible, false);
+        stubAdmin.waitingForGuests = true;
+        compare(note.visible, true);
+        compare(note.text, "Wartet, bis die Gäste fertig sind …");
+    }
+
+    function test_lock_and_close_closes_the_menu() {
+        const overlay = openOverlay();
+        mouseClick(topBarChild(overlay, "lockAndClose"));
+        tryCompare(overlay, "opened", false);
+        compare(stubAdmin.unlocked, false);
+    }
+
+    // A printer or the event folder may fail while the admin is on another page, and its dot must still come.
+    function test_the_status_is_read_while_the_menu_is_open() {
+        const overlay = openOverlay();
+        showPage(overlay, "printerPage");
+        const before = stubAdmin.statusReads;
+        tryVerify(() => stubAdmin.statusReads >= before + 2, 5000);
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        compare(findChild(overlay, "statusTimer").running, false);
     }
 
     function test_locking_closes_the_menu() {

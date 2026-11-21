@@ -29,6 +29,13 @@ TestCase {
     // Stands in for the admin view model and its camera model, and records what the page asks for.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
+        property var problems: []
+        property var fieldProblems: ({})
+        property QtObject status: QtObject {
+            property var errorKinds: []
+        }
         property QtObject box: QtObject {
             property bool keepPhotosOnCamera: false
         }

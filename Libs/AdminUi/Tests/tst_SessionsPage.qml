@@ -19,7 +19,12 @@ TestCase {
     // Stands in for the admin view model, with the roles and calls of its session model.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
         property var problems: []
+        property QtObject status: QtObject {
+            property var errorKinds: []
+        }
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false

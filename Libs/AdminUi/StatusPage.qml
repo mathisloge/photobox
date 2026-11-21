@@ -9,14 +9,19 @@ import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // How every device is doing, and the newest log lines.
-ColumnLayout {
+AdminPage {
     id: page
 
-    required property var admin
     readonly property var kindNames: [qsTr("Kamera"), qsTr("Drucker"), qsTr("Speicherziel"), qsTr("Buzzer"), qsTr("Kameralicht"), qsTr("Handy-Download"), qsTr("Fotos")]
     readonly property var healthColors: ["orange", "green", "red"]
 
-    spacing: 12
+    title: qsTr("Status")
+    group: qsTr("Am Abend")
+    // Every device's health shows here, so any device in Error marks the page.
+    deviceAlarm: page.admin.status.errorKinds.length > 0
+    // The status stays usable while a change runs.
+    editing: false
+    scrolls: false
 
     ListView {
         objectName: "statusList"
@@ -74,7 +79,10 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         reuseItems: true
-        ScrollBar.vertical: ScrollBar {}
+        // The style draws a scroll bar even when every line fits.
+        ScrollBar.vertical: ScrollBar {
+            visible: log.contentHeight > log.height
+        }
         delegate: Label {
             required property string modelData
             width: ListView.view.width
@@ -92,7 +100,7 @@ ColumnLayout {
         restoreMode: Binding.RestoreNone
     }
 
-    // The log changes all the time, so the page reads it again while it shows.
+    // The log changes all the time, so the page reads it again while it shows. The menu reads the devices' rows.
     Timer {
         interval: 2000
         repeat: true

@@ -9,13 +9,16 @@ import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The places photos are copied to besides the event folder.
-ColumnLayout {
+AdminPage {
     id: page
 
-    required property var admin
-    readonly property var storage: admin.box.storage
+    readonly property var storage: page.admin.box.storage
 
-    spacing: 12
+    title: qsTr("Speicher")
+    group: qsTr("Am Abend")
+    // The storage targets and the event's own folder.
+    deviceKinds: [2, 6]
+    claims: ["storage"]
     // The question lies on the window's overlay, so it would stay open over the guests once the menu closes.
     onVisibleChanged: {
         if (!visible)
@@ -29,37 +32,28 @@ ColumnLayout {
         repeat: true
         triggeredOnStart: true
         running: page.visible
-        onTriggered: page.admin.refreshLog()
+        onTriggered: page.admin.refreshStatus()
     }
 
-    ScrollView {
-        id: scroll
+    ColumnLayout {
         Layout.fillWidth: true
-        Layout.fillHeight: true
-        // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
-        implicitWidth: 0
-        contentWidth: availableWidth
+        spacing: 24
 
-        ColumnLayout {
-            width: scroll.availableWidth
-            spacing: 24
+        // A box has a few targets. Each row stays alive while it scrolls, because a copy it asked for may still run.
+        Repeater {
+            objectName: "targetList"
+            model: page.storage
 
-            // A box has a few targets. Each row stays alive while it scrolls, because a copy it asked for may still run.
-            Repeater {
-                objectName: "targetList"
-                model: page.storage
-
-                delegate: StorageTargetRow {
-                    Layout.fillWidth: true
-                    admin: page.admin
-                    onRemoveAsked: (row, saved) => {
-                        // Only a saved target can have photos waiting.
-                        if (saved) {
-                            confirmRemove.row = row;
-                            confirmRemove.open();
-                        } else {
-                            page.storage.remove(row);
-                        }
+            delegate: StorageTargetRow {
+                Layout.fillWidth: true
+                admin: page.admin
+                onRemoveAsked: (row, saved) => {
+                    // Only a saved target can have photos waiting.
+                    if (saved) {
+                        confirmRemove.row = row;
+                        confirmRemove.open();
+                    } else {
+                        page.storage.remove(row);
                     }
                 }
             }

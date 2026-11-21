@@ -9,21 +9,20 @@ import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The buzzers and the light ring, how to reach each one and how it is doing.
-ColumnLayout {
+AdminPage {
     id: page
 
-    required property var admin
-    readonly property var esphome: admin.box.esphome
-    readonly property var health: admin.status.peripheralHealth
-    readonly property var fieldProblems: admin.fieldProblems
+    readonly property var esphome: page.admin.box.esphome
+    readonly property var health: page.admin.status.peripheralHealth
     readonly property var kindNames: [qsTr("Buzzer"), qsTr("Kameralicht")]
     readonly property var healthColors: ["orange", "green", "red"]
 
-    function problem(field) {
-        return page.fieldProblems[field] ?? "";
-    }
-
-    spacing: 12
+    title: qsTr("Buzzer & Licht")
+    group: qsTr("Am Abend")
+    // The buzzers and the light ring.
+    deviceKinds: [3, 4]
+    claims: ["esphome"]
+    scrolls: false
 
     ListView {
         objectName: "deviceList"

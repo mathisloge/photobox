@@ -19,7 +19,13 @@ TestCase {
     // Stands in for the admin view model with two events.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
         property var problems: []
+        property bool replaceBroken: false
+        property QtObject status: QtObject {
+            property var errorKinds: []
+        }
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false
@@ -82,7 +88,7 @@ TestCase {
         const switchButton = findChild(page, "switchEvent");
         compare(switchButton.enabled, true);
         // The page is longer than the screen, so the admin scrolls down to this.
-        const flickable = page.contentItem;
+        const flickable = findChild(page, "pageFlickable");
         waitForItemPolished(page);
         flickable.contentY = flickable.contentHeight - flickable.height;
         waitForItemPolished(page);

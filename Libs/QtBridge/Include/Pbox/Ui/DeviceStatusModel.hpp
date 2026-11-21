@@ -4,6 +4,7 @@
 
 #pragma once
 #include <QAbstractListModel>
+#include <QVariantList>
 #include <QVariantMap>
 #include <vector>
 #include <Pbox/Box/DeviceStatus.hpp>
@@ -21,6 +22,8 @@ class DeviceStatusModel : public QAbstractListModel
     Q_PROPERTY(QVariantMap peripheralHealth READ peripheralHealth NOTIFY peripheralHealthChanged FINAL)
     /// How many photos wait for each storage target that runs, by id.
     Q_PROPERTY(QVariantMap targetWaiting READ targetWaiting NOTIFY targetWaitingChanged FINAL)
+    /// The DeviceKind numbers with a device in Error, each once and in the kind's order, so each page finds its own.
+    Q_PROPERTY(QVariantList errorKinds READ errorKinds NOTIFY errorKindsChanged FINAL)
 
   public:
     enum Role
@@ -39,6 +42,7 @@ class DeviceStatusModel : public QAbstractListModel
     void setRows(std::vector<DeviceStatus> rows);
     QVariantMap peripheralHealth() const;
     QVariantMap targetWaiting() const;
+    QVariantList errorKinds() const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -47,12 +51,16 @@ class DeviceStatusModel : public QAbstractListModel
   Q_SIGNALS:
     void peripheralHealthChanged();
     void targetWaitingChanged();
+    void errorKindsChanged();
 
   private:
     void replaceRows(std::vector<DeviceStatus> rows);
+    /// Builds errorKinds() from the rows and says so when it changed.
+    void updateErrorKinds();
 
     std::vector<DeviceStatus> rows_;
     QVariantMap peripheral_health_;
     QVariantMap target_waiting_;
+    QVariantList error_kinds_;
 };
 } // namespace Pbox::Ui

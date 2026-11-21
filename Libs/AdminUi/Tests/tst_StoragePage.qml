@@ -19,18 +19,22 @@ TestCase {
     // Stands in for the admin view model, with the roles and calls of the target model and the backlog by name.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
+        property var problems: []
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property int refreshed: 0
         property bool importing: false
         signal imported(string relative_path, int place)
         signal importFailed(string message)
-        function refreshLog() {
+        function refreshStatus() {
             refreshed += 1;
         }
         function importFile(file, place) {}
         property QtObject status: QtObject {
             property var targetWaiting: ({ "cloud": 3 })
+            property var errorKinds: []
         }
         property QtObject box: QtObject {
             property ListModel storage: ListModel {

@@ -19,9 +19,13 @@ TestCase {
     // Stands in for the admin view model, with the roles and calls of the ESPHome model and the status by name.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
+        property var problems: []
         property var fieldProblems: ({})
         property QtObject status: QtObject {
             property var peripheralHealth: ({ "buzzer-1": 1, "licht": 2 })
+            property var errorKinds: []
         }
         property QtObject box: QtObject {
             property ListModel esphome: ListModel {
@@ -130,6 +134,7 @@ TestCase {
     }
 
     // The address takes the free room and gives way first, so the button after it stays on the page.
+    // The page keeps its margin of 16 px at the right.
     function test_a_row_fills_the_page_and_stays_on_it_data() {
         return [{ tag: "wide", width: 900 }, { tag: "small touch screen", width: 640 }];
     }
@@ -138,7 +143,7 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase, { width: data.width });
         const remove = rowChild(page, 0, "removeDevice");
         waitForItemPolished(page);
-        tryVerify(() => Math.abs(remove.mapToItem(page, remove.width, 0).x - page.width) < 1);
+        tryVerify(() => Math.abs(remove.mapToItem(page, remove.width, 0).x - (page.width - 16)) < 1);
     }
 
     function test_each_row_shows_its_own_problems() {

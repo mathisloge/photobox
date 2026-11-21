@@ -4,7 +4,13 @@
 
 #include "Pbox/Ui/DeviceStatusModel.hpp"
 #include <QString>
+#include <algorithm>
+#include <string>
 #include <utility>
+#include <vector>
+#include <Pbox/Logging/Logger.hpp>
+
+DEFINE_LOGGER(admin);
 
 namespace Pbox::Ui
 {
@@ -69,6 +75,41 @@ void DeviceStatusModel::setRows(std::vector<DeviceStatus> rows)
         target_waiting_ = std::move(waiting);
         Q_EMIT targetWaitingChanged();
     }
+    updateErrorKinds();
+}
+
+void DeviceStatusModel::updateErrorKinds()
+{
+    // The rows come in no particular order, so the kinds are sorted and each is named once.
+    std::vector<int> kinds;
+    for (const auto &row : rows_)
+    {
+        if (row.health == DeviceHealth::Error)
+        {
+            kinds.push_back(static_cast<int>(row.kind));
+        }
+    }
+    std::ranges::sort(kinds);
+    const auto duplicates = std::ranges::unique(kinds);
+    kinds.erase(duplicates.begin(), duplicates.end());
+    QVariantList error_kinds;
+    std::string named;
+    for (const int kind : kinds)
+    {
+        error_kinds.append(kind);
+        named += named.empty() ? std::to_string(kind) : ", " + std::to_string(kind);
+    }
+    if (error_kinds != error_kinds_)
+    {
+        error_kinds_ = std::move(error_kinds);
+        LOG_TRACE_L1(logger_admin(), "The kinds in error are now [{}]", named);
+        Q_EMIT errorKindsChanged();
+    }
+}
+
+QVariantList DeviceStatusModel::errorKinds() const
+{
+    return error_kinds_;
 }
 
 QVariantMap DeviceStatusModel::targetWaiting() const

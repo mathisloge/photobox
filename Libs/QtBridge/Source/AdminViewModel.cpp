@@ -16,7 +16,10 @@
 #include <ranges>
 #include <utility>
 #include <Pbox/Logging/LogBuffer.hpp>
+#include <Pbox/Logging/Logger.hpp>
 #include <boost/scope/scope_exit.hpp>
+
+DEFINE_LOGGER(admin);
 
 namespace Pbox::Ui
 {
@@ -247,6 +250,25 @@ QString AdminViewModel::currentEvent() const
     return QString::fromStdString(saved_.event_id);
 }
 
+QString AdminViewModel::eventName() const
+{
+    return QString::fromStdString(saved_.event.name);
+}
+
+bool AdminViewModel::replaceBroken() const
+{
+    return replace_broken_;
+}
+
+void AdminViewModel::setReplaceBroken(bool replace)
+{
+    if (std::exchange(replace_broken_, replace) != replace)
+    {
+        LOG_TRACE_L1(logger_admin(), "Replacing a broken file on the next save is now {}", replace);
+        Q_EMIT replaceBrokenChanged();
+    }
+}
+
 DeviceStatusModel *AdminViewModel::status()
 {
     return &status_;
@@ -330,6 +352,8 @@ bool AdminViewModel::unlock(const QString &pin)
 void AdminViewModel::lock()
 {
     idle_.stop();
+    // The next person decides again whether a broken file may go.
+    setReplaceBroken(false);
     if (std::exchange(unlocked_, false))
     {
         // Guests come next, and they must not be photographed with a value that was only tried.
@@ -512,10 +536,13 @@ QUrl AdminViewModel::stickFolder() const
     return QUrl::fromLocalFile(QStringLiteral("/media"));
 }
 
+void AdminViewModel::refreshStatus()
+{
+    status_.setRows(controller_.deviceStatus().rows());
+}
+
 void AdminViewModel::refreshLog()
 {
-    // The waiting photos change without a report, so their rows are read again with the log.
-    status_.setRows(controller_.deviceStatus().rows());
     QStringList lines;
     for (const auto &line : recentLogLines())
     {

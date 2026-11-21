@@ -16,8 +16,8 @@ Popup {
     required property var admin
     // The camera's frames, which the camera page shows while it is open.
     property var liveView: null
-    // Set once the admin confirmed that a broken box.json or event file may be replaced.
-    property bool replaceBroken: false
+    // The page the rail shows, by its place in the rail.
+    property int currentPage: 0
     // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
     property int lockedTimeout: 60000
 
@@ -28,11 +28,35 @@ Popup {
     height: parent ? parent.height : 720
     modal: true
     closePolicy: Popup.NoAutoClose
-    padding: 24
+    // The top bar and the rail reach the edges, and each page brings its own margins.
+    // The style sets each side's padding on its own, so each side is cleared here as well.
+    padding: 0
+    leftPadding: 0
+    rightPadding: 0
+    topPadding: 0
+    bottomPadding: 0
     // The box's look applies application-wide, but only to files that import StyleKit's controls.
     StyleKit.style: PhotoboxStyle {}
     font.pixelSize: 20
 
+    // Goes to a page, once the open page lets the admin leave it.
+    function show(index) {
+        overlay.guard(() => {
+            overlay.currentPage = index;
+        });
+    }
+
+    // Runs what leaves the open page. Nothing asks yet, because the pages do not save on their own yet.
+    function guard(action) {
+        action();
+    }
+
+    function askNewPin() {
+        newPinPopup.open();
+    }
+
+    // The menu is opened mostly to see how the box is doing, so it starts on the status.
+    onAboutToShow: overlay.currentPage = 0
     // A fresh box has no PIN yet, so the menu opens at once and asks for one. A box.json that cannot be read
     // never opens it this way, because its PIN is unknown.
     onOpened: {
@@ -42,7 +66,6 @@ Popup {
     // Closing locks it again, so the next person needs the PIN and sees nothing of the last one's.
     onClosed: {
         overlay.admin.lock();
-        overlay.replaceBroken = false;
         lockScreen.clear();
         // It lies on the window's overlay, not in this menu, so it would stay open over the guests.
         newPinPopup.close();
@@ -62,6 +85,15 @@ Popup {
         running: overlay.opened && !overlay.admin.unlocked
         onTriggered: overlay.close()
     }
+    // Some rows change without a report, such as the event folder's, so the dots follow them on every page.
+    Timer {
+        objectName: "statusTimer"
+        interval: 2000
+        repeat: true
+        triggeredOnStart: true
+        running: overlay.opened && overlay.admin.unlocked
+        onTriggered: overlay.admin.refreshStatus()
+    }
 
     contentItem: Item {
         LockScreen {
@@ -78,153 +110,106 @@ Popup {
         ColumnLayout {
             anchors.fill: parent
             visible: overlay.admin.unlocked
-            spacing: 12
+            spacing: 0
 
-            Label {
-                objectName: "waitingBanner"
+            TopBar {
+                objectName: "topBar"
                 Layout.fillWidth: true
-                visible: overlay.admin.waitingForGuests
-                text: qsTr("Wartet, bis die Gäste fertig sind …")
-            }
-            // A broken file is kept until the admin allows replacing it. "Übernehmen" writes the event's file and
-            // box.json, the PIN and switching or creating an event write box.json.
-            RowLayout {
-                objectName: "brokenBanner"
-                visible: overlay.admin.boxBroken || overlay.admin.eventBroken
-                Label {
-                    visible: overlay.admin.boxBroken
-                    text: qsTr("box.json konnte nicht gelesen werden")
-                    StyleVariation.variations: ["danger"]
-                }
-                Label {
-                    visible: overlay.admin.eventBroken
-                    text: qsTr("Die Datei dieses Events konnte nicht gelesen werden")
-                    StyleVariation.variations: ["danger"]
-                }
-                CheckBox {
-                    objectName: "replaceBroken"
-                    text: qsTr("Beim nächsten Speichern ersetzen")
-                    checked: overlay.replaceBroken
-                    onToggled: overlay.replaceBroken = checked
-                }
+                admin: overlay.admin
+                pages: stack.children
+                onCloseAsked: overlay.guard(() => overlay.close())
+                onPinAsked: overlay.askNewPin()
             }
             RowLayout {
-                objectName: "pinBanner"
-                visible: !overlay.admin.pinSet
-                Label {
-                    text: qsTr("Bitte eine PIN festlegen")
-                }
-                // The same pad as for unlocking, so a box without a keyboard can set one.
-                Button {
-                    objectName: "setPin"
-                    text: qsTr("PIN festlegen")
-                    enabled: !overlay.admin.busy
-                    onClicked: newPinPopup.open()
-                }
-            }
-            ProblemList {
-                Layout.fillWidth: true
-                Layout.maximumHeight: 160
-                problems: overlay.admin.problems
-            }
-
-            TabBar {
-                id: tabs
-                objectName: "tabs"
-                Layout.fillWidth: true
-                TabButton {
-                    text: qsTr("Event")
-                }
-                TabButton {
-                    text: qsTr("Sessions")
-                }
-                TabButton {
-                    text: qsTr("WLAN")
-                }
-                TabButton {
-                    text: qsTr("Drucker")
-                }
-                TabButton {
-                    text: qsTr("ESPHome")
-                }
-                TabButton {
-                    text: qsTr("Speicher")
-                }
-                TabButton {
-                    text: qsTr("Kamera")
-                }
-                TabButton {
-                    text: qsTr("Status")
-                }
-            }
-            // While a change runs, the pages that edit hold still, because its end loads the saved values
-            // again and would drop whatever was typed meanwhile. The status stays usable.
-            StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: tabs.currentIndex
+                spacing: 0
 
-                EventPage {
-                    objectName: "eventPage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                    replaceBroken: overlay.replaceBroken
+                AdminRail {
+                    objectName: "rail"
+                    Layout.preferredWidth: 240
+                    Layout.fillHeight: true
+                    pages: stack.children
+                    current: overlay.currentPage
+                    onChosen: index => overlay.show(index)
                 }
-                SessionsPage {
-                    objectName: "sessionsPage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                }
-                WifiPage {
-                    objectName: "wifiPage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                }
-                PrinterPage {
-                    objectName: "printerPage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                }
-                EspHomePage {
-                    objectName: "espHomePage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                }
-                StoragePage {
-                    objectName: "storagePage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                }
-                CameraPage {
-                    objectName: "cameraPage"
-                    enabled: !overlay.admin.busy
-                    admin: overlay.admin
-                    liveView: overlay.liveView
-                }
-                StatusPage {
-                    objectName: "statusPage"
-                    admin: overlay.admin
-                }
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                BusyIndicator {
-                    running: overlay.admin.busy
-                    visible: running
-                }
-                Button {
-                    text: qsTr("Übernehmen")
-                    enabled: !overlay.admin.busy
-                    onClicked: overlay.admin.apply(overlay.replaceBroken)
-                }
-                Button {
-                    text: qsTr("Verwerfen")
-                    enabled: !overlay.admin.busy
-                    onClicked: overlay.admin.discard()
-                }
-                Button {
-                    text: qsTr("Schließen")
-                    onClicked: overlay.close()
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 0
+
+                    // In the rail's order. Each page says where it belongs and what it answers for.
+                    StackLayout {
+                        id: stack
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        currentIndex: overlay.currentPage
+
+                        StatusPage {
+                            objectName: "statusPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        CameraPage {
+                            objectName: "cameraPage"
+                            admin: overlay.admin
+                            menu: overlay
+                            liveView: overlay.liveView
+                        }
+                        PrinterPage {
+                            objectName: "printerPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        StoragePage {
+                            objectName: "storagePage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        EspHomePage {
+                            objectName: "espHomePage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        EventPage {
+                            objectName: "eventPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        SessionsPage {
+                            objectName: "sessionsPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        WifiPage {
+                            objectName: "wifiPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                    }
+                    // Until the pages save on their own, one pair of buttons saves what every editing page holds.
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        Layout.margins: 16
+                        visible: stack.children[stack.currentIndex]?.editing ?? false
+                        spacing: 12
+
+                        BusyIndicator {
+                            running: overlay.admin.busy
+                            visible: running
+                        }
+                        Button {
+                            text: qsTr("Verwerfen")
+                            enabled: !overlay.admin.busy
+                            onClicked: overlay.admin.discard()
+                        }
+                        Button {
+                            text: qsTr("Übernehmen")
+                            enabled: !overlay.admin.busy
+                            StyleVariation.variations: ["primary"]
+                            onClicked: overlay.admin.apply(overlay.admin.replaceBroken)
+                        }
+                    }
                 }
             }
         }
@@ -245,7 +230,7 @@ Popup {
     NewPinPopup {
         id: newPinPopup
         objectName: "newPinPopup"
-        onChosen: pin => overlay.admin.setPin(pin, overlay.replaceBroken)
+        onChosen: pin => overlay.admin.setPin(pin, overlay.admin.replaceBroken)
         onTouched: overlay.admin.touch()
     }
 }

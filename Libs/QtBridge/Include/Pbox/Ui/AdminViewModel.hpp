@@ -70,6 +70,10 @@ class AdminViewModel : public QObject
     /// Each a map of id, name and date.
     Q_PROPERTY(QVariantList events READ events NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QString currentEvent READ currentEvent NOTIFY settingsChanged FINAL)
+    /// The running event's name as saved, so the top bar holds still while the name is typed.
+    Q_PROPERTY(QString eventName READ eventName NOTIFY settingsChanged FINAL)
+    /// The admin's tick that lets the next save replace a broken box.json or event file. The lock clears it.
+    Q_PROPERTY(bool replaceBroken READ replaceBroken WRITE setReplaceBroken NOTIFY replaceBrokenChanged FINAL)
     Q_PROPERTY(Pbox::Ui::DeviceStatusModel *status READ status CONSTANT FINAL)
     Q_PROPERTY(QStringList logLines READ logLines NOTIFY logLinesChanged FINAL)
     /**
@@ -121,6 +125,9 @@ class AdminViewModel : public QObject
     AdminBoxModel *box();
     QVariantList events() const;
     QString currentEvent() const;
+    QString eventName() const;
+    bool replaceBroken() const;
+    void setReplaceBroken(bool replace);
     DeviceStatusModel *status();
     CollageEditorModel *collage();
     CameraPageModel *camera();
@@ -162,8 +169,14 @@ class AdminViewModel : public QObject
      * font into the event.
      */
     Q_INVOKABLE void importFile(const QUrl &file, int place);
-    /// Reads the log and the devices' rows again, such as the photos waiting for a storage target.
+    /// Reads the log lines again.
     Q_INVOKABLE void refreshLog();
+    /**
+     * Reads the devices' rows again, such as the photos waiting for a storage target.
+     *
+     * Some rows change without a report, like the event folder's, so the menu reads them while it is open.
+     */
+    Q_INVOKABLE void refreshStatus();
     /// Any touch in the menu keeps it open. It locks after the idle timeout without one.
     Q_INVOKABLE void touch();
     /// The message for one field, such as "sessions[0].name", or empty.
@@ -181,6 +194,7 @@ class AdminViewModel : public QObject
     void imported(const QString &relative_path, int place);
     void importFailed(const QString &message);
     void importingChanged();
+    void replaceBrokenChanged();
 
   private:
     /// What a change replaces once it completed.
@@ -249,6 +263,7 @@ class AdminViewModel : public QObject
     int wrong_pins_{0};
     std::chrono::steady_clock::time_point locked_until_{};
     bool importing_{false};
+    bool replace_broken_{false};
     DeviceHealth camera_health_{DeviceHealth::Connecting};
     QTimer lock_tick_;
     QTimer idle_;
