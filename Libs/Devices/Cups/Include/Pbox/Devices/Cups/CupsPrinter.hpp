@@ -93,6 +93,9 @@ class CupsPrinter final : public Printer
     // The last check's warnings, and the ones guests see, which only change after two checks agree.
     std::vector<GuestWarning> previous_warnings_;
     std::vector<GuestWarning> shown_warnings_;
+    // Health checks done, counted up to kChecksToSteady. A channel hears nothing before then.
+    static constexpr int kChecksToSteady = 2;
+    int checks_{0};
     std::atomic_bool shut_down_{false};
     // Asked on the printer thread between and during CUPS calls, so a shutdown does not wait for a slow printer.
     std::stop_source stop_;

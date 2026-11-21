@@ -245,7 +245,11 @@ void CupsPrinter::setHealthObserver(HealthObserver observer)
 WarningChannel CupsPrinter::useWarningChannel(WarningChannel channel)
 {
     const std::scoped_lock lock{health_mutex_};
-    channel.publish(shown_warnings_);
+    // Before two checks the set is empty only because nothing is known yet, so it must not clear inherited warnings.
+    if (checks_ >= kChecksToSteady)
+    {
+        channel.publish(shown_warnings_);
+    }
     return std::exchange(warning_channel_, std::move(channel));
 }
 
@@ -430,13 +434,19 @@ void CupsPrinter::report(PrinterState state)
     auto current = printerWarnings(state);
     auto steady = steadyWarnings(shown_warnings_, previous_warnings_, current);
     previous_warnings_ = std::move(current);
-    if (steady != shown_warnings_)
+    const bool changed_warnings = steady != shown_warnings_;
+    // The second check is the first that may show anything, so it also releases a channel that waited for it.
+    const bool steadied = checks_ < kChecksToSteady and ++checks_ == kChecksToSteady;
+    if (changed_warnings)
     {
         shown_warnings_ = std::move(steady);
         LOG_TRACE_L1(logger_cups_printer(),
                      "The printer '{}' shows {} warning(s) to guests",
                      withoutUserInfo(options_.destination),
                      shown_warnings_.size());
+    }
+    if (changed_warnings or steadied)
+    {
         warning_channel_.publish(shown_warnings_);
     }
     if (state == health_)

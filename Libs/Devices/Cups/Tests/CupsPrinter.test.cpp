@@ -187,14 +187,28 @@ TEST_CASE("a new warning channel hears the set at once", "[cups][printer][warnin
 {
     const Pbox::Testing::IppEvePrinter ipp;
     PrinterRig rig{{.destination = ipp.uri(), .health_interval = 100ms}};
-    std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
-    rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
-    REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
+    Heard first;
+    rig.printer.useWarningChannel(first.board.open());
+    // The first channel hears the set once two checks have run, so the printer is steady from here on.
+    REQUIRE(within(2s, [&] { return not first.all().empty(); }));
     Heard heard;
     rig.printer.useWarningChannel(heard.board.open());
     const auto delivered = heard.all();
     REQUIRE(delivered.size() == 1);
     REQUIRE(delivered.front().warnings == std::vector<Pbox::GuestWarning>{});
+}
+
+TEST_CASE("a new printer leaves an inherited channel alone until it has checked twice", "[cups][printer][warnings]")
+{
+    const Pbox::Testing::IppEvePrinter ipp;
+    PrinterRig rig{{.destination = ipp.uri(), .health_interval = 300ms}};
+    Heard heard;
+    rig.printer.useWarningChannel(heard.board.open());
+    // Only one check can have run, so the inherited warnings are not replaced by an empty set yet.
+    std::this_thread::sleep_for(150ms);
+    REQUIRE(heard.all().empty());
+    REQUIRE(within(2s, [&] { return not heard.all().empty(); }));
+    REQUIRE(heard.all().front().warnings == std::vector<Pbox::GuestWarning>{});
 }
 
 TEST_CASE("a closed channel hears nothing", "[cups][printer][warnings]")
@@ -222,6 +236,7 @@ TEST_CASE("handing over a channel returns the old one", "[cups][printer][warning
     PrinterRig rig{{.destination = ipp->uri(), .health_interval = 100ms}};
     Heard heard;
     REQUIRE_FALSE(rig.printer.useWarningChannel(heard.board.open()).open());
+    REQUIRE(within(2s, [&] { return not heard.all().empty(); }));
     const auto first = heard.all().front().channel;
     ipp.reset();
     REQUIRE(within(2s, [&] { return heard.lastIds() == std::vector<std::string>{"cups.problem"}; }));
