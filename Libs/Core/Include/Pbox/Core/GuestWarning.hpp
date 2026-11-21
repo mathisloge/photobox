@@ -36,6 +36,7 @@ struct WarningText
     std::string context;
     /// The German source text.
     std::string source;
+    /// The values for %1, %2 and so on. Numbers show in German format.
     std::vector<WarningValue> values{};
     /// The count for plural forms (%n), when the text has them.
     std::optional<std::int64_t> count{};
@@ -47,7 +48,9 @@ struct GuestWarning
 {
     /// Stable and unique, such as "cups.no-paper".
     std::string id;
+    /// Decides the order guests see the warnings in.
     WarningImportance importance{WarningImportance::Problem};
+    /// What guests read, in the German source language.
     WarningText text;
     bool operator==(const GuestWarning &) const = default;
 };

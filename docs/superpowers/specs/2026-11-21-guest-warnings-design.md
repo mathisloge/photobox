@@ -76,8 +76,9 @@ Revised during the implementation (2026-11-21), after Tasks 1 to 4. The first ve
   - It takes a device's channel back before it shuts that device down, and hands it to the new device. The last set stays while the devices change, as the storage warning does today, and the new device's first report replaces it. With no device of that kind afterwards, the channel is dropped and its warnings go.
   - The printer holds a channel only while the event has a session with a print mode other than off. Otherwise its channel is taken back and dropped. That decision is made after every new event or device change, because session edits apply without new devices.
   - The printer gate follows saved settings. It moves as soon as the admin saves, even while a session still runs on the old ones.
-  - A new storage publishes nothing before its first measurement, so the warning it inherits stays until it knows better.
+  - A new storage publishes nothing before its first measurement, and a new printer nothing before its second health check, so the warning they inherit stays until they know better.
   - A new warning device later needs one line in the box layer and no core change.
+  - Its library also joins the guest translation's SOURCE_TARGETS in Libs/GuestUi/CMakeLists.txt, so its texts can be translated.
 
 Approaches considered for the sources (the user chose A):
 
@@ -106,7 +107,7 @@ The modules mark their texts with a Qt-free macro that expands to the text, taki
 
 ### Guest screen
 
-`SpaceWarning.qml` becomes a generic warning strip that takes the list. It looks as it does today: one line, bottom edge, pulsing border, badge. With one warning it just shows it. With several it shows each for 5 s, most important first, and a small "1/2" beside the badge. The strip tracks the shown warning by its id:
+`SpaceWarning.qml` becomes a generic warning strip that takes the list. It looks as it does today: one line, bottom edge, pulsing border, badge. With one warning it just shows it. With several it shows each for 5 s, most important first, and a small "1/2" at the strip's right end. The strip tracks the shown warning by its id:
 
 - A warning with a new id starts the cycle again from the most important warning, with a fresh 5 s. A new problem gets seen soon.
 - A changed text under the same id, such as the free GB going down, updates in place. The place and the timer stay, so a filling disk never resets the cycle.
@@ -134,6 +135,7 @@ The modules mark their texts with a Qt-free macro that expands to the text, taki
 
 These were not asked of the user. They are the designer's calls.
 
+- The counter sits at the strip's right end, where it reads better than beside the badge.
 - Cycling shows each warning for 5 s with a "1/2" counter. A new warning restarts from the top, a changed text updates in place.
 - A device's last warnings stay while the devices change, as the storage warning does today.
 - The printer holds a warning channel only while a session prints, so an unplugged printer at an event without printing stays quiet. The box layer decides this, not the core.

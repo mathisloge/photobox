@@ -97,9 +97,8 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * being kept, their pages and the lights run on them. Devices that
  * detachDevices() handed back may be shut down at once.
  *
- * The storage reports its free space into the box. The box lets go of it on
- * the core before it hands the storage back and before its own scope
- * empties, so a storage that outlives the box never calls into it.
+ * Device warnings arrive through the channels openWarningChannel() hands out.
+ * shutdown() closes the board, so a device that publishes later does nothing.
  */
 class Photobox
 {

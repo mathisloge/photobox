@@ -30,10 +30,10 @@ qt_add_qml_module(
         ShotStatus.qml
         ShotsOverResult.qml
         ShotsTable.qml
-        WarningStrip.qml
         StepNumber.qml
         Theme.qml
         WaitingOverlay.qml
+        WarningStrip.qml
     RESOURCES
         Fonts/GreatVibes-Regular.ttf
     IMPORTS TARGET PhotoboxQtBridge TARGET PhotoboxAdminUi

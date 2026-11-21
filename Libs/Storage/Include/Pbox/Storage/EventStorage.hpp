@@ -71,7 +71,7 @@ using NamedTarget = std::pair<std::string, std::unique_ptr<StorageTarget>>;
  *
  * Everything runs on the storage thread, where file writes may block. It
  * measures the free space there as well, after every write and every
- * space_check, and tells its space observer when the shown value changed.
+ * space_check, and publishes its warning set into the channel it holds.
  */
 class EventStorage final : public PhotoStorage
 {

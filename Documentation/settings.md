@@ -58,7 +58,10 @@ The printer is set up once with CUPS's own tools. box.json only names it:
 | `options`     | CUPS options sent with every print. `lpoptions -p <name> -l` lists what the printer offers, such as paper sizes. |
 
 A printer that is off, out of paper or unreachable never stops the box, and
-the problem goes to the log. Behind a CUPS queue, CUPS keeps the prints until
+the problem goes to the log. While a session of the event prints, guests are
+also asked on screen to tell the staff when the printer has no paper or
+another problem. The storage strip works the same way, when the disk is almost
+full or photos are no longer saved. Behind a CUPS queue, CUPS keeps the prints until
 the printer is ready. An `ipp://` address has nothing in between, so prints
 sent while that printer is off are lost. Set up a CUPS queue for a printer
 that may be switched off during the event.

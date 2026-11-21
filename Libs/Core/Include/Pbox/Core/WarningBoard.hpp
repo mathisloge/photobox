@@ -20,7 +20,8 @@ struct WarningBoardState;
 /**
  * Hears that a channel published a set, or nothing once the channel is gone. Called on the publisher's thread.
  *
- * It runs under the board's lock, so it must only hand the news on and never publish or drop a channel itself.
+ * It runs under the board's lock, so it must only hand the news on. It must not publish, drop or open a channel,
+ * because that would take the lock again.
  */
 using WarningDelivery = std::move_only_function<void(std::uint64_t channel, std::optional<std::vector<GuestWarning>>)>;
 
@@ -76,6 +77,7 @@ class WarningChannel
 class WarningBoard
 {
   public:
+    /// The delivery hears every channel's sets for as long as the board is open.
     explicit WarningBoard(WarningDelivery delivery);
     WarningBoard(const WarningBoard &) = delete;
     WarningBoard &operator=(const WarningBoard &) = delete;
