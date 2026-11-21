@@ -166,6 +166,25 @@ TEST_CASE("a new PIN keeps the event's unsaved edits", "[admin]")
     REQUIRE(f.admin.eventFields()->countdown() == 7);
 }
 
+TEST_CASE("another event starts every draft from what is saved", "[admin]")
+{
+    AdminRig f;
+    auto &box = *f.admin.box();
+    box.setWifiEnabled(true);
+    box.setWifiSsid(QStringLiteral("Fest-WLAN"));
+    REQUIRE(box.networkSection()->changed());
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.name == "Hochzeit");
+    REQUIRE(box.wifiSsid().isEmpty());
+    for (auto *section :
+         {box.printerSection(), box.storageSection(), box.buzzerSection(), box.networkSection(), box.boxSection()})
+    {
+        INFO(section->label().toStdString());
+        REQUIRE_FALSE(section->changed());
+    }
+}
+
 TEST_CASE("a second change is refused while the first waits", "[admin]")
 {
     AdminRig f;

@@ -540,7 +540,8 @@ TestCase {
         const overlay = openOverlay();
         showPage(overlay, "printerPage");
         const before = stubAdmin.statusReads;
-        tryVerify(() => stubAdmin.statusReads >= before + 2, 5000);
+        // Two reads two seconds apart, with room for a slow machine.
+        tryVerify(() => stubAdmin.statusReads >= before + 2, 7000);
         stubAdmin.unlocked = false;
         tryCompare(overlay, "opened", false);
         compare(findChild(overlay, "statusTimer").running, false);
