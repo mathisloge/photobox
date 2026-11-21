@@ -584,7 +584,10 @@ void EventStorage::updateWarnings(std::optional<std::uint64_t> measured)
             {.id = "storage.saves-failing",
              .importance = WarningImportance::Critical,
              .text = PBOX_WARNING_TEXT("EventStorage",
-                                       "Fotos werden nicht mehr gespeichert. Bitte sagt dem Personal Bescheid.")});
+                                       "Fotos werden nicht mehr gespeichert. Bitte sagt dem Personal Bescheid."),
+             .staff_hint = PBOX_WARNING_TEXT("EventStorage",
+                                             "Den Speicher prüfen: Steckt der USB-Stick, ist er voll? Bis dahin "
+                                             "gehen neue Fotos verloren.")});
     }
     else if (measured.has_value() and *measured < kLowSpaceBytes)
     {
@@ -592,8 +595,12 @@ void EventStorage::updateWarnings(std::optional<std::uint64_t> measured)
         auto text =
             PBOX_WARNING_TEXT("EventStorage", "Speicher fast voll: noch %1 GB frei. Bitte sagt dem Personal Bescheid.");
         text.values.emplace_back(static_cast<double>(steps * kFreeSpaceStep) / 1e9);
-        warnings.push_back(
-            {.id = "storage.low-space", .importance = WarningImportance::Notice, .text = std::move(text)});
+        warnings.push_back({.id = "storage.low-space",
+                            .importance = WarningImportance::Notice,
+                            .text = std::move(text),
+                            .staff_hint = PBOX_WARNING_TEXT("EventStorage",
+                                                            "Bald Platz auf dem Speicher schaffen, sonst werden keine "
+                                                            "Fotos mehr gespeichert.")});
     }
     const std::scoped_lock lock{warning_mutex_};
     if (warnings_ == warnings)

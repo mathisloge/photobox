@@ -48,7 +48,11 @@ class DeviceStatusBoard
      */
     void setObserver(std::move_only_function<void()> changed);
 
-    /// The camera's health is the box's to know, so the controller passes it on from the box's state.
+    /**
+     * The camera's health is the box's to know, so the controller passes it on from the box's state.
+     *
+     * In Error the camera row's detail says how to bring it back, otherwise the detail is empty.
+     */
     void setCameraHealth(DeviceHealth health);
 
     /// Lists the rows of these devices and follows their health. Runs where the devices are built.

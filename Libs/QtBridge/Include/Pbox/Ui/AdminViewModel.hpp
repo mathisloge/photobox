@@ -81,6 +81,8 @@ class AdminViewModel : public SectionHost
     /// The admin's tick that lets the next save replace a broken box.json or event file. The lock clears it.
     Q_PROPERTY(bool replaceBroken READ replaceBroken WRITE setReplaceBroken NOTIFY replaceBrokenChanged FINAL)
     Q_PROPERTY(Pbox::Ui::DeviceStatusModel *status READ status CONSTANT FINAL)
+    /// What the guests see as warnings right now, each a map of id, text and hint (empty without one).
+    Q_PROPERTY(QVariantList guestWarnings READ guestWarnings NOTIFY guestWarningsChanged FINAL)
     Q_PROPERTY(QStringList logLines READ logLines NOTIFY logLinesChanged FINAL)
     /**
      * Each a map of file, line (0 when unknown), field and message.
@@ -149,6 +151,7 @@ class AdminViewModel : public SectionHost
     DeviceStatusModel *status();
     CollageEditorModel *collage();
     CameraPageModel *camera();
+    QVariantList guestWarnings() const;
     QStringList logLines() const;
     QVariantList problems() const;
     QVariantMap fieldProblems() const;
@@ -232,6 +235,7 @@ class AdminViewModel : public SectionHost
     void lockedSecondsChanged();
     void waitingForGuestsChanged();
     void logLinesChanged();
+    void guestWarningsChanged();
     void problemsChanged();
     /// The copy is in place. The path is relative to the event folder for a template, or to the data folder.
     void imported(const QString &relative_path, int place);
@@ -297,6 +301,7 @@ class AdminViewModel : public SectionHost
     void updateCameraHold();
     void followCamera(DeviceHealth health);
     void setPaused(bool paused);
+    void followWarnings(const std::vector<GuestWarning> &warnings);
 
     BoxController &controller_;
     Clock clock_;
@@ -309,6 +314,7 @@ class AdminViewModel : public SectionHost
     CollageEditorModel collage_;
     DeviceStatusModel status_;
     QStringList log_lines_;
+    QVariantList guest_warnings_;
     // The last change's problems. The saved files' own are in saved_.
     std::vector<SettingsProblem> problems_;
     QVariantList shown_problems_;

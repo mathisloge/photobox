@@ -199,6 +199,16 @@ TEST_CASE("the camera row stays through a rebuild", "[box][status]")
     REQUIRE(board.rows().front().health == DeviceHealth::Error);
 }
 
+TEST_CASE("a camera in error says how to bring it back", "[box][status]")
+{
+    Pbox::DeviceStatusBoard board;
+    REQUIRE(board.rows().front().detail.empty());
+    board.setCameraHealth(DeviceHealth::Error);
+    REQUIRE(board.rows().front().detail == "Kamera aus- und wieder einschalten. Die Box findet sie danach von selbst.");
+    board.setCameraHealth(DeviceHealth::Ok);
+    REQUIRE(board.rows().front().detail.empty());
+}
+
 // With the rows' lock held around the observer, this test would hang.
 TEST_CASE("the observer may read the rows", "[box][status]")
 {

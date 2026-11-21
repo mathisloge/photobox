@@ -15,4 +15,7 @@ namespace Pbox::Ui
  * German, with a decimal comma and one decimal, whatever the system locale.
  */
 QString warningText(const GuestWarning &warning);
+
+/// The same for a single text, such as a warning's staff hint.
+QString warningText(const WarningText &text);
 } // namespace Pbox::Ui

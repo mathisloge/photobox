@@ -245,6 +245,8 @@ QtObject {
         property var errorKinds: []
     }
     property var logLines: []
+    property var guestWarnings: []
+    property int logReads: 0
     property int touches: 0
     property int applies: 0
     property int statusReads: 0
@@ -285,7 +287,9 @@ QtObject {
         return "";
     }
     function discard() {}
-    function refreshLog() {}
+    function refreshLog() {
+        logReads += 1;
+    }
     function refreshStatus() {
         statusReads += 1;
     }

@@ -68,10 +68,12 @@ std::vector<GuestWarning> printerWarnings(const PrinterState &state)
     std::vector<GuestWarning> warnings;
     if (state.out_of_paper)
     {
-        warnings.push_back({.id = "cups.no-paper",
-                            .importance = WarningImportance::Problem,
-                            .text = PBOX_WARNING_TEXT(
-                                "CupsPrinter", "Der Drucker hat kein Papier mehr. Bitte sagt dem Personal Bescheid.")});
+        warnings.push_back(
+            {.id = "cups.no-paper",
+             .importance = WarningImportance::Problem,
+             .text = PBOX_WARNING_TEXT("CupsPrinter",
+                                       "Der Drucker hat kein Papier mehr. Bitte sagt dem Personal Bescheid."),
+             .staff_hint = PBOX_WARNING_TEXT("CupsPrinter", "Papier einlegen. Die Drucke kommen danach von selbst.")});
     }
     if (state.other_problem)
     {
@@ -79,7 +81,10 @@ std::vector<GuestWarning> printerWarnings(const PrinterState &state)
             {.id = "cups.problem",
              .importance = WarningImportance::Problem,
              .text = PBOX_WARNING_TEXT("CupsPrinter",
-                                       "Der Drucker hat ein technisches Problem. Bitte sagt dem Personal Bescheid.")});
+                                       "Der Drucker hat ein technisches Problem. Bitte sagt dem Personal Bescheid."),
+             .staff_hint = PBOX_WARNING_TEXT("CupsPrinter",
+                                             "Den Drucker prüfen: eingeschaltet, Kabel fest, Klappe zu. Die Drucke "
+                                             "kommen danach von selbst.")});
     }
     return warnings;
 }

@@ -756,6 +756,10 @@ TEST_CASE("low space raises a notice with the free space", "[storage][warnings]"
     REQUIRE(heard_set.front().importance == Pbox::WarningImportance::Notice);
     REQUIRE(heard_set.front().text.context == "EventStorage");
     REQUIRE(heard_set.front().text.values == std::vector<Pbox::WarningValue>{1.4});
+    REQUIRE(heard_set.front().staff_hint ==
+            Pbox::WarningText{.context = "EventStorage",
+                              .source = "Bald Platz auf dem Speicher schaffen, sonst werden keine Fotos mehr "
+                                        "gespeichert."});
 }
 
 TEST_CASE("failing saves raise only their warning", "[storage][warnings]")
@@ -772,6 +776,10 @@ TEST_CASE("failing saves raise only their warning", "[storage][warnings]")
     REQUIRE(heard.last().size() == 1);
     REQUIRE(heard.last().front().id == "storage.saves-failing");
     REQUIRE(heard.last().front().importance == Pbox::WarningImportance::Critical);
+    REQUIRE(heard.last().front().staff_hint ==
+            Pbox::WarningText{.context = "EventStorage",
+                              .source = "Den Speicher prüfen: Steckt der USB-Stick, ist er voll? Bis dahin gehen "
+                                        "neue Fotos verloren."});
 }
 
 TEST_CASE("a low-space warning goes once space is back", "[storage][warnings]")

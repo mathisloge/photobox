@@ -28,6 +28,7 @@ qt_add_qml_module(
         FilePickButton.qml
         LeaveDialog.qml
         LockScreen.qml
+        LogView.qml
         LookPage.qml
         NewPinPopup.qml
         PhotoboxStyle.qml

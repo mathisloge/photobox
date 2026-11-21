@@ -548,7 +548,7 @@ TEST_CASE("the status follows the devices", "[admin]")
     REQUIRE(status.rowCount() == 2);
     f.rig.fakes.built.front().printer->setHealth(Pbox::DeviceHealth::Error);
     f.settle();
-    REQUIRE(status.data(status.index(1), Pbox::Ui::DeviceStatusModel::HealthRole).toInt() == 2);
+    REQUIRE(status.data(status.index(0), Pbox::Ui::DeviceStatusModel::HealthRole).toInt() == 2);
 }
 
 TEST_CASE("the status names the kinds in error", "[admin]")
@@ -568,6 +568,47 @@ TEST_CASE("the status names the kinds in error", "[admin]")
     f.settle();
     REQUIRE(status.errorKinds().isEmpty());
     REQUIRE(changed.count() == 2);
+}
+
+TEST_CASE("the guest warnings reach the status with their hints", "[admin]")
+{
+    AdminRig f;
+    REQUIRE(f.admin.guestWarnings().isEmpty());
+    QSignalSpy changed{&f.admin, &AdminViewModel::guestWarningsChanged};
+    const Pbox::GuestWarning warning{
+        .id = "storage.saves-failing",
+        .importance = Pbox::WarningImportance::Critical,
+        .text =
+            PBOX_WARNING_TEXT("EventStorage", "Fotos werden nicht mehr gespeichert. Bitte sagt dem Personal Bescheid."),
+        .staff_hint = PBOX_WARNING_TEXT("EventStorage",
+                                        "Den Speicher prüfen: Steckt der USB-Stick, ist er voll? Bis dahin gehen "
+                                        "neue Fotos verloren.")};
+    f.rig.fakes.built.back().storage->setWarnings({warning});
+    f.settle();
+    const auto shown = f.admin.guestWarnings();
+    REQUIRE(shown.size() == 1);
+    const auto entry = shown.front().toMap();
+    REQUIRE(entry.value("id") == "storage.saves-failing");
+    REQUIRE(entry.value("text") == "Fotos werden nicht mehr gespeichert. Bitte sagt dem Personal Bescheid.");
+    REQUIRE(entry.value("hint") ==
+            "Den Speicher prüfen: Steckt der USB-Stick, ist er voll? Bis dahin gehen neue Fotos verloren.");
+    REQUIRE(changed.count() == 1);
+    // The same set again says nothing new.
+    f.rig.fakes.built.back().storage->setWarnings({warning});
+    f.settle();
+    REQUIRE(changed.count() == 1);
+}
+
+TEST_CASE("rows in error come first", "[admin]")
+{
+    AdminRig f;
+    const auto &status = *f.admin.status();
+    f.rig.fakes.built.back().printer->setHealth(Pbox::DeviceHealth::Error);
+    f.settle();
+    REQUIRE(status.data(status.index(0), Pbox::Ui::DeviceStatusModel::KindRole).toInt() ==
+            static_cast<int>(Pbox::DeviceKind::Printer));
+    REQUIRE(status.data(status.index(1), Pbox::Ui::DeviceStatusModel::KindRole).toInt() ==
+            static_cast<int>(Pbox::DeviceKind::Camera));
 }
 
 TEST_CASE("the top bar names the saved event", "[admin]")
@@ -919,6 +960,7 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
                              "camera",
                              "box",
                              "status",
+                             "guestWarnings",
                              "sessions",
                              "importing",
                              "stickFolder",

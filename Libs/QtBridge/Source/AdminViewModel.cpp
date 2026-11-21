@@ -14,11 +14,13 @@
 #include <iterator>
 #include <optional>
 #include <ranges>
+#include <string>
 #include <utility>
 #include <Pbox/Logging/LogBuffer.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <boost/scope/scope_exit.hpp>
 #include "ProblemMaps.hpp"
+#include "WarningText.hpp"
 
 DEFINE_LOGGER(admin);
 
@@ -126,9 +128,10 @@ AdminViewModel::AdminViewModel(BoxController &controller,
         dispatcher.post([this] { status_.setRows(controller_.deviceStatus().rows()); });
     });
     controller_.photobox().addObserver([dispatcher = dispatcher_, this](const GuestState &state) {
-        dispatcher.post([this, paused = state.paused, health = state.camera_health] {
+        dispatcher.post([this, paused = state.paused, health = state.camera_health, warnings = state.warnings] {
             setPaused(paused);
             followCamera(health);
+            followWarnings(warnings);
         });
     });
     // Problems point at rows by their place, so moving or removing a session makes them wrong.
@@ -275,6 +278,11 @@ void AdminViewModel::setReplaceBroken(bool replace)
 DeviceStatusModel *AdminViewModel::status()
 {
     return &status_;
+}
+
+QVariantList AdminViewModel::guestWarnings() const
+{
+    return guest_warnings_;
 }
 
 QStringList AdminViewModel::logLines() const
@@ -1045,6 +1053,27 @@ void AdminViewModel::followCamera(DeviceHealth health)
 void AdminViewModel::updateCameraHold()
 {
     camera_.setHeld(busy_ or not unlocked_);
+}
+
+void AdminViewModel::followWarnings(const std::vector<GuestWarning> &warnings)
+{
+    QVariantList shown;
+    std::string named;
+    for (const auto &warning : warnings)
+    {
+        shown.append(QVariantMap{
+            {QStringLiteral("id"), QString::fromStdString(warning.id)},
+            {QStringLiteral("text"), warningText(warning)},
+            {QStringLiteral("hint"), warning.staff_hint.has_value() ? warningText(*warning.staff_hint) : QString{}}});
+        named += named.empty() ? warning.id : ", " + warning.id;
+    }
+    if (shown == guest_warnings_)
+    {
+        return;
+    }
+    guest_warnings_ = std::move(shown);
+    LOG_TRACE_L1(logger_admin(), "The guests now see [{}]", named);
+    Q_EMIT guestWarningsChanged();
 }
 
 void AdminViewModel::setPaused(bool paused)

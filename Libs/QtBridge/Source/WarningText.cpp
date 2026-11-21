@@ -41,7 +41,11 @@ QString formatted(const WarningValue &value)
 
 QString warningText(const GuestWarning &warning)
 {
-    const auto &text = warning.text;
+    return warningText(warning.text);
+}
+
+QString warningText(const WarningText &text)
+{
     const int count = text.count.has_value() ? static_cast<int>(*text.count) : -1;
     const QString source = QCoreApplication::translate(text.context.c_str(), text.source.c_str(), nullptr, count);
 

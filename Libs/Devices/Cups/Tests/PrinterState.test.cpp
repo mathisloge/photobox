@@ -101,9 +101,22 @@ TEST_CASE("each flag has its warning", "[cups][state]")
         .importance = WarningImportance::Problem,
         .text = {.context = "CupsPrinter",
                  .source = "Der Drucker hat ein technisches Problem. Bitte sagt dem Personal Bescheid."}};
-    REQUIRE(printerWarnings(flagged(true, false)) == std::vector{paper});
-    REQUIRE(printerWarnings(flagged(false, true)) == std::vector{problem});
-    REQUIRE(printerWarnings(flagged(true, true)) == std::vector{paper, problem});
+    const auto only_paper = printerWarnings(flagged(true, false));
+    const auto only_problem = printerWarnings(flagged(false, true));
+    REQUIRE(only_paper.size() == 1);
+    REQUIRE(only_problem.size() == 1);
+    REQUIRE(only_paper.front().id == paper.id);
+    REQUIRE(only_paper.front().text == paper.text);
+    REQUIRE(only_problem.front().id == problem.id);
+    REQUIRE(only_problem.front().text == problem.text);
+    REQUIRE(
+        only_paper.front().staff_hint ==
+        Pbox::WarningText{.context = "CupsPrinter", .source = "Papier einlegen. Die Drucke kommen danach von selbst."});
+    REQUIRE(only_problem.front().staff_hint ==
+            Pbox::WarningText{.context = "CupsPrinter",
+                              .source = "Den Drucker prüfen: eingeschaltet, Kabel fest, Klappe zu. Die Drucke "
+                                        "kommen danach von selbst."});
+    REQUIRE(printerWarnings(flagged(true, true)).size() == 2);
     REQUIRE(printerWarnings(flagged(false, false)).empty());
 }
 

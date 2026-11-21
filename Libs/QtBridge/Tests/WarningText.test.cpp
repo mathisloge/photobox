@@ -35,6 +35,12 @@ TEST_CASE("a warning reads as its German source", "[qt][warning]")
             QStringLiteral("Der Drucker hat kein Papier mehr. Bitte sagt dem Personal Bescheid."));
 }
 
+TEST_CASE("a staff hint reads as its German source", "[qt][warning]")
+{
+    const auto hint = PBOX_WARNING_TEXT("CupsPrinter", "Papier einlegen. Die Drucke kommen danach von selbst.");
+    REQUIRE(warningText(hint) == QStringLiteral("Papier einlegen. Die Drucke kommen danach von selbst."));
+}
+
 TEST_CASE("values fill the placeholders", "[qt][warning]")
 {
     REQUIRE(warningText(lowSpace(1.4)) ==

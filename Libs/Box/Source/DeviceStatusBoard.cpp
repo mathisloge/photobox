@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <string>
 #include <utility>
 #include "Pbox/Box/Devices.hpp"
 
@@ -74,11 +75,16 @@ void DeviceStatusBoard::setCameraHealth(DeviceHealth health)
 {
     {
         const std::scoped_lock lock{rows_mutex_};
-        if (rows_.front().health == health)
+        // A camera in Error tells the staff what to do, because it comes back by itself once it is on again.
+        const std::string detail = health == DeviceHealth::Error
+                                       ? "Kamera aus- und wieder einschalten. Die Box findet sie danach von selbst."
+                                       : "";
+        if (rows_.front().health == health and rows_.front().detail == detail)
         {
             return;
         }
         rows_.front().health = health;
+        rows_.front().detail = detail;
     }
     changed();
 }

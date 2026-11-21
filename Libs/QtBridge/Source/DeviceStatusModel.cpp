@@ -50,6 +50,8 @@ bool sameDevices(const std::vector<DeviceStatus> &a, const std::vector<DeviceSta
 
 void DeviceStatusModel::setRows(std::vector<DeviceStatus> rows)
 {
+    // What needs the staff's eyes comes first, and the board's order stays within each group.
+    std::ranges::stable_partition(rows, [](const DeviceStatus &row) { return row.health == DeviceHealth::Error; });
     replaceRows(std::move(rows));
     QVariantMap health;
     QVariantMap waiting;

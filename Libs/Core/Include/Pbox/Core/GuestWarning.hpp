@@ -52,6 +52,8 @@ struct GuestWarning
     WarningImportance importance{WarningImportance::Problem};
     /// What guests read, in the German source language.
     WarningText text;
+    /// What the staff can do about it, shown on the admin's status page. Optional.
+    std::optional<WarningText> staff_hint{};
     bool operator==(const GuestWarning &) const = default;
 };
 } // namespace Pbox

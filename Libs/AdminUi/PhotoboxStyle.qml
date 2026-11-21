@@ -20,7 +20,7 @@ Style {
     readonly property int dotType: 1
     // The mark next to a field caption whose value was edited and not saved yet.
     readonly property int changedMarkType: 2
-    // A session's card in the list, which opens the session's page.
+    // A card on a page, such as a session in the list, a guest warning or a device on the status page.
     readonly property int cardType: 3
     readonly property color sheet: Qt.lighter(paper, 1.06)
     readonly property color line: Qt.alpha(ink, 0.25)
