@@ -10,20 +10,28 @@
 #include <vector>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
+#include "AdminSection.hpp"
+#include "SessionSections.hpp"
 
 namespace Pbox::Ui
 {
 /**
  * The sessions the admin edits, as a copy of the event's.
  *
- * Nothing here is saved until the admin applies the event, so editing is
- * free to go back and forth.
+ * Nothing here is saved until a section saves it. The list section saves
+ * which sessions there are and their order, the session section saves one
+ * session's fields. AdminViewModel::apply() still takes all of it. Lives on
+ * the GUI thread.
  */
 class AdminSessionModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Provided by AdminViewModel")
+    /// What the Sessions page saves and discards while its list shows: the members and their order.
+    Q_PROPERTY(Pbox::Ui::AdminSection *listSection READ listSection CONSTANT FINAL)
+    /// What a session's page saves and discards: the fields of the session its sessionId names.
+    Q_PROPERTY(Pbox::Ui::AdminSection *sessionSection READ sessionSection CONSTANT FINAL)
 
   public:
     enum Role
@@ -48,9 +56,29 @@ class AdminSessionModel : public QAbstractListModel
         AvailableSlotsRole,
     };
 
-    using QAbstractListModel::QAbstractListModel;
+    /**
+     * @param host The menu that saves the sections. It may still be under construction.
+     * @param parent The usual QObject parent.
+     */
+    explicit AdminSessionModel(SectionHost &host, QObject *parent = nullptr);
+    AdminSessionModel(const AdminSessionModel &) = delete;
+    AdminSessionModel &operator=(const AdminSessionModel &) = delete;
+    AdminSessionModel(AdminSessionModel &&) = delete;
+    AdminSessionModel &operator=(AdminSessionModel &&) = delete;
+    ~AdminSessionModel() override = default;
+
+    SessionListSection *listSection();
+    SessionSection *sessionSection();
 
     void setSessions(std::vector<SessionSettings> sessions);
+    /**
+     * Takes the saved members and their order. Each session that remains keeps its draft fields.
+     *
+     * A session only drafted goes, and one removed comes back as saved.
+     */
+    void resetOrder(const std::vector<SessionSettings> &saved);
+    /// Brings back one session's saved fields, found by its id. The other rows stay as they are.
+    void resetSession(const SessionSettings &saved);
     const std::vector<SessionSettings> &sessions() const noexcept;
 
     /// A single-photo session with the first free id "session-<n>".
@@ -70,9 +98,16 @@ class AdminSessionModel : public QAbstractListModel
     Qt::ItemFlags flags(const QModelIndex &index) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+  Q_SIGNALS:
+    /// A section read its part of the draft again, after a save that changed the file or a discard.
+    void reloaded();
+
   private:
     std::vector<SessionSettings> sessions_;
     // By session id, so the lists stay with their sessions when rows move.
     std::map<std::string, std::vector<std::string>> available_slots_;
+    // After the draft they read.
+    SessionListSection list_section_;
+    SessionSection session_section_;
 };
 } // namespace Pbox::Ui

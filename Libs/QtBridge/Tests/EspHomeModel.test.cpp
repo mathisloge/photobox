@@ -163,7 +163,8 @@ TEST_CASE("discarding brings a removed buzzer back", "[admin][esphome]")
 
 TEST_CASE("the sessions that use a buzzer are named", "[admin][esphome]")
 {
-    AdminSessionModel sessions;
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
     sessions.setSessions({{.id = "a", .name = "Foto", .triggers = {"buzzer-1"}},
                           {.id = "b", .name = "GIF", .triggers = {"buzzer-2"}},
                           {.id = "c", .name = "Mix", .triggers = {"buzzer-2", "buzzer-1"}}});
@@ -203,7 +204,8 @@ TEST_CASE("a trigger's problem goes when the session's buzzers change", "[admin]
 // The page writes a JavaScript list through the delegate's model object, which is not what the C++ tests hand over.
 TEST_CASE("a session's buzzers written from QML arrive as ids", "[admin][esphome]")
 {
-    AdminSessionModel sessions;
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
     sessions.setSessions({{.id = "single", .name = "Einzelfoto"}});
     QQmlEngine engine;
     QQmlComponent component{&engine};
@@ -219,7 +221,7 @@ TEST_CASE("a session's buzzers written from QML arrive as ids", "[admin][esphome
                       {});
     INFO(component.errorString().toStdString());
     const std::unique_ptr<QObject> root{
-        component.createWithInitialProperties({{"model", QVariant::fromValue(&sessions)}})};
+        component.createWithInitialProperties({{"model", QVariant::fromValue(f.admin.sessions())}})};
     REQUIRE(root != nullptr);
     REQUIRE(sessions.sessions().front().triggers == std::vector<std::string>{"buzzer-1", "buzzer-2"});
 }
@@ -227,7 +229,8 @@ TEST_CASE("a session's buzzers written from QML arrive as ids", "[admin][esphome
 // The pages read the role as a list, count it and see it change, which a stub model cannot show.
 TEST_CASE("a delegate reads a session's buzzers as a list", "[admin][esphome]")
 {
-    AdminSessionModel sessions;
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
     sessions.setSessions({{.id = "single", .name = "Einzelfoto", .triggers = {"buzzer-1", "buzzer-2"}}});
     QQmlEngine engine;
     QQmlComponent component{&engine};
@@ -248,7 +251,7 @@ TEST_CASE("a delegate reads a session's buzzers as a list", "[admin][esphome]")
                       {});
     INFO(component.errorString().toStdString());
     const std::unique_ptr<QObject> root{
-        component.createWithInitialProperties({{"model", QVariant::fromValue(&sessions)}})};
+        component.createWithInitialProperties({{"model", QVariant::fromValue(f.admin.sessions())}})};
     REQUIRE(root != nullptr);
     const auto *row = root->property("object").value<QObject *>();
     REQUIRE(row != nullptr);

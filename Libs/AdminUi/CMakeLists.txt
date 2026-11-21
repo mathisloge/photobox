@@ -37,6 +37,8 @@ qt_add_qml_module(
         RemoveBuzzerDialog.qml
         RemoveTargetDialog.qml
         SaveBar.qml
+        SessionCard.qml
+        SessionPage.qml
         SessionsPage.qml
         StatusPage.qml
         StoragePage.qml

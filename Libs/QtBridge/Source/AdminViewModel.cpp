@@ -88,8 +88,8 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , controller_{controller}
     , clock_{std::move(clock)}
     , dispatcher_{this}
-    , event_{*this, this} // Its sections only connect to this host while it is built, as the box's do.
-    , sessions_{this}
+    , event_{*this, this}    // Its sections only connect to this host while it is built, as the box's do.
+    , sessions_{*this, this} // Its sections only connect to this host while it is built.
     , box_{controller.adminRequests(), controller.deviceStatus(), *this, this}
     , camera_{controller.cameraSettings(), this}
     , collage_{controller.adminRequests(), sessions_, this}
@@ -100,6 +100,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     connect(this, &AdminViewModel::unlockedChanged, this, &AdminViewModel::updateCameraHold);
     updateCameraHold();
     connect(&collage_, &CollageEditorModel::touched, this, &AdminViewModel::touch);
+    // What the collage editor said about the sessions is over once a section read them again, and so is a preview
+    // on its way.
+    connect(&sessions_, &AdminSessionModel::reloaded, &collage_, &CollageEditorModel::forgetAnswers);
     connect(this, &AdminViewModel::unlockedChanged, &collage_, [this] { collage_.setLocked(not unlocked_); });
     collage_.setLocked(not unlocked_);
     // Editing a device page counts as a touch, like editing the event.
@@ -810,6 +813,11 @@ GuiTask<void> AdminViewModel::finishSave(QPointer<AdminSection> section,
 
 void AdminViewModel::forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong)
 {
+    // The open page's last save names rows the same way.
+    if (open_section_ != nullptr)
+    {
+        open_section_->forgetProblemsWhere(wrong);
+    }
     if (std::erase_if(saved_.problems, wrong) + std::erase_if(problems_, wrong) > 0)
     {
         problemsUpdated();

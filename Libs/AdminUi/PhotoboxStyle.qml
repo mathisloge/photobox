@@ -20,6 +20,8 @@ Style {
     readonly property int dotType: 1
     // The mark next to a field caption whose value was edited and not saved yet.
     readonly property int changedMarkType: 2
+    // A session's card in the list, which opens the session's page.
+    readonly property int cardType: 3
     readonly property color sheet: Qt.lighter(paper, 1.06)
     readonly property color line: Qt.alpha(ink, 0.25)
 
@@ -154,6 +156,14 @@ Style {
         }
     }
 
+    CustomControl {
+        controlType: style.cardType
+        background {
+            radius: 14
+            border.width: 2
+        }
+    }
+
     light: Theme {
         applicationWindow.background.color: style.paper
         pane.background.color: style.paper
@@ -193,6 +203,8 @@ Style {
             button.background.border.color: style.alarm
             button.text.color: style.alarm
             label.text.color: style.alarm
+            checkBox.text.color: style.alarm
+            checkBox.indicator.border.color: style.alarm
         }
         CustomControl {
             controlType: style.dotType
@@ -201,6 +213,12 @@ Style {
         CustomControl {
             controlType: style.changedMarkType
             background.color: style.accent
+        }
+        CustomControl {
+            controlType: style.cardType
+            background.color: style.sheet
+            background.border.color: style.line
+            pressed.background.color: Qt.darker(style.sheet, 1.1)
         }
         itemDelegate {
             background.color: "transparent"

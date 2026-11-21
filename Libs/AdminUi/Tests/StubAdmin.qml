@@ -168,7 +168,11 @@ QtObject {
             property var changedFields: []
             property var problems: []
             property var fieldProblems: ({})
-            function apply() {}
+            // The real host saves with the tick the menu holds.
+            function apply() {
+                stub.applies += 1;
+                stub.appliedWith = stub.replaceBroken;
+            }
             function discard() {
                 changed = false;
             }
@@ -193,6 +197,33 @@ QtObject {
     property string newEventNameProblem: ""
     property string switchedTo: ""
     property ListModel sessions: ListModel {
+        property QtObject listSection: QtObject {
+            property string label: "Sessions"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
+        property QtObject sessionSection: QtObject {
+            property string sessionId: ""
+            property string label: "Session"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
         function sessionsUsing(buzzerId) {
             return [];
         }

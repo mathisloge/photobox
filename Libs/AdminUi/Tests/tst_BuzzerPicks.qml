@@ -92,4 +92,16 @@ TestCase {
         stubSession.triggers = [];
         tryCompare(box(picks, "buzzer-1"), "checked", false);
     }
+
+    // The box lost the buzzer, so the pick says so until it is taken out on the session's page.
+    function test_a_missing_buzzer_says_so() {
+        stubSession.triggers = ["buzzer-9"];
+        const picks = createTemporaryObject(picksComponent, testCase);
+        const missing = box(picks, "buzzer-9");
+        compare(missing.text, "buzzer-9 (fehlt)");
+        compare(missing.checked, true);
+        compare(Array.from(missing.StyleVariation.variations), ["danger"]);
+        compare(box(picks, "buzzer-1").text, "buzzer-1");
+        compare(Array.from(box(picks, "buzzer-1").StyleVariation.variations), []);
+    }
 }

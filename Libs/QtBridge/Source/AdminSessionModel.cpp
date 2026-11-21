@@ -6,8 +6,10 @@
 #include <QColor>
 #include <QStringList>
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <utility>
+#include <vector>
 
 namespace Pbox::Ui
 {
@@ -51,6 +53,25 @@ PrintMode printModeFrom(int value)
 }
 } // namespace
 
+AdminSessionModel::AdminSessionModel(SectionHost &host, QObject *parent)
+    : QAbstractListModel{parent}
+    , list_section_{*this, host, this}
+    , session_section_{*this, host, this}
+{
+    connect(&list_section_, &AdminSection::reloaded, this, &AdminSessionModel::reloaded);
+    connect(&session_section_, &AdminSection::reloaded, this, &AdminSessionModel::reloaded);
+}
+
+SessionListSection *AdminSessionModel::listSection()
+{
+    return &list_section_;
+}
+
+SessionSection *AdminSessionModel::sessionSection()
+{
+    return &session_section_;
+}
+
 void AdminSessionModel::setSessions(std::vector<SessionSettings> sessions)
 {
     beginResetModel();
@@ -58,6 +79,50 @@ void AdminSessionModel::setSessions(std::vector<SessionSettings> sessions)
     // A template may have changed on the way, so it is read again when the editor shows.
     available_slots_.clear();
     endResetModel();
+}
+
+void AdminSessionModel::resetOrder(const std::vector<SessionSettings> &saved)
+{
+    std::vector<SessionSettings> next;
+    next.reserve(saved.size());
+    for (const auto &session : saved)
+    {
+        const int row = rowOf(session.id);
+        next.push_back(row >= 0 ? sessions_[static_cast<std::size_t>(row)] : session);
+    }
+    // After a save the order is already the saved one, and the editors keep their rows.
+    if (next == sessions_)
+    {
+        return;
+    }
+    beginResetModel();
+    // The kept sessions keep their templates, so what was read from them still holds.
+    std::erase_if(available_slots_, [&next](const auto &known) {
+        return std::ranges::find(next, known.first, &SessionSettings::id) == next.end();
+    });
+    sessions_ = std::move(next);
+    endResetModel();
+}
+
+void AdminSessionModel::resetSession(const SessionSettings &saved)
+{
+    const int row = rowOf(saved.id);
+    if (row < 0)
+    {
+        return;
+    }
+    auto &session = sessions_[static_cast<std::size_t>(row)];
+    const auto templateOf = [](const SessionSettings &s) {
+        return s.collage.has_value() ? s.collage->template_file : std::filesystem::path{};
+    };
+    // The slots on offer were read from the template, so they go with another one.
+    if (templateOf(session) != templateOf(saved))
+    {
+        available_slots_.erase(session.id);
+    }
+    session = saved;
+    const auto changed = index(row);
+    Q_EMIT dataChanged(changed, changed);
 }
 
 const std::vector<SessionSettings> &AdminSessionModel::sessions() const noexcept

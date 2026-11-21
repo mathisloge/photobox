@@ -21,6 +21,7 @@ TestCase {
         id: stubAdmin
         // What every page reads.
         property bool busy: false
+        property bool waitingForGuests: false
         property var problems: []
         property QtObject status: QtObject {
             property var errorKinds: []
@@ -28,6 +29,7 @@ TestCase {
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false
+        property string currentEvent: "fest"
         signal imported(string relative_path, int place)
         signal importFailed(string message)
         function importFile(file, place) {}
@@ -44,8 +46,35 @@ TestCase {
             property var buzzerIds: ["buzzer-1", "buzzer-2"]
         }
         property ListModel sessions: ListModel {
+            // A list of buzzer ids stays a list, as the real model's role does.
+            dynamicRoles: true
+
+            property QtObject listSection: QtObject {
+                property string label: "Sessions"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
+            property QtObject sessionSection: QtObject {
+                property string sessionId: ""
+                property string label: "Session"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
+
             function session(id, name) {
-                return { sessionId: id, name: name, color: "#c2185b", printMode: 1, maxCopies: 3, isCollage: false, templateFile: "" };
+                return { sessionId: id, name: name, color: "#c2185b", printMode: 1, maxCopies: 3, isCollage: false, templateFile: "", triggers: [], slots: [], availableSlots: [], captureMode: 0 };
             }
             function add() {
                 append(session("session-1", "Neue Session"));
@@ -62,110 +91,213 @@ TestCase {
         }
     }
 
+    // Stands in for the menu. It counts the guarded ways out and lets them go unless the test holds them.
+    QtObject {
+        id: stubMenu
+        property int guards: 0
+        property bool allows: true
+        function guard(action) {
+            guards += 1;
+            if (allows)
+                action();
+        }
+    }
+
     Component {
         id: pageComponent
         SessionsPage {
             width: 900
             height: 600
             admin: stubAdmin
+            menu: stubMenu
         }
     }
 
     function init() {
         stubAdmin.fieldProblems = {};
+        stubAdmin.problems = [];
+        stubAdmin.currentEvent = "fest";
+        stubAdmin.box.buzzerIds = ["buzzer-1", "buzzer-2"];
+        stubAdmin.sessions.sessionSection.sessionId = "";
         stubAdmin.sessions.clear();
         stubAdmin.sessions.append(stubAdmin.sessions.session("single", "Einzelfoto"));
         stubAdmin.sessions.append(stubAdmin.sessions.session("collage", "Collage"));
+        stubMenu.guards = 0;
+        stubMenu.allows = true;
     }
 
-    // The list applies model changes on its next polish, so the test waits for it before it asks for a row.
-    function rowButton(list, row, name) {
+    // The list applies model changes on its next polish, so the test waits for it before it asks for a card.
+    function card(list, row) {
         waitForItemPolished(list);
         tryVerify(() => list.itemAtIndex(row) !== null);
-        const button = findChild(list.itemAtIndex(row), name);
-        verify(!!button, "Object exists");
-        return button;
+        return list.itemAtIndex(row);
     }
 
-    function test_rows_follow_the_model_and_add_asks_for_one() {
-        const page = createTemporaryObject(pageComponent, testCase);
+    function cardChild(list, row, name) {
+        const found = findChild(card(list, row), name);
+        verify(!!found, name + " exists");
+        return found;
+    }
+
+    function shownList(page) {
         const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 2);
+        tryCompare(list, "visible", true);
+        tryCompare(list, "count", stubAdmin.sessions.count);
+        return list;
+    }
+
+    function test_each_session_is_a_card() {
+        stubAdmin.sessions.setProperty(1, "isCollage", true);
+        stubAdmin.sessions.setProperty(1, "printMode", 2);
+        stubAdmin.sessions.setProperty(0, "printMode", 0);
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = shownList(page);
+        compare(card(list, 0).objectName, "sessionCard");
+        compare(cardChild(list, 0, "cardName").text, "Einzelfoto");
+        compare(cardChild(list, 0, "printMode").text, "Kein Druck");
+        compare(cardChild(list, 0, "collageTag").visible, false);
+        compare(cardChild(list, 1, "cardName").text, "Collage");
+        compare(cardChild(list, 1, "printMode").text, "Immer");
+        compare(cardChild(list, 1, "collageTag").visible, true);
+        compare(cardChild(list, 1, "collageTag").text, "Collage");
+        compare(cardChild(list, 0, "colourDot").color, Qt.color("#c2185b"));
+        compare(findChild(card(list, 0), "missingBuzzer"), null);
+        compare(cardChild(list, 0, "problemMark").visible, false);
         mouseClick(findChild(page, "addSession"));
         tryCompare(list, "count", 3);
+        compare(findChild(page, "addSession").text, "Session hinzufügen");
     }
 
     function test_down_and_up_move_a_session() {
         const page = createTemporaryObject(pageComponent, testCase);
-        const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 2);
-        mouseClick(rowButton(list, 0, "moveDown"));
+        const list = shownList(page);
+        compare(cardChild(list, 0, "moveUp").enabled, false);
+        mouseClick(cardChild(list, 0, "moveDown"));
         tryCompare(stubAdmin.sessions.get(0), "sessionId", "collage");
-        mouseClick(rowButton(list, 1, "moveUp"));
+        compare(cardChild(list, 1, "moveDown").enabled, false);
+        mouseClick(cardChild(list, 1, "moveUp"));
         tryCompare(stubAdmin.sessions.get(0), "sessionId", "single");
+        // Moving stays on the list.
+        compare(page.openedSession, "");
     }
 
     function test_remove_drops_a_session_but_never_the_last() {
         const page = createTemporaryObject(pageComponent, testCase);
-        const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 2);
-        mouseClick(rowButton(list, 0, "removeSession"));
+        const list = shownList(page);
+        mouseClick(cardChild(list, 0, "removeSession"));
         tryCompare(list, "count", 1);
         compare(stubAdmin.sessions.get(0).sessionId, "collage");
-        compare(rowButton(list, 0, "removeSession").enabled, false);
+        compare(cardChild(list, 0, "removeSession").enabled, false);
+        compare(page.openedSession, "");
     }
 
-    function test_a_row_offers_a_template_and_shows_the_collages_problems() {
-        stubAdmin.sessions.setProperty(1, "isCollage", true);
-        stubAdmin.fieldProblems = { "sessions[1].collage.template_file": "die Vorlage", "sessions[1].collage.slots": "die Fotos" };
+    function test_a_card_opens_its_session_page_through_the_guard() {
         const page = createTemporaryObject(pageComponent, testCase);
-        const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 2);
-        const editor = rowButton(list, 1, "collageEditor");
-        compare(editor.rowIndex, 1);
-        compare(findChild(editor, "templateProblem").text, "die Vorlage");
-        compare(findChild(editor, "slotsProblem").text, "die Fotos");
-        verify(!!findChild(editor, "pickTemplate"), "Object exists");
+        const list = shownList(page);
+        stubMenu.allows = false;
+        mouseClick(card(list, 1));
+        compare(stubMenu.guards, 1);
+        compare(page.openedSession, "");
+        stubMenu.allows = true;
+        mouseClick(card(list, 1));
+        compare(stubMenu.guards, 2);
+        compare(page.openedSession, "collage");
+        tryCompare(list, "visible", false);
+        const sessionPage = findChild(page, "sessionPage");
+        verify(!!sessionPage, "Object exists");
+        tryCompare(sessionPage, "visible", true);
+        compare(findChild(sessionPage, "sessionName").text, "Collage");
     }
 
-    function test_a_sessions_buzzers_are_picked_from_the_boxs() {
+    function test_the_back_button_is_guarded() {
         const page = createTemporaryObject(pageComponent, testCase);
-        const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 2);
-        const picks = rowButton(list, 1, "buzzerPicks");
-        verify(!!findChild(picks, "buzzer-buzzer-1"), "Object exists");
-        verify(!!findChild(picks, "buzzer-buzzer-2"), "Object exists");
-        compare(findChild(picks, "buzzer-buzzer-3"), null);
+        shownList(page);
+        page.openSession("single");
+        const back = findChild(page, "backToSessions");
+        verify(!!back, "Object exists");
+        compare(back.text, "Zurück zu den Sessions");
+        tryCompare(back, "visible", true);
+        stubMenu.guards = 0;
+        stubMenu.allows = false;
+        mouseClick(back);
+        compare(stubMenu.guards, 1);
+        compare(page.openedSession, "single");
+        stubMenu.allows = true;
+        mouseClick(back);
+        compare(page.openedSession, "");
+        shownList(page);
     }
 
-    // The stub's list model keeps a list as rows, which is enough for a line per trigger.
-    function test_a_trigger_shows_its_problem() {
-        stubAdmin.sessions.clear();
-        const session = stubAdmin.sessions.session("single", "Einzelfoto");
-        session.triggers = [{ trigger: "buzzer-1" }];
-        stubAdmin.sessions.append(session);
-        stubAdmin.fieldProblems = { "sessions[0].triggers[0]": "'buzzer-1' already starts another session" };
+    function test_the_list_and_the_session_page_bring_their_sections() {
         const page = createTemporaryObject(pageComponent, testCase);
-        const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 1);
-        compare(rowButton(list, 0, "triggerProblem").text, "'buzzer-1' already starts another session");
+        shownList(page);
+        compare(page.claims, ["sessions"]);
+        compare(page.scrolls, false);
+        compare(page.section, stubAdmin.sessions.listSection);
+        compare(findChild(page, "saveBar").active, true);
+        page.openSession("collage");
+        compare(page.section, stubAdmin.sessions.sessionSection);
+        compare(stubAdmin.sessions.sessionSection.sessionId, "collage");
+        // The rail still marks every session's problem on the page.
+        compare(page.claims, ["sessions"]);
+        page.closeSession();
+        compare(page.section, stubAdmin.sessions.listSection);
+        compare(stubAdmin.sessions.sessionSection.sessionId, "");
     }
 
-    // A long template name gives way, so the buttons after it stay on the page.
-    function test_a_long_collage_name_leaves_the_buttons_on_the_page() {
-        stubAdmin.sessions.setProperty(0, "isCollage", true);
-        stubAdmin.sessions.setProperty(0, "templateFile", "a-very-long-collage-template-name-for-the-wedding-of-two-people.svg");
-        stubAdmin.fieldProblems = { "sessions[0].max_copies": "must be at most 10" };
+    function test_a_missing_buzzer_shows_on_its_card() {
+        stubAdmin.box.buzzerIds = [];
+        stubAdmin.sessions.setProperty(0, "triggers", ["buzzer-9"]);
         const page = createTemporaryObject(pageComponent, testCase);
-        const list = findChild(page, "sessionList");
-        tryCompare(list, "count", 2);
-        const remove = rowButton(list, 0, "removeSession");
-        const right = remove.mapToItem(page, remove.width, 0).x;
-        verify(right <= page.width);
-        // The copies problem has a line of its own below the row, so it takes no room from the buttons.
-        const problem = findChild(list.itemAtIndex(0), "copiesProblem");
-        verify(!!problem, "Object exists");
-        compare(problem.text, "must be at most 10");
-        verify(problem.mapToItem(page, 0, 0).y > remove.mapToItem(page, 0, remove.height).y);
+        const list = shownList(page);
+        const missing = cardChild(list, 0, "missingBuzzer");
+        compare(missing.text, "Buzzer „buzzer-9“ fehlt");
+        compare(missing.visible, true);
+        compare(findChild(card(list, 1), "missingBuzzer"), null);
+        // A buzzer the box knows is not missing.
+        stubAdmin.box.buzzerIds = ["buzzer-9"];
+        tryCompare(card(list, 0), "missingBuzzers", []);
+    }
+
+    function test_a_problem_marks_its_card() {
+        stubAdmin.problems = [{ file: "events/fest/event.json", line: 0, field: "sessions[1].name", message: "must not be empty" }];
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = shownList(page);
+        compare(cardChild(list, 0, "problemMark").visible, false);
+        compare(cardChild(list, 1, "problemMark").visible, true);
+    }
+
+    // Another event or a discard may take the session away, and the page must not show what is gone.
+    function test_a_session_that_is_gone_closes_its_page() {
+        stubAdmin.sessions.append(stubAdmin.sessions.session("a", "A"));
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = shownList(page);
+        page.openSession("a");
+        compare(page.openedSession, "a");
+        tryCompare(list, "visible", false);
+        stubAdmin.sessions.remove(2);
+        tryCompare(page, "openedSession", "");
+        compare(page.section, stubAdmin.sessions.listSection);
+        compare(stubAdmin.sessions.sessionSection.sessionId, "");
+        shownList(page);
+        compare(findChild(page, "sessionPage"), null);
+    }
+
+    function test_another_event_closes_the_session_page() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        shownList(page);
+        page.openSession("single");
+        compare(page.openedSession, "single");
+        stubAdmin.currentEvent = "hochzeit";
+        compare(page.openedSession, "");
+        shownList(page);
+    }
+
+    function test_a_session_that_is_not_there_does_not_open() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        shownList(page);
+        page.openSession("gone");
+        compare(page.openedSession, "");
+        compare(page.section, stubAdmin.sessions.listSection);
     }
 }

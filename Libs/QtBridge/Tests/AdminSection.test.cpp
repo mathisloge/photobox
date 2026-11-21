@@ -383,3 +383,142 @@ TEST_CASE("a date that does not parse keeps the Event page from saving", "[admin
     REQUIRE(allowed.count() == 0);
     REQUIRE(f.rig.controller.snapshot().event == before);
 }
+
+namespace
+{
+// An event with two saved sessions, so a session's place and its neighbour can be told apart.
+void twoSessions(const std::filesystem::path &root)
+{
+    Pbox::Testing::writeText(root / "box.json", R"({"current_event": "fest"})");
+    Pbox::Testing::writeText(root / "events" / "fest" / "event.json",
+                             R"({"name": "Fest", "sessions": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]})");
+}
+
+std::string nameOf(const AdminSessionModel &sessions, int row)
+{
+    return sessions.data(sessions.index(row), AdminSessionModel::NameRole).toString().toStdString();
+}
+} // namespace
+
+TEST_CASE("a session page saves only its session", "[admin][section][sessions]")
+{
+    AdminRig f{twoSessions};
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("A2"), AdminSessionModel::NameRole));
+    REQUIRE(sessions.setData(sessions.index(1), QStringLiteral("B2"), AdminSessionModel::NameRole));
+    auto &section = *sessions.sessionSection();
+    section.setSessionId(QStringLiteral("a"));
+    REQUIRE(section.waitsForGuests());
+    REQUIRE(section.changedFields() == QStringList{QStringLiteral("sessions[0].name")});
+    section.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().event.sessions;
+    REQUIRE(saved.size() == 2);
+    REQUIRE(saved[0].name == "A2");
+    REQUIRE(saved[1].name == "B");
+    // The other session's edit stays a draft.
+    REQUIRE(nameOf(sessions, 1) == "B2");
+    REQUIRE_FALSE(section.changed());
+}
+
+TEST_CASE("the list saves the order and keeps the saved fields", "[admin][section][sessions]")
+{
+    AdminRig f{twoSessions};
+    auto &sessions = *f.admin.sessions();
+    sessions.move(1, 0);
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("B2"), AdminSessionModel::NameRole));
+    auto &list = *sessions.listSection();
+    REQUIRE(list.label() == QStringLiteral("Sessions"));
+    REQUIRE(list.changedFields() == QStringList{QStringLiteral("sessions")});
+    list.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().event.sessions;
+    REQUIRE(saved.size() == 2);
+    REQUIRE(saved[0].id == "b");
+    REQUIRE(saved[0].name == "B");
+    REQUIRE(saved[1].id == "a");
+    REQUIRE(nameOf(sessions, 0) == "B2");
+    REQUIRE_FALSE(list.changed());
+    // The name is the session page's to save.
+    auto &session = *sessions.sessionSection();
+    session.setSessionId(QStringLiteral("b"));
+    REQUIRE(session.changedFields() == QStringList{QStringLiteral("sessions[0].name")});
+}
+
+TEST_CASE("a new session joins with its draft fields", "[admin][section][sessions]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    auto &list = *sessions.listSection();
+    REQUIRE_FALSE(list.changed());
+    sessions.add();
+    REQUIRE(list.changed());
+    REQUIRE(list.changedFields() == QStringList{QStringLiteral("sessions"), QStringLiteral("sessions[1]")});
+    list.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().event.sessions;
+    REQUIRE(saved.size() == 2);
+    REQUIRE(saved[1].id == "session-1");
+    REQUIRE(saved[1].name == "Neue Session");
+    REQUIRE_FALSE(list.changed());
+}
+
+TEST_CASE("a session section without an id is never changed", "[admin][section][sessions]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("Anders"), AdminSessionModel::NameRole));
+    auto &section = *sessions.sessionSection();
+    REQUIRE(section.sessionId().isEmpty());
+    REQUIRE_FALSE(section.changed());
+    REQUIRE(section.changedFields().isEmpty());
+    QSignalSpy changed{&section, &AdminSection::changedChanged};
+    section.setSessionId(QStringLiteral("single"));
+    REQUIRE(changed.count() >= 1);
+    REQUIRE(section.changed());
+}
+
+TEST_CASE("a session's label names it", "[admin][section][sessions]")
+{
+    AdminRig f;
+    auto &section = *f.admin.sessions()->sessionSection();
+    QSignalSpy label{&section, &AdminSection::labelChanged};
+    section.setSessionId(QStringLiteral("single"));
+    REQUIRE(section.label() == QStringLiteral("Session „Einzelfoto“"));
+    REQUIRE(label.count() == 1);
+}
+
+TEST_CASE("a list discard brings back the files' row problems", "[admin][section][sessions]")
+{
+    AdminRig f{[](const std::filesystem::path &root) {
+        Pbox::Testing::writeText(root / "box.json", R"({"current_event": "fest"})");
+        Pbox::Testing::writeText(
+            root / "events" / "fest" / "event.json",
+            R"({"name": "Fest", "sessions": [{"id": "a", "name": "A"}, {"id": "b", "name": "B", "max_copies": 99}]})");
+    }};
+    const auto field = QStringLiteral("sessions[1].max_copies");
+    REQUIRE(namesField(f.admin.problems(), field));
+    // An event file with mistakes runs on defaults, so there is one row and nothing to move. A row added by hand
+    // shifts the rows too.
+    REQUIRE(f.admin.eventBroken());
+    auto &sessions = *f.admin.sessions();
+    sessions.add();
+    REQUIRE_FALSE(namesField(f.admin.problems(), field));
+    sessions.listSection()->discard();
+    REQUIRE(sessions.rowCount() == 1);
+    REQUIRE(namesField(f.admin.problems(), field));
+}
+
+TEST_CASE("a session save's row problem goes when the rows shift", "[admin][section][sessions]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QString{}, AdminSessionModel::NameRole));
+    auto &section = *sessions.sessionSection();
+    section.setSessionId(QStringLiteral("single"));
+    section.apply();
+    f.settle();
+    REQUIRE(namesField(section.problems(), QStringLiteral("sessions[0].name")));
+    sessions.add();
+    REQUIRE(section.problems().isEmpty());
+}

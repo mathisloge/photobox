@@ -8,6 +8,7 @@ import QtQuick
 import Qt.labs.StyleKit
 
 // Which buzzers start a session, from the box's and any the session names that the box does not know.
+// A buzzer the box lost is marked as missing until it is taken out here.
 Flow {
     id: picks
 
@@ -25,9 +26,11 @@ Flow {
         id: pick
         CheckBox {
             required property string modelData
+            readonly property bool missing: !picks.buzzerIds.includes(modelData)
 
             objectName: "buzzer-" + modelData
-            text: modelData
+            text: missing ? qsTr("%1 (fehlt)", "a buzzer the box does not have").arg(modelData) : modelData
+            StyleVariation.variations: missing ? ["danger"] : []
             checked: picks.triggers.includes(modelData)
             onToggled: {
                 const others = picks.triggers.filter(trigger => trigger !== modelData);

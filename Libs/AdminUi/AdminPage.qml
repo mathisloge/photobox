@@ -25,6 +25,9 @@ Item {
     property list<int> deviceKinds: []
     // The settings fields the page answers for. A claim covers its field and whatever follows it after "." or "[".
     property list<string> claims: []
+    // The claimed fields whose problems the page lists now. A page that shows one part of what it claims, such as
+    // one session, narrows it.
+    property list<string> shownClaims: adminPage.claims
     // A page with its own list view fills the height instead of scrolling as a whole.
     property bool scrolls: true
     // A change ends by loading the saved values again, so an editing page holds still while one runs.
@@ -36,10 +39,19 @@ Item {
     readonly property var ownSaveProblems: adminPage.section ? adminPage.section.problems.filter(problem => problem.field === "" || adminPage.claimsField(problem.field)) : []
     // The last save's problems count too.
     readonly property bool fieldAlarm: adminPage.claimedProblems.length > 0 || adminPage.ownSaveProblems.length > 0
+    readonly property var shownProblems: adminPage.claimedProblems.filter(problem => adminPage.showsField(problem.field))
     default property alias content: column.data
 
+    function covers(claims, field) {
+        return claims.some(claim => field === claim || field.startsWith(claim + ".") || field.startsWith(claim + "["));
+    }
+
     function claimsField(field) {
-        return adminPage.claims.some(claim => field === claim || field.startsWith(claim + ".") || field.startsWith(claim + "["));
+        return adminPage.covers(adminPage.claims, field);
+    }
+
+    function showsField(field) {
+        return adminPage.covers(adminPage.shownClaims, field);
     }
 
     // The section's last save is newer than what the menu holds, so its answer comes first.
@@ -63,7 +75,7 @@ Item {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             Layout.topMargin: 16
-            problems: adminPage.claimedProblems
+            problems: adminPage.shownProblems
         }
 
         Flickable {

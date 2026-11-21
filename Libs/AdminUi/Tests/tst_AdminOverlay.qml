@@ -74,6 +74,10 @@ TestCase {
         stubAdmin.event.detailsSection.changed = false;
         stubAdmin.event.timingSection.changed = false;
         stubAdmin.event.lookSection.changed = false;
+        stubAdmin.sessions.listSection.changed = false;
+        stubAdmin.sessions.sessionSection.changed = false;
+        stubAdmin.sessions.sessionSection.sessionId = "";
+        stubAdmin.sessions.clear();
         stubAdmin.leaveAnswers = [];
         stubAdmin.events = [];
         stubAdmin.currentEvent = "";
@@ -296,13 +300,15 @@ TestCase {
         compare(findChild(overlay.contentItem, "pinPad").visible, false);
     }
 
-    // Sessions still saves through the menu's own buttons, which pass the tick.
+    // Ablauf saves the event through its own save bar, and the host passes the tick.
     function test_a_broken_event_is_replaced_only_when_ticked() {
         stubAdmin.eventBroken = true;
+        stubAdmin.event.timingSection.changed = true;
         const overlay = openOverlay();
         compare(topBarChild(overlay, "brokenBanner").visible, true);
-        showPage(overlay, "sessionsPage");
+        showPage(overlay, "timingPage");
         const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
+        compare(apply.objectName, "applyChanges");
         mouseClick(apply);
         compare(stubAdmin.appliedWith, false);
         const tick = topBarChild(overlay, "replaceBroken");
@@ -739,5 +745,31 @@ TestCase {
         compare(markOf("printerPage").visible, false);
         stubAdmin.box.printerSection.problems = [{ file: "box.json", line: 0, field: "printer.destination", message: "x" }];
         compare(markOf("printerPage").visible, true);
+    }
+
+    // A session's page holds its own edits, so the way back to the list asks first, as the rail does.
+    function test_a_session_page_brings_its_section_and_asks_before_going_back() {
+        stubAdmin.sessions.append({ sessionId: "single", name: "Einzelfoto", color: "#c2185b", printMode: 1, maxCopies: 3,
+                                    isCollage: false, templateFile: "", triggers: [], slots: [], availableSlots: [],
+                                    captureMode: 0 });
+        const overlay = openOverlay();
+        const page = showPage(overlay, "sessionsPage");
+        compare(stubAdmin.openSection, stubAdmin.sessions.listSection);
+        const list = findChild(page, "sessionList");
+        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(0).width > 0);
+        mouseClick(list.itemAtIndex(0));
+        compare(page.openedSession, "single");
+        compare(stubAdmin.openSection, stubAdmin.sessions.sessionSection);
+        stubAdmin.sessions.sessionSection.changed = true;
+        const back = findChild(page, "backToSessions");
+        tryCompare(back, "visible", true);
+        mouseClick(back);
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "leaveQuestion").text, "Änderungen an Session übernehmen?");
+        compare(page.openedSession, "single");
+        answer(dialog, "leaveDiscard");
+        compare(page.openedSession, "");
+        compare(stubAdmin.openSection, stubAdmin.sessions.listSection);
     }
 }

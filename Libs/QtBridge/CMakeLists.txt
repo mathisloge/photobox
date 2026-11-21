@@ -32,6 +32,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/QrImageProvider.hpp
         Include/Pbox/Ui/QtLogging.hpp
         Include/Pbox/Ui/SessionListModel.hpp
+        Include/Pbox/Ui/SessionSections.hpp
         Include/Pbox/Ui/StorageTargetModel.hpp
         Source/AdminBoxModel.cpp
         Source/AdminEventModel.cpp
@@ -56,6 +57,7 @@ qt_add_qml_module(
         Source/QrImageProvider.cpp
         Source/QtLogging.cpp
         Source/SessionListModel.cpp
+        Source/SessionSections.cpp
         Source/StorageTargetModel.cpp
         Source/WarningText.cpp
         Source/WarningText.hpp

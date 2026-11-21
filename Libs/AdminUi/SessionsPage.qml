@@ -8,166 +8,140 @@ import QtQuick
 import Qt.labs.StyleKit
 import QtQuick.Layouts
 
-// The sessions guests can start, each with its name, colour and print settings.
+// The sessions guests can start, as cards in their order. A card opens the session's own page.
+// The list saves which sessions there are and their order, a session's page saves that session.
 AdminPage {
     id: page
 
-    // The storyboard's session colours.
-    readonly property var swatches: ["#c2185b", "#7b5e57", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a"]
+    // The id of the session whose page shows, or empty while the list shows.
+    property string openedSession: ""
+    // The page of the opened session, once it is built.
+    property var shownPage: null
+    readonly property var sessions: page.admin.sessions
+    // Another event brings other sessions, even when one has the same id.
+    readonly property string runningEvent: page.admin.currentEvent ?? ""
+    property string shownEvent: ""
+
+    // Leaves the list for a session's page, once the list lets the admin go.
+    function openSession(id) {
+        page.menu.guard(() => {
+            if (!page.hasSession(id))
+                return;
+            page.sessions.sessionSection.sessionId = id;
+            page.openedSession = id;
+        });
+    }
+
+    // Goes back to the list, once the session's page lets the admin go.
+    function closeSession() {
+        page.menu.guard(() => page.showList());
+    }
+
+    function showList() {
+        page.openedSession = "";
+        page.sessions.sessionSection.sessionId = "";
+    }
+
+    function hasSession(id) {
+        for (let i = 0; i < sessionPages.count; ++i) {
+            if (sessionPages.itemAt(i)?.sessionId === id)
+                return true;
+        }
+        return false;
+    }
+
+    // A discard or a reload may take the shown session away, and nothing is left to ask about then.
+    function closeIfGone() {
+        if (page.openedSession !== "" && !page.hasSession(page.openedSession))
+            page.showList();
+    }
+
+    function rowHasProblem(row) {
+        const claims = ["sessions[" + row + "]"];
+        return page.claimedProblems.some(problem => page.covers(claims, problem.field)) || page.ownSaveProblems.some(problem => page.covers(claims, problem.field));
+    }
 
     title: qsTr("Sessions")
     group: qsTr("Vorbereitung")
     claims: ["sessions"]
+    shownClaims: page.shownPage ? page.shownPage.claims : page.claims
     scrolls: false
+    section: page.openedSession === "" ? page.sessions.listSection : page.sessions.sessionSection
+
+    Component.onCompleted: page.shownEvent = page.runningEvent
+    onRunningEventChanged: {
+        if (page.runningEvent === page.shownEvent)
+            return;
+        page.shownEvent = page.runningEvent;
+        page.showList();
+    }
 
     ListView {
         id: list
         objectName: "sessionList"
         Layout.fillWidth: true
         Layout.fillHeight: true
+        visible: page.openedSession === ""
         clip: true
-        spacing: 16
-        // Each row stays alive while it scrolls, because a template it asked to copy may still be on its way.
-        cacheBuffer: 100000
-        // A collage's row is taller than a small screen, so the page says there is more below.
-        // The style draws a scroll bar even when every row fits.
+        spacing: 12
+        // The style draws a scroll bar even when every card fits.
         ScrollBar.vertical: ScrollBar {
             visible: list.contentHeight > list.height
         }
-        model: page.admin.sessions
+        model: page.sessions
 
-        delegate: ColumnLayout {
-            id: row
+        delegate: SessionCard {
+            id: card
 
-            required property int index
-            required property var model
-            required property string sessionId
-            required property string name
-            required property color color
-            required property int printMode
-            required property int maxCopies
-            required property bool isCollage
-            required property string templateFile
-
+            objectName: "sessionCard"
             width: ListView.view.width
-
-            RowLayout {
-                TextField {
-                    objectName: "sessionName"
-                    Layout.fillWidth: true
-                    text: row.name
-                    onTextEdited: row.model.name = text
-                }
-                Repeater {
-                    model: page.swatches
-                    // Big enough for a finger, and the chosen one has a ring that shows on every colour.
-                    delegate: Rectangle {
-                        id: swatch
-
-                        required property string modelData
-                        readonly property bool chosen: Qt.colorEqual(row.color, modelData)
-
-                        Layout.preferredWidth: 48
-                        Layout.preferredHeight: 48
-                        radius: 24
-                        color: modelData
-                        border.width: chosen ? 6 : 0
-                        border.color: "white"
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.name: qsTr("Farbe %1").arg(modelData)
-                        Accessible.checked: chosen
-                        TapHandler {
-                            onTapped: row.model.color = swatch.modelData
-                        }
-                    }
-                }
-            }
-            FieldProblem {
-                Layout.fillWidth: true
-                text: page.problem("sessions[" + row.index + "].name")
-            }
-            RowLayout {
-                ComboBox {
-                    Layout.preferredWidth: 200
-                    model: [qsTr("Kein Druck"), qsTr("Auf Wunsch"), qsTr("Immer")]
-                    currentIndex: row.printMode
-                    onActivated: index => row.model.printMode = index
-                }
-                Label {
-                    text: qsTr("Höchstens")
-                }
-                SpinBox {
-                    Layout.preferredWidth: 180
-                    from: 1
-                    to: 10
-                    value: row.maxCopies
-                    onValueModified: row.model.maxCopies = value
-                }
-                // It takes the free room and gives way first, so the buttons after it always stay on the page.
-                Label {
-                    Layout.fillWidth: true
-                    text: row.isCollage ? qsTr("Collage: %1").arg(row.templateFile) : ""
-                    elide: Text.ElideMiddle
-                    textFormat: Text.PlainText
-                }
-                Button {
-                    objectName: "moveUp"
-                    Layout.preferredWidth: 56
-                    text: qsTr("↑", "move the session up")
-                    enabled: row.index > 0
-                    onClicked: page.admin.sessions.move(row.index, row.index - 1)
-                }
-                Button {
-                    objectName: "moveDown"
-                    Layout.preferredWidth: 56
-                    text: qsTr("↓", "move the session down")
-                    enabled: row.index < list.count - 1
-                    onClicked: page.admin.sessions.move(row.index, row.index + 1)
-                }
-                Button {
-                    objectName: "removeSession"
-                    text: qsTr("Entfernen")
-                    enabled: list.count > 1
-                    onClicked: page.admin.sessions.remove(row.index)
-                }
-            }
-            CollageEditor {
-                objectName: "collageEditor"
-                Layout.fillWidth: true
-                admin: page.admin
-                session: row.model
-                rowIndex: row.index
-                templateProblem: page.problem("sessions[" + row.index + "].collage.template_file")
-                slotsProblem: page.problem("sessions[" + row.index + "].collage.slots")
-            }
-            FieldProblem {
-                objectName: "copiesProblem"
-                Layout.fillWidth: true
-                text: page.problem("sessions[" + row.index + "].max_copies")
-            }
-            BuzzerPicks {
-                objectName: "buzzerPicks"
-                Layout.fillWidth: true
-                session: row.model
-                buzzerIds: page.admin.box.buzzerIds
-            }
-            // A problem points at a trigger by its place in the session's list.
-            Repeater {
-                model: row.model?.triggers ?? []
-                delegate: FieldProblem {
-                    required property int index
-
-                    objectName: "triggerProblem"
-                    Layout.fillWidth: true
-                    text: page.problem("sessions[" + row.index + "].triggers[" + index + "]")
-                }
-            }
+            buzzerIds: page.admin.box.buzzerIds
+            hasProblem: page.rowHasProblem(card.index)
+            isLast: card.index === list.count - 1
+            removable: list.count > 1
+            onOpenAsked: page.openSession(card.sessionId)
+            onMoveUpAsked: page.sessions.move(card.index, card.index - 1)
+            onMoveDownAsked: page.sessions.move(card.index, card.index + 1)
+            onRemoveAsked: page.sessions.remove(card.index)
         }
     }
 
     Button {
         objectName: "addSession"
+        visible: page.openedSession === ""
         text: qsTr("Session hinzufügen")
-        onClicked: page.admin.sessions.add()
+        onClicked: page.sessions.add()
+    }
+
+    // One page per session, of which only the opened one is built, so its editors get their row as the list's did.
+    Repeater {
+        id: sessionPages
+        model: page.sessions
+        onItemRemoved: Qt.callLater(page.closeIfGone)
+
+        delegate: Loader {
+            id: pageLoader
+
+            required property int index
+            required property var model
+            required property string sessionId
+
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: pageLoader.sessionId !== "" && pageLoader.sessionId === page.openedSession
+            visible: active
+
+            sourceComponent: SessionPage {
+                id: shown
+                sessionsPage: page
+                session: pageLoader.model
+                rowIndex: pageLoader.index
+                Component.onCompleted: page.shownPage = shown
+                Component.onDestruction: {
+                    if (page.shownPage === shown)
+                        page.shownPage = null;
+                }
+            }
+        }
     }
 }

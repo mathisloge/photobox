@@ -809,7 +809,12 @@ TEST_CASE("a preview gets a new address each time and goes with a reload", "[adm
     f.admin.collage()->previewSession(0);
     f.settle();
     REQUIRE(f.admin.collage()->preview() != first);
-    f.admin.discard();
+    // The session page's save reads the session again.
+    auto &section = *f.admin.sessions()->sessionSection();
+    section.setSessionId(QStringLiteral("single"));
+    section.apply();
+    f.settle();
+    REQUIRE_FALSE(section.changed());
     REQUIRE(f.admin.collage()->preview().isEmpty());
     REQUIRE(f.admin.collage()->session().isEmpty());
 }
@@ -874,7 +879,9 @@ TEST_CASE("a preview still on its way shows nothing after a discard", "[admin][c
     useCollage(f);
     f.admin.collage()->previewSession(0);
     REQUIRE(f.admin.collage()->previewing());
-    f.admin.discard();
+    auto &section = *f.admin.sessions()->sessionSection();
+    section.setSessionId(QStringLiteral("single"));
+    section.discard();
     f.settle();
     REQUIRE_FALSE(f.admin.collage()->previewing());
     REQUIRE(f.admin.collage()->preview().isEmpty());
@@ -952,6 +959,12 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
         CAPTURE(name);
         REQUIRE(hasProperty(collage, name));
     }
+    for (const auto *name : {"listSection", "sessionSection"})
+    {
+        CAPTURE(name);
+        REQUIRE(hasProperty(*f.admin.sessions(), name));
+    }
+    REQUIRE(hasProperty(*f.admin.sessions()->sessionSection(), "sessionId"));
     REQUIRE(hasProperty(*f.admin.box(), "keepPhotosOnCamera"));
     REQUIRE(hasProperty(*f.admin.box(), "printerSection"));
     const auto &section = *f.admin.box()->printerSection();
