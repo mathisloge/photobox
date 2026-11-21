@@ -986,7 +986,7 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
         REQUIRE(hasMethod(collage, signature));
     }
     const auto &camera = *f.admin.camera();
-    for (const auto *name : {"settings", "problem"})
+    for (const auto *name : {"settings", "problem", "section"})
     {
         CAPTURE(name);
         REQUIRE(hasProperty(camera, name));

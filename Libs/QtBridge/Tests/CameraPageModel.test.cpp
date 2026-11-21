@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QSignalSpy>
+#include <QStringList>
 #include <QVariantMap>
 #include <chrono>
 #include <memory>
@@ -86,11 +87,31 @@ TEST_CASE("a changed value reaches the camera and the event", "[admin][camera]")
     REQUIRE(f.rig.controller.snapshot().event.camera.at("iso") == "400");
 }
 
+TEST_CASE("a camera value makes the Kamera section changed", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    auto &section = *camera.section();
+    camera.refresh();
+    f.settle();
+    REQUIRE(section.label() == QStringLiteral("Kamera"));
+    REQUIRE_FALSE(section.waitsForGuests());
+    REQUIRE_FALSE(section.changed());
+    const QSignalSpy changed{&section, &Pbox::Ui::AdminSection::changedChanged};
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    f.settle();
+    REQUIRE(section.changed());
+    REQUIRE(section.changedFields() == QStringList{QStringLiteral("camera.iso")});
+    REQUIRE_FALSE(changed.isEmpty());
+}
+
 TEST_CASE("discard puts the camera back", "[admin][camera]")
 {
     AdminRig f;
     giveCameraSettings(f);
     auto &camera = *f.admin.camera();
+    auto &section = *camera.section();
     camera.refresh();
     f.settle();
 
@@ -98,13 +119,14 @@ TEST_CASE("discard puts the camera back", "[admin][camera]")
     {
         camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
         f.settle();
-        f.admin.discard();
+        section.discard();
         f.settle();
         REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
         REQUIRE(f.rig.camera_settings.desired.empty());
         REQUIRE(rowOf(camera, 0).value(QStringLiteral("value")).toString() == QStringLiteral("100"));
         // The draft goes too, so the next apply saves nothing.
-        f.admin.apply();
+        REQUIRE_FALSE(section.changed());
+        section.apply();
         f.settle();
         REQUIRE(f.rig.controller.snapshot().event.camera.empty());
     }
@@ -113,22 +135,49 @@ TEST_CASE("discard puts the camera back", "[admin][camera]")
     {
         camera.apply(QStringLiteral("iso"), QStringLiteral("200"));
         f.settle();
-        f.admin.apply();
+        section.apply();
         f.settle();
         camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
         f.settle();
-        f.admin.discard();
+        section.discard();
         f.settle();
         REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "200"});
         REQUIRE(f.rig.camera_settings.desired.at("iso") == "200");
+        REQUIRE_FALSE(section.changed());
     }
 
     SECTION("and leaves it alone when nothing was changed")
     {
-        f.admin.discard();
+        section.discard();
         f.settle();
         REQUIRE(f.rig.camera_settings.applied.empty());
     }
+}
+
+TEST_CASE("saving the camera stores its values with the event and nothing else", "[admin][camera]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    auto &section = *camera.section();
+    camera.refresh();
+    f.settle();
+    f.admin.eventFields()->setCountdown(9);
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    f.settle();
+    section.apply();
+    f.settle();
+    const auto snapshot = f.rig.controller.snapshot();
+    REQUIRE(snapshot.event.camera.at("iso") == "400");
+    REQUIRE(snapshot.event.countdown == std::chrono::seconds{3});
+    REQUIRE_FALSE(section.changed());
+    // The countdown stays a draft of its own page.
+    REQUIRE(f.admin.eventFields()->countdown() == 9);
+    REQUIRE(f.admin.eventFields()->timingSection()->changed());
+    // The value is the event's now, so a discard leaves it on the camera.
+    section.discard();
+    f.settle();
+    REQUIRE(f.rig.camera_settings.applied == Applied{{"iso", "400"}});
 }
 
 TEST_CASE("a value on its way to the camera holds back apply and discard", "[admin][camera]")
@@ -136,25 +185,26 @@ TEST_CASE("a value on its way to the camera holds back apply and discard", "[adm
     AdminRig f;
     giveCameraSettings(f);
     auto &camera = *f.admin.camera();
+    auto &section = *camera.section();
     camera.refresh();
     f.settle();
-    const QSignalSpy busy{&f.admin, &Pbox::Ui::AdminViewModel::busyChanged};
+    const QSignalSpy busy{&section, &Pbox::Ui::AdminSection::busyChanged};
 
     camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
     REQUIRE(camera.writing());
-    REQUIRE(f.admin.busy());
+    REQUIRE(section.busy());
     REQUIRE(busy.count() == 1);
 
     SECTION("a discard waits, so the answer cannot bring the value back afterwards")
     {
-        f.admin.discard();
+        section.discard();
         REQUIRE(f.rig.camera_settings.applied == Applied{{"iso", "400"}});
         f.settle();
-        REQUIRE_FALSE(f.admin.busy());
+        REQUIRE_FALSE(section.busy());
         REQUIRE(busy.count() == 2);
-        f.admin.discard();
+        section.discard();
         f.settle();
-        f.admin.apply();
+        section.apply();
         f.settle();
         REQUIRE(f.rig.controller.snapshot().event.camera.empty());
         REQUIRE(f.rig.camera_settings.applied.back() == std::pair<std::string, std::string>{"iso", "100"});
@@ -162,13 +212,14 @@ TEST_CASE("a value on its way to the camera holds back apply and discard", "[adm
 
     SECTION("an apply says so, because the value would be missing from what it saves")
     {
-        f.admin.apply();
+        section.apply();
         f.settle();
         REQUIRE(f.rig.controller.snapshot().event.camera.empty());
-        REQUIRE_FALSE(f.admin.problems().isEmpty());
-        f.admin.apply();
+        REQUIRE_FALSE(section.problems().isEmpty());
+        section.apply();
         f.settle();
         REQUIRE(f.rig.controller.snapshot().event.camera.at("iso") == "400");
+        REQUIRE(section.problems().isEmpty());
     }
 
     SECTION("a second value waits too")
@@ -177,6 +228,24 @@ TEST_CASE("a value on its way to the camera holds back apply and discard", "[adm
         f.settle();
         REQUIRE(f.rig.camera_settings.applied == Applied{{"iso", "400"}});
     }
+}
+
+TEST_CASE("leaving Kamera while a value is on its way still asks", "[admin][camera][leave]")
+{
+    AdminRig f;
+    giveCameraSettings(f);
+    auto &camera = *f.admin.camera();
+    auto &section = *camera.section();
+    camera.refresh();
+    f.settle();
+    f.admin.setOpenSection(&section);
+    camera.apply(QStringLiteral("iso"), QStringLiteral("400"));
+    REQUIRE(camera.writing());
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.settle();
+    REQUIRE_FALSE(camera.writing());
+    REQUIRE(section.changed());
+    REQUIRE_FALSE(f.admin.requestLeave());
 }
 
 TEST_CASE("a running change allows no new value", "[admin][camera]")
@@ -495,12 +564,17 @@ TEST_CASE("an admin that goes away during a camera write tells no one it is busy
 
     bool going{false};
     int calls_while_going{0};
-    QObject::connect(admin.get(), &Pbox::Ui::AdminViewModel::busyChanged, admin.get(), [&] {
+    const auto count = [&] {
         if (going)
         {
             ++calls_while_going;
         }
-    });
+    };
+    QObject::connect(admin.get(), &Pbox::Ui::AdminViewModel::busyChanged, admin.get(), count);
+    // The section goes with the camera page, so it is its own context.
+    auto *section = admin->camera()->section();
+    QObject::connect(section, &Pbox::Ui::AdminSection::changedChanged, section, count);
+    QObject::connect(section, &Pbox::Ui::AdminSection::busyChanged, section, count);
     going = true;
     admin.reset();
     REQUIRE(calls_while_going == 0);

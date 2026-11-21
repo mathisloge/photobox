@@ -30,9 +30,10 @@ int kindOf(const CameraSetting &setting)
 }
 } // namespace
 
-CameraPageModel::CameraPageModel(CameraSettings *camera, QObject *parent)
+CameraPageModel::CameraPageModel(CameraSettings *camera, AdminEventModel &draft, SectionHost &host, QObject *parent)
     : QObject{parent}
     , camera_{camera}
+    , section_{*this, draft, host, this}
 {
     if (camera_ == nullptr)
     {
@@ -63,6 +64,16 @@ QString CameraPageModel::problem() const
 bool CameraPageModel::writing() const
 {
     return writes_ > 0;
+}
+
+QString CameraPageModel::pendingSetting() const
+{
+    return pending_setting_;
+}
+
+AdminSection *CameraPageModel::section()
+{
+    return &section_;
 }
 
 void CameraPageModel::beginWrite()
@@ -113,6 +124,8 @@ void CameraPageModel::apply(const QString &id, const QString &value)
     {
         before_.try_emplace(wanted_id, current->value);
     }
+    // Set before the write starts, so the section counts it as changed from the first word on.
+    pending_setting_ = id;
     beginWrite();
     tasks_.run(writeValue(id, value, restores_));
 }
@@ -217,8 +230,11 @@ GuiTask<void> CameraPageModel::writeValue(QString id, QString value, std::uint64
     bool refused{false};
     // A taken value is handed on before the write ends, and a refused one only after it, as the page expects.
     {
-        // The write ends on every way out, also when the box shut down first.
-        const boost::scope::scope_exit write_done{[this] { endWrite(); }};
+        // The write ends on every way out, also when the box shut down first. The value is answered then.
+        const boost::scope::scope_exit write_done{[this] {
+            pending_setting_.clear();
+            endWrite();
+        }};
         try
         {
             co_await tasks_.answer(camera_->applySetting(id.toStdString(), value.toStdString()));

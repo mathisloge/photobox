@@ -9,7 +9,7 @@ import Qt.labs.StyleKit
 import QtQuick.Layouts
 import QtMultimedia
 
-// The live view next to the camera's settings, so a change shows at once.
+// The live view next to the camera's settings, so a change shows at once. The values are saved with the event.
 AdminPage {
     id: page
 
@@ -19,8 +19,8 @@ AdminPage {
 
     title: qsTr("Kamera")
     group: qsTr("Am Abend")
+    section: page.camera.section
     deviceKinds: [0]
-    // Keeping the photos still lives here, until the Box page takes it.
     claims: ["camera"]
     scrolls: false
     // The settings may differ from last time, such as after the camera was swapped.
@@ -73,6 +73,7 @@ AdminPage {
             }
             ScrollView {
                 id: scroll
+                objectName: "settingScroll"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
@@ -91,8 +92,10 @@ AdminPage {
                         model: page.camera.settings
 
                         delegate: CameraSettingRow {
+                            id: settingRow
                             Layout.fillWidth: true
                             camera: page.camera
+                            changed: page.isChanged("camera." + settingRow.modelData.id)
                         }
                     }
                 }

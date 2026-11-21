@@ -91,11 +91,11 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     , event_{*this, this}    // Its sections only connect to this host while it is built, as the box's do.
     , sessions_{*this, this} // Its sections only connect to this host while it is built.
     , box_{controller.adminRequests(), controller.deviceStatus(), *this, this}
-    , camera_{controller.cameraSettings(), this}
+    // Its section only connects to this host while it is built.
+    , camera_{controller.cameraSettings(), event_, *this, this}
     , collage_{controller.adminRequests(), sessions_, this}
     , status_{this}
 {
-    connect(&camera_, &CameraPageModel::applied, this, &AdminViewModel::setCameraValue);
     connect(&camera_, &CameraPageModel::writingChanged, this, &AdminViewModel::busyChanged);
     connect(this, &AdminViewModel::unlockedChanged, this, &AdminViewModel::updateCameraHold);
     updateCameraHold();
@@ -169,7 +169,9 @@ AdminViewModel::~AdminViewModel()
 {
     // The camera page ends its open writes while it goes away, after the members declared after it are gone.
     // Its last signals must not reach this half-destroyed object as busyChanged.
+    // Nor may they reach its section, which reads this host.
     QObject::disconnect(&camera_, &CameraPageModel::writingChanged, this, &AdminViewModel::busyChanged);
+    QObject::disconnect(&camera_, nullptr, camera_.section(), nullptr);
     controller_.deviceStatus().setObserver({});
 }
 
@@ -409,12 +411,6 @@ CollageEditorModel *AdminViewModel::collage()
 CameraPageModel *AdminViewModel::camera()
 {
     return &camera_;
-}
-
-void AdminViewModel::setCameraValue(const QString &id, const QString &value)
-{
-    touch();
-    event_.setCameraValue(id.toStdString(), value.toStdString());
 }
 
 void AdminViewModel::switchEvent(const QString &id, bool replace_broken)

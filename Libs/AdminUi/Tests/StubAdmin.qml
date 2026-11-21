@@ -34,6 +34,17 @@ QtObject {
         function previewSession(row) {}
     }
     property QtObject camera: QtObject {
+        property QtObject section: QtObject {
+            property string label: "Kamera"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: false
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {}
+        }
         property var settings: []
         property string problem: ""
         property bool keepingFails: false

@@ -40,6 +40,17 @@ TestCase {
             property bool keepPhotosOnCamera: false
         }
         property QtObject camera: QtObject {
+            property QtObject section: QtObject {
+                property string label: "Kamera"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: false
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
             property var settings: []
             property string problem: ""
             property bool keepingFails: false
@@ -116,15 +127,39 @@ TestCase {
         camera.focuses = 0;
         camera.appliedId = "";
         camera.appliedValue = "";
+        camera.section.changedFields = [];
         stubLiveView.videoSink = "guest";
     }
 
+    // The save bar takes its room below the list, so a row further down is scrolled to, as the admin would.
     function rowControl(page, row, name) {
         const list = findChild(page, "settingList");
         tryVerify(() => list.itemAt(row) !== null);
         const item = list.itemAt(row);
         tryVerify(() => findChild(item, name) !== null);
+        const flick = findChild(page, "settingScroll").contentItem;
+        tryVerify(() => flick.contentHeight > 0);
+        flick.contentY = Math.max(0, Math.min(item.y, flick.contentHeight - flick.height));
         return findChild(item, name);
+    }
+
+    function test_the_page_brings_its_section() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        verify(!!page, "Component exists");
+        compare(page.section, stubAdmin.camera.section);
+        compare(page.title, "Kamera");
+        compare(page.group, "Am Abend");
+        compare(page.deviceKinds, [0]);
+        compare(page.claims, ["camera"]);
+        verify(!!findChild(page, "liveView"), "Object exists");
+        verify(!!findChild(page, "keepingFails"), "Object exists");
+        tryVerify(() => findChild(page, "saveBar").item !== null);
+        const label = rowControl(page, 0, "settingLabel");
+        compare(label.text, "ISO");
+        compare(label.changed, false);
+        stubAdmin.camera.section.changedFields = ["camera.iso"];
+        compare(label.changed, true);
+        compare(rowControl(page, 1, "settingLabel").changed, false);
     }
 
     function test_each_kind_gets_its_control() {

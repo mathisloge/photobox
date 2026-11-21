@@ -149,8 +149,6 @@ class AdminViewModel : public SectionHost
     DeviceStatusModel *status();
     CollageEditorModel *collage();
     CameraPageModel *camera();
-    /// A value the camera took joins the event's draft, so the next apply keeps it.
-    void setCameraValue(const QString &id, const QString &value);
     QStringList logLines() const;
     QVariantList problems() const;
     QVariantMap fieldProblems() const;

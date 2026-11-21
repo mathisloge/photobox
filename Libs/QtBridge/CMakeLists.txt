@@ -18,6 +18,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/Backend.hpp
         Include/Pbox/Ui/BoxPartSection.hpp
         Include/Pbox/Ui/CameraPageModel.hpp
+        Include/Pbox/Ui/CameraSection.hpp
         Include/Pbox/Ui/CollageEditorModel.hpp
         Include/Pbox/Ui/CollagePreviewProvider.hpp
         Include/Pbox/Ui/DeviceStatusModel.hpp
@@ -42,6 +43,7 @@ qt_add_qml_module(
         Source/Backend.cpp
         Source/BoxPartSection.cpp
         Source/CameraPageModel.cpp
+        Source/CameraSection.cpp
         Source/CollageEditorModel.cpp
         Source/CollagePreviewProvider.cpp
         Source/DeviceStatusModel.cpp

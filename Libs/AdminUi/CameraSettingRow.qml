@@ -15,6 +15,8 @@ RowLayout {
     required property var camera
     // id, label, kind, value, choices and readOnly, as CameraPageModel lists them.
     required property var modelData
+    // The camera has a value the event does not save yet.
+    property bool changed: false
     readonly property var choices: Array.from(modelData.choices)
 
     function give(value) {
@@ -23,8 +25,10 @@ RowLayout {
     }
 
     // The label is the camera's own, so it is never read as markup.
-    Label {
+    FieldLabel {
+        objectName: "settingLabel"
         Layout.preferredWidth: 160
+        changed: row.changed
         text: row.modelData.label
         textFormat: Text.PlainText
         elide: Text.ElideRight
