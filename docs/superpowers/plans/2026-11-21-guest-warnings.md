@@ -29,7 +29,8 @@
 - Decimal values show with one decimal and a decimal comma (`1,4`), whatever the system locale.
 - The strip shows each warning for 5 s, with a `1/2` counter while there are several.
 - The printer's health check keeps its 10 s interval. A printer warning shows only once two checks in a row agree, and goes on the first check without it.
-- A device's last warnings stay while the devices change. A new device's first report replaces them. A place with no device after the change has its warnings dropped.
+- A device's last warnings stay while the devices change. A new device's first report replaces them. A kind with no device after the change has its warnings dropped. From Task 4b on, `BoxController` does this by moving the channel from the old device to the new one.
+- From Task 4b on, the core keeps no list of device kinds and no pointers to warning sources. It only hands out `WarningChannel`s. Who holds one is decided in the box layer.
 - Comments state intent in short real sentences and never join sentences with `;`. New public headers need Doxygen comments. Every new file starts with the three-line SPDX header. Unit tests are `<Name>.test.cpp`. Commits follow Conventional Commits and carry no Claude co-author or attribution line.
 - Instrument the new paths with permanent `LOG_TRACE_L1` lines (off by default), in the logger the file already uses: a warning set that changes in `Photobox`, `CupsPrinter` and `EventStorage`.
 - Load `qt-development-skills:qt-qml` for QML, `qt-development-skills:qt-ui-design` for the strip, and `qt-development-skills:qt-cpp-review` for the QtBridge changes.
@@ -43,8 +44,8 @@
 
 ## Review Focus
 
-1. A device that reports after it was handed back, or after the box shut down. It must not reach the box any more, and a hop it sent while `attachDevices()` unfollowed it must not leave a stuck warning. Tests in Task 1 (`"a source's last warnings stay while the devices change"` checks that no old device keeps an observer, and `"a source that reports after the box is gone reaches nothing"`). The hop during an attach cannot be ordered from a single-threaded test, so the generation check is for the task reviewer to read.
-2. The admin switches printing off for every session while "kein Papier" shows. The warning goes as soon as the new settings apply, without waiting for the printer. Test in Task 1 (`"printer warnings follow whether a session prints"`).
+1. A device that publishes after the box shut down, or a channel dropped or moved while a publish runs on another thread. It must not reach the box, and a dropped channel's warnings must go. Tests in Task 4b (`WarningBoard.test.cpp`'s `"a channel used after the board is gone reaches nothing"` and `"publishing on another thread races neither a drop nor a close"`, and `Photobox.test.cpp`'s `"a channel used after the box is gone reaches nothing"`). Task 6's tsan run over `CoreTests` checks the threaded case.
+2. The admin switches printing off for every session while "kein Papier" shows. The warning goes as soon as the new settings are saved, without waiting for the printer. Test in Task 4b (`"the printer warns only while a session prints"`).
 3. A printer reason that shows up in one check only, or flaps every other check. It never reaches guests. Tests in Task 2 (`steadyWarnings`).
 4. The shown warning is the last of several and goes away. The strip moves on to the first one and does not stay blank. Test in Task 5 (`test_the_last_shown_warning_going_away_wraps_to_the_first`).
 5. A box whose system locale is English. Texts stay German and `1,4` keeps its comma. Test in Task 4 (`"warning values read German whatever the locale"`).
@@ -227,6 +228,112 @@ The storage tells both observers for now. Task 5 removes the space observer.
 - [ ] **Step 4: Run `QtBridgeTests`, and check the scan.** Run `nix develop -c cmake --build build/gate --target update_translations` before and after the CMake change. Expected: tests pass. lupdate reports four more source texts found, and `git status Libs/GuestUi/i18n` shows no change, because the new texts have no plural forms.
 - [ ] **Step 5: Commit.** Message: `feat(ui): translate guest warnings for the screens`.
 
+### Task 4b: Warning channels instead of followed devices
+
+Added during the run (2026-11-21). The user ruled that Task 1's core is not generic: `Photobox` names its sources (`WarningPlace`), holds raw pointers to them, and knows the printing rule (`PhotoboxConfig::prints`). The spec's section "Warning channels" replaces that design. This task reworks the code of Tasks 1 to 3 onto channels. Behaviour for guests does not change.
+
+**Files:**
+- Create: `Libs/Core/Include/Pbox/Core/WarningBoard.hpp`, `Libs/Core/Source/WarningBoard.cpp`, `Libs/Core/Include/Pbox/Core/WarningSource.hpp` (add all three to `Libs/Core/CMakeLists.txt`)
+- Modify: `Libs/Core/Include/Pbox/Core/GuestWarning.hpp`, `Libs/Core/Include/Pbox/Core/Printer.hpp`, `Libs/Core/Include/Pbox/Core/PhotoStorage.hpp` (include `WarningSource.hpp`), `Libs/Core/Include/Pbox/Core/Photobox.hpp` (also drop the class comment that says the printer and the storage report their warnings), `Libs/Core/Source/Photobox.cpp`
+- Modify: `Libs/Settings/Include/Pbox/Settings/PhotoboxConfig.hpp`, `Libs/Settings/Source/PhotoboxConfig.cpp`
+- Modify: `Libs/Devices/Cups/Include/Pbox/Devices/Cups/CupsPrinter.hpp`, `Libs/Devices/Cups/Source/CupsPrinter.cpp`
+- Modify: `Libs/Storage/Include/Pbox/Storage/EventStorage.hpp`, `Libs/Storage/Source/EventStorage.cpp`
+- Modify: `Libs/TestSupport/Include/Pbox/Testing/TestPrinter.hpp`, `Libs/TestSupport/Source/TestPrinter.cpp`, `Libs/TestSupport/Include/Pbox/Testing/TestStorage.hpp`, `Libs/TestSupport/Source/TestStorage.cpp`
+- Modify: `Libs/Box/Include/Pbox/Box/BoxController.hpp`, `Libs/Box/Source/BoxController.cpp`, `Libs/Box/Tests/FakeDevices.hpp` (see the Box test step for its new knobs)
+- Test: `Libs/Core/Tests/WarningBoard.test.cpp` (add it to `CoreTests`), `Libs/Core/Tests/Photobox.test.cpp`, `Libs/Devices/Cups/Tests/CupsPrinter.test.cpp`, `Libs/Storage/Tests/EventStorage.test.cpp`, `Libs/Box/Tests/BoxController.test.cpp`, `Libs/Settings/Tests/PhotoboxConfig.test.cpp`, `Libs/QtBridge/Tests/GuestViewModel.test.cpp`
+
+**Interfaces:**
+- Consumes: `GuestWarning`, `WarningText`, `WarningImportance`, `PBOX_WARNING_TEXT` from Task 1, unchanged.
+- Produces, in `WarningBoard.hpp`:
+  ```cpp
+  /// Hears that a channel published a set, or nothing once the channel is gone. Called on the publisher's thread.
+  using WarningDelivery = std::move_only_function<void(std::uint64_t channel, std::optional<std::vector<GuestWarning>>)>;
+
+  class WarningChannel
+  {
+    public:
+      /// A closed channel. Publishing into it does nothing.
+      WarningChannel() = default;
+      WarningChannel(WarningChannel &&) noexcept;
+      WarningChannel &operator=(WarningChannel &&) noexcept;   // takes the old set back first
+      ~WarningChannel();                                       // takes its set back
+      /// Replaces this channel's whole set. Safe from any thread.
+      void publish(std::vector<GuestWarning> warnings);
+      bool open() const noexcept;
+    private:
+      friend class WarningBoard;
+      WarningChannel(std::weak_ptr<Detail::WarningBoardState> board, std::uint64_t id);
+      std::weak_ptr<Detail::WarningBoardState> board_;
+      std::uint64_t id_{0};
+  };
+
+  class WarningBoard
+  {
+    public:
+      explicit WarningBoard(WarningDelivery delivery);
+      /// A new channel with an id no other channel had. Safe from any thread.
+      WarningChannel open();
+      /// From now on, channels deliver nothing. Once this returns, the delivery is not called again.
+      void close();
+  };
+  ```
+  `Detail::WarningBoardState` lives in `WarningBoard.cpp`: a mutex, the next id and the delivery. The board holds it in a `std::shared_ptr`. A channel locks its `weak_ptr`, then calls the delivery under the state's mutex, and does nothing if the state is gone or closed. A channel that was moved from is closed and takes nothing back.
+  - `close()` resets the delivery under the mutex, and `~WarningBoard()` calls `close()`. Deliveries are serialized by that mutex.
+  - The destructor and the move assignment are `noexcept` but call the delivery, which may allocate. They catch and log anything it throws. A self-move-assignment does nothing.
+  - The header says in its comment that ordering relies on two rules: a device publishes while holding the mutex that guards its channel, and the receiver of the deliveries runs them in order (the core executor is a single FIFO thread).
+- Produces: `WarningObserver` goes from `GuestWarning.hpp`, which keeps the plain types and the macro. `WarningSource` moves to the new `WarningSource.hpp`, which includes `WarningBoard.hpp`, so the headers do not include each other. It becomes:
+  ```cpp
+  /// Takes the channel to show warnings through, and hands back the one it had. The device publishes its current set
+  /// into a new channel at once, then every change. A closed channel shows nothing. Safe from any thread.
+  virtual WarningChannel useWarningChannel(WarningChannel channel);
+  ```
+  The default keeps nothing: it drops the given channel and returns a closed one.
+- Produces, in `Photobox`:
+  - `WarningChannel openWarningChannel();`, public and safe from any thread.
+  - The box owns a `WarningBoard` whose delivery only hops to the core with `onCore` and calls `takeWarnings(channel, set)` there. A `std::nullopt` set erases the channel's entry.
+  - `mergeWarnings()` orders all entries as in Global Constraints, with the raise order kept per channel and warning id. `takeWarnings` publishes only when the list changed.
+  - `shutdown()` calls the board's `close()` before it waits for the scope, so no publish spawns into the scope afterwards.
+  - Removed: `WarningPlace`, `PlaceWarnings`, the generations, `followWarnings()`, `unfollowWarnings()`, `keepWarnings()`, the warning steps in `attachDevices()`, `detachWhenQuiet()` and `applyConfig()`, and `PhotoboxConfig::prints`. `unfollowDevicesOnCore()` is named `unfollowSpaceOnCore()` again and only unfollows the space observer.
+- Produces, in Settings: `bool prints{false};` moves from `PhotoboxConfig` to `PreparedEvent`, with the same rule and test.
+- Produces, in `CupsPrinter` and `EventStorage`: `useWarningChannel` replaces `setWarningObserver`. The channel lives under the mutex that guarded the observer (`health_mutex_`, `warning_mutex_`). A new channel gets the current set at once. Every change is published into the held channel, while that mutex is held, so a take-back from another thread never races a publish. The throw-logging around the storage's publish stays. Before its first measurement, `EventStorage` publishes nothing into a new channel, so the warning it inherits stays until it knows better. Today a new storage clears the warning until `open()` has measured.
+- Produces, in the test doubles: `TestPrinter::useWarningChannel`, `TestStorage::useWarningChannel` and `RecordingStorage::useWarningChannel`, each with `bool hasWarningChannel() const`. `setWarnings` publishes into the held channel.
+- Produces, in `BoxController` (private):
+  - Members `WarningChannel printer_warnings_` and `WarningChannel storage_warnings_` hold a channel only while no device holds it. A member `bool prints_` holds the last `PreparedEvent::prints`, updated next to `buzzer_sessions_` wherever `prepare` succeeded.
+  - `routeWarnings()` is idempotent, so it may run after every settings change. For the storage and for the printer, each only if there is one in `devices_`:
+    1. If the member is closed, take the device's channel back: `member = device->useWarningChannel({});`.
+    2. If the device should hold a channel (the storage always, the printer while `prints_`), open one only if the member is still closed (`photobox_->openWarningChannel()`), then hand it over: `device->useWarningChannel(std::move(member))`. Handing back the same channel republishes the same set under the same id, so guests see nothing change.
+    3. Otherwise drop the member, which takes the warnings back.
+    A kind with no device in `devices_` has its member dropped.
+  - It runs after `photobox_.emplace(...)` inside the constructor's `try`, after `configure()` in `applyEventNow()`, after `attachDevices()` in `replaceDevices()`, and in its error path before `throw;`, there with the last good `prints_`.
+  - Before `replaceDevices()` shuts the old devices down, it takes their channels back into the two members, so the warnings stay while the devices change.
+  - The gate follows saved settings: after `applyEventNow()` it moves at once, also while a session still runs on the old settings. The spec records this.
+
+- [ ] **Step 1: Rewrite the tests for the new design.**
+  - `WarningBoard.test.cpp`, tagged `[warnings][board]`, with a recording delivery:
+    - `"a channel delivers its whole set"`
+    - `"a dropped channel takes its set back"`: the delivery gets the channel's id with `std::nullopt`.
+    - `"a moved channel keeps one identity"`: after a move, publishing on the target uses the same id, and the source is closed and delivers nothing when destroyed.
+    - `"channels get ids of their own"`
+    - `"a closed board delivers nothing"`: publish and drop after `close()`, and the delivery is not called.
+    - `"a channel outliving its board does nothing"`: destroy the board, then publish and drop the channel.
+    - `"a default channel is closed"`
+    - `"a channel used after the board is gone reaches nothing"`
+    - `"publishing on another thread races neither a drop nor a close"`: a `std::thread` publishes in a loop while the main thread moves the channel, drops it, then calls `close()`. After `close()` returns, the delivery is never called again. This case is what Task 6's tsan run over `CoreTests` checks.
+  - `Photobox.test.cpp` `[warnings]`: keep `"device warnings reach guests in order"`, `"within one importance the first raised comes first"` and `"an unchanged set publishes nothing"`, now publishing through `photobox.openWarningChannel()`. Add `"a dropped channel takes its warnings off the screen"`, and `"a channel used after the box is gone reaches nothing"` (open, shut down, destroy the box, then publish and drop). `"a device that warns at start shows at once"`, `"printer warnings follow whether a session prints"`, `"settings that hide a printer warning do not flash Idle during a handover"`, `"a source's last warnings stay while the devices change"` and `"a source that reports after the box is gone reaches nothing"` go. The core has no such rules any more, and the Box tests below take them over.
+  - `CupsPrinter.test.cpp` and `EventStorage.test.cpp`: the observer cases become channel cases on a test `WarningBoard`: `"a new warning channel hears the set at once"`, `"a closed channel hears nothing"`, `"handing over a channel returns the old one"`. The other Task 2 and Task 3 cases stay, recording from the board's delivery.
+  - `FakeDevices.hpp` gets what these tests need. `RecordingStorage` becomes a warning source over its inner `TestStorage`, with `setWarnings`. `Built` gets `RecordingStorage *storage` for use while that set is live, and `bool storage_held_channel_at_shutdown`, written in `RecordingStorage::shutdown()`, because the old storage is destroyed during `replaceDevices()`. `FakeDevices` gets `bool with_printer{true}` and `std::vector<GuestWarning> storage_warnings`, which the next builds follow: no printer, and storages that start with those warnings.
+  - `BoxController.test.cpp`, tagged `[box][warnings]`, with `ControllerRig`, recording every published guest state:
+    - `"the printer warns only while a session prints"`: with every session's print mode off, `built.back().printer->hasWarningChannel()` is false. Apply an event with an on-request session, and it is true. Publish a printer warning, apply print off again, and the warning is gone from the guest state.
+    - `"an event edit keeps one channel per device"`: with a printer warning showing, apply an event edit that keeps printing on. The guest state still has exactly one entry with that id, and no state was published for it.
+    - `"warnings stay while the devices are replaced"`: the storage publishes warning `old`, then `fakes.storage_warnings = {new}` and `createEvent` replaces the devices. Every published state from the first with `old` up to the first with `new` has `old`, and the last state has only `new`. `storage_held_channel_at_shutdown` of the old set is false.
+    - `"a printer that is gone takes its warnings along"`: the printer publishes a warning, then `fakes.with_printer = false` and `createEvent`. The warning is gone.
+  - `PhotoboxConfig.test.cpp`: `"the config says whether a session prints"` checks `PreparedEvent::prints`.
+  - `GuestViewModel.test.cpp`: the `Fixture` hands its `TestStorage` a channel from its `Photobox` after building it.
+- [ ] **Step 2: Build the whole tree.** Expected: compile errors, because `WarningBoard.hpp` and `useWarningChannel` do not exist.
+- [ ] **Step 3: Implement as in Interfaces.**
+- [ ] **Step 4: Build the whole tree and run all tests.** Expected: all pass, and the `[space]` cases are unchanged.
+- [ ] **Step 5: Commit.** Message: `refactor(core): show device warnings through channels`.
+
 ### Task 5: The guest strip cycles, and the old space path goes
 
 **Files:**
@@ -253,7 +360,7 @@ The storage tells both observers for now. Task 5 removes the space observer.
   - The timer's `running` is bound to `warnings.length >= 2`. It moves to the next warning in order and wraps.
   - The same update runs from `Component.onCompleted`, because the screens may be built while warnings are already up.
 - Produces, in `GuestScreens.qml`: the strip takes `root.guest.warnings`, and `reservedBottom` refers to it.
-- Removes: `SpaceWarning` and `GuestState::space_warning`. `Photobox::checkSpace()`, `followSpace()` and `unfollowSpace()`, and the `checkSpace()` call in `SessionHost::keep`. `SpaceObserver` and `PhotoStorage::setSpaceObserver`, so `PhotoStorage.hpp` keeps `kLowSpaceBytes`, `kFreeSpaceStep`, `freeBytes()` and `savesFailing()` for the admin status. The space observer in `EventStorage`. `TestStorage::setSpaceObserver` and `hasSpaceObserver` (`setFreeBytes` stays and tells no one). `GuestViewModel`'s `spaceWarning`, `freeGigabytes` and `savesFailing`.
+- Removes: `SpaceWarning` and `GuestState::space_warning`. `Photobox::checkSpace()`, `followSpace()`, `unfollowSpace()` and `unfollowSpaceOnCore()` with its call in `shutdown()`, and the `checkSpace()` call in `SessionHost::keep`. `SpaceObserver` and `PhotoStorage::setSpaceObserver`, so `PhotoStorage.hpp` keeps `kLowSpaceBytes`, `kFreeSpaceStep`, `freeBytes()` and `savesFailing()` for the admin status. The space observer in `EventStorage`. `TestStorage::setSpaceObserver` and `hasSpaceObserver` (`setFreeBytes` stays and tells no one). `GuestViewModel`'s `spaceWarning`, `freeGigabytes` and `savesFailing`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `tst_WarningStrip.qml`, with `cycleInterval: 100` and a stub theme. Warnings `a`, `b`, `c` as `{id, text}`:
@@ -268,7 +375,7 @@ The storage tells both observers for now. Task 5 removes the space observer.
     - `test_a_strip_made_with_warnings_shows_the_first`: create the strip with `[a, b]` already set. `shownId` is `a` and the text is `a`'s.
   - `tst_GuestFlow.qml`: the stub gets `property var warnings: []` instead of the three space properties. The existing warning tests (size, clear of the idle buttons and the presentation blocks, every screen) find `warningStrip` and set one warning. `test_a_low_disk_is_announced_with_its_free_space` keeps its name and sets one stub warning with the text `Speicher fast voll: noch 1,4 GB frei. Bitte sagt dem Personal Bescheid.`. It checks that the strip is visible with that text, then clears the list and checks that it hides. `test_failing_saves_are_announced_even_without_a_known_space` becomes `test_failing_saves_are_announced` in the same way with the failing-saves text.
   - `GuestViewModel.test.cpp`: the two `[space]` cases go, and the name check lists `"warnings"` without the three space names.
-  - `Photobox.test.cpp`: the `[space]` cases go. Their swap and after-shutdown cases live on as Task 1's `[warnings]` cases. `EventStorage.test.cpp`: `"a cleared space observer is not called"` and `"a new space observer is called at once"` go. `"free space is measured after a write"` and `"free space is measured on a timer"` stay with only their observer and `calls` lines removed, because they are the only checks that `freeBytes()` stays fresh for the admin status. Task 3's cases stay.
+  - `Photobox.test.cpp`: the `[space]` cases go. Their swap and after-shutdown cases live on in Task 4b's `[box][warnings]` and `[warnings]` cases. `EventStorage.test.cpp`: `"a cleared space observer is not called"` and `"a new space observer is called at once"` go. `"free space is measured after a write"` and `"free space is measured on a timer"` stay with only their observer and `calls` lines removed, because they are the only checks that `freeBytes()` stays fresh for the admin status. Task 3's cases stay.
 - [ ] **Step 2: Build the whole tree and run `GuestUiQmlTests`.** Expected: `tst_WarningStrip` fails, because `WarningStrip` does not exist.
 - [ ] **Step 3: Implement and remove as in Interfaces.**
 - [ ] **Step 4: Build the whole tree and run all tests.** Expected: all pass.

@@ -65,19 +65,26 @@ A guest warning carries:
 
 The warning is plain data, cheap to copy and comparable, like the rest of `GuestState`.
 
-### Raising warnings
+### Warning channels
 
-Devices that can warn guests implement a small core interface, a warning source. Its one call sets the observer, and the observer gets the device's whole current set of warnings on every change, with the same rules as health observers: called once right away, then on every change, from any thread. Sending the whole set, not raise and clear events, means a missed call can never leave a stale warning behind.
+Revised during the implementation (2026-11-21), after Tasks 1 to 4. The first version had the core follow the printer and the storage by name and know the printing rule. The user ruled that this is not generic: the core must not hold a list of device kinds or raw pointers to them.
 
-`Printer` and `PhotoStorage` become warning sources. Test doubles (`TestPrinter`, `TestStorage`) get a way to set their warnings.
+- **Board and channel.** A core `WarningBoard` hands out `WarningChannel`s. A channel is a move-only RAII handle with a `std::weak_ptr` to the board's shared state. Publishing replaces the channel's whole set, from any thread. Dropping the channel takes its set back. A channel used after the board was closed or destroyed does nothing. This is the scoped-connection and tracked-`weak_ptr` idiom known from Boost.Signals2 and sigslot. The channel itself is the identity, so the core needs no device list, no kind enum and no generation numbers.
+- **Devices.** A device that can warn guests implements `WarningSource::useWarningChannel(WarningChannel)`, which takes a channel and hands back the one it had. It publishes its current set into a new channel at once, then every change. `Printer` and `PhotoStorage` are warning sources. Sending the whole set, not raise and clear events, means a missed call can never leave a stale warning behind.
+- **Core.** `Photobox` owns the board and opens channels for anyone (`openWarningChannel()`). It merges every channel's set in order and publishes the list as `GuestState::warnings`, only when it really changed. It replaces `space_warning`, `checkSpace()` and `followSpace()`. Shutdown closes the board, so no device reaches the box afterwards.
+- **Composition.** `BoxController` builds the devices and knows the settings, so it decides who holds a channel:
+  - It takes a device's channel back before it shuts that device down, and hands it to the new device. The last set stays while the devices change, as the storage warning does today, and the new device's first report replaces it. With no device of that kind afterwards, the channel is dropped and its warnings go.
+  - The printer holds a channel only while the event has a session with a print mode other than off. Otherwise its channel is taken back and dropped. That decision is made after every new event or device change, because session edits apply without new devices.
+  - The printer gate follows saved settings. It moves as soon as the admin saves, even while a session still runs on the old ones.
+  - A new storage publishes nothing before its first measurement, so the warning it inherits stays until it knows better.
+  - A new warning device later needs one line in the box layer and no core change.
 
-### Core
+Approaches considered for the sources (the user chose A):
 
-`Photobox` follows the warning sources among its `ServiceDevices`, keeps the current set per source, and publishes the merged, ordered list as `GuestState::warnings`. It replaces `space_warning`, `checkSpace()` and `followSpace()`. It publishes only when the list really changed.
-
-A device that is handed back first loses its observer, as with `unfollowSpace()` today. Its last set stays in the list while the devices change, as the storage warning does today ("the last warning stays while the devices change" in `Photobox.test.cpp` keeps passing). The new device's first report replaces that set. If the new devices have no device in that place, such as no printer any more, the set is dropped once they are attached.
-
-The core decides one thing per source, without knowing any kind: a source's warnings only show while the event uses that device. For the printer, that means at least one session has a print mode other than off. Storage is always used.
+- **A. Channels handed out by the core (chosen).** It is described above. It removes the raw pointers rather than wrapping them, and the printing rule becomes who holds a channel.
+- **B. A list of non-owning references in `ServiceDevices`** (`std::reference_wrapper`, a `not_null`). Only the spelling changes. Lifetimes still hold by convention, and the generations stay.
+- **C. Boost.Signals2.** A signal per device and a tracked `scoped_connection`. Its `disconnect()` does not wait for a running slot, so the hop and guard stay, and it pulls a signals library into the Qt-free core for one use.
+- Asio's experimental channels were also looked at and dropped. They complete only on an asio executor, but the core tests run on the hand-written manual executor with virtual time. They queue events where warnings are latest state, so a full buffer drops the newest set.
 
 ### CUPS printer
 
@@ -108,7 +115,8 @@ The modules mark their texts with a Qt-free macro that expands to the text, taki
 
 ## Testing
 
-- Core: the merged order, a source's warnings dropped when it is handed back, printer warnings hidden while no session prints and shown once one does, no publish without a real change.
+- Core: channels publish, move and take their warnings back when dropped, and do nothing after the board closed or is gone. The merged order, and no publish without a real change.
+- Box: the printer holds a channel only while a session prints, warnings stay while the devices are replaced, and a printer that is gone afterwards takes its warnings along.
 - CUPS: `printerState()` sorts `media-empty-error`, `media-needed` and a jam correctly, and two agreeing checks are needed before a warning shows.
 - Storage: the same thresholds and texts as the current low-space and failing-saves cases, moved over from `Photobox.test.cpp`.
 - Qt layer: the list model translates, fills in values with the German locale and follows changes.
@@ -128,7 +136,7 @@ These were not asked of the user. They are the designer's calls.
 
 - Cycling shows each warning for 5 s with a "1/2" counter. A new warning restarts from the top, a changed text updates in place.
 - A device's last warnings stay while the devices change, as the storage warning does today.
-- A source's warnings only show while the event uses that device, so an unplugged printer at an event without printing stays quiet.
+- The printer holds a warning channel only while a session prints, so an unplugged printer at an event without printing stays quiet. The box layer decides this, not the core.
 - Two agreeing printer checks before a warning shows, about 10–20 s in practice.
 - Failing saves outrank printer warnings, which outrank low space.
 - A printer stopped for lack of paper shows only "kein Papier", not the technical problem too, so one empty tray gives one warning.
