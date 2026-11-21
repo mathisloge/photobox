@@ -5,7 +5,9 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -26,6 +28,9 @@ namespace Detail
 struct PendingKeep;
 }
 
+/// The free bytes of the file system the folder lies on, or nothing when it cannot tell.
+std::optional<std::uint64_t> measureFreeSpace(const std::filesystem::path &folder);
+
 struct EventStorageOptions
 {
     std::filesystem::path event_folder;
@@ -35,6 +40,10 @@ struct EventStorageOptions
     std::chrono::seconds first_retry{10};
     /// The longest wait between two tries, so a target that is back is found soon.
     std::chrono::seconds max_retry{600};
+    /// How often the free space is measured besides after every write, so a disk filled from elsewhere is noticed.
+    std::chrono::seconds space_check{30};
+    /// Measures the free space of the event folder. Tests put a fake one here.
+    std::function<std::optional<std::uint64_t>(const std::filesystem::path &)> measure_space{measureFreeSpace};
 };
 
 /**
@@ -59,7 +68,9 @@ using NamedTarget = std::pair<std::string, std::unique_ptr<StorageTarget>>;
  * and waits longer after every failure, so a target that is offline never
  * holds up guests or the other targets.
  *
- * Everything runs on the storage thread, where file writes may block.
+ * Everything runs on the storage thread, where file writes may block. It
+ * measures the free space there as well, after every write and every
+ * space_check, and tells its space observer when the shown value changed.
  */
 class EventStorage final : public PhotoStorage
 {
@@ -92,6 +103,11 @@ class EventStorage final : public PhotoStorage
     /// Queues every photo in the event folder for this target, on the storage thread. Safe to call from any thread.
     void resend(std::string target_id) override;
 
+    std::optional<std::uint64_t> freeBytes() const override;
+
+    /// The observer is called under the lock this takes, so it must only hand the news on and never block.
+    void setSpaceObserver(SpaceObserver observer) override;
+
   private:
     friend struct Detail::PendingKeep;
 
@@ -120,6 +136,17 @@ class EventStorage final : public PhotoStorage
     stdexec::task<void> runTarget(Target &target);
     stdexec::task<void> shutDownTargets();
     void updateBacklog();
+    /// Tells the space observer when the free space in steps of kFreeSpaceStep or savesFailing() changed.
+    void measureSpace();
+    stdexec::task<void> watchSpace();
+
+    /// What the space observer last heard of.
+    struct SpaceReport
+    {
+        std::optional<std::uint64_t> free_steps;
+        bool saves_failing{false};
+        bool operator==(const SpaceReport &) const = default;
+    };
 
     ExecutorScheduler storage_thread_;
     EventStorageOptions options_;
@@ -131,6 +158,13 @@ class EventStorage final : public PhotoStorage
     std::map<std::string, std::size_t> backlog_;
     std::atomic_bool shut_down_{false};
     std::atomic_bool saves_failing_{false};
+    mutable std::mutex free_bytes_mutex_;
+    std::optional<std::uint64_t> free_bytes_;
+    // Only touched on the storage thread.
+    std::optional<SpaceReport> reported_;
+    // The observer is called under this lock, so once a new observer is set the old one is not running any more.
+    std::mutex space_observer_mutex_;
+    SpaceObserver space_observer_;
     exec::async_scope scope_;
 };
 } // namespace Pbox

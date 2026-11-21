@@ -95,6 +95,10 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * may only be shut down after the box, because its print jobs, the photos
  * being kept, their pages and the lights run on them. Devices that
  * detachDevices() handed back may be shut down at once.
+ *
+ * The storage reports its free space into the box. The box lets go of it on
+ * the core before it hands the storage back and before its own scope
+ * empties, so a storage that outlives the box never calls into it.
  */
 class Photobox
 {
@@ -184,6 +188,8 @@ class Photobox
     {
         stopping_ = true;
         scope_.request_stop();
+        // Spawned before the wait, so the scope only empties once the storage let go of the box.
+        unfollowSpaceOnCore();
         return scope_.on_empty() | stdexec::then([this]() noexcept { finishShutdown(); });
     }
 
@@ -220,6 +226,15 @@ class Photobox
     bool quiet() const noexcept;
     stdexec::task<ServiceDevices> detachWhenQuiet();
     void finishShutdown() noexcept;
+    /// Reads the storage's free space into the state and publishes only on a change. Without storage the last warning
+    /// stays.
+    void checkSpace();
+    /// The storage's observer only hops to the core, because it runs on the storage's thread under its lock.
+    void followSpace();
+    /// Once this returns, the storage does not call into the box any more. On the core only.
+    void unfollowSpace();
+    /// Runs unfollowSpace() on the core even after the scope was asked to stop.
+    void unfollowSpaceOnCore();
 
     Runtime runtime_;
     Camera &camera_;

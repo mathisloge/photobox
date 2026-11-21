@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -1771,4 +1772,151 @@ TEST_CASE("the look reaches guests", "[photobox]")
         REQUIRE(f.last().screen == GuestScreen::Idle);
         REQUIRE(f.last().look.event_name == "Anna & Ben");
     }
+}
+
+namespace
+{
+// A single session on a test storage whose free space the test sets.
+struct SpaceBox
+{
+    /// The free space is set before the box is built, as on a disk that is already full.
+    explicit SpaceBox(std::optional<std::uint64_t> free_bytes = std::nullopt)
+        : photobox{manual.runtime(),
+                   {.camera = camera, .services = {.storage = &withFreeBytes(storage, free_bytes)}},
+                   Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})}
+    {
+        photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
+        manual.executor.runReady();
+    }
+    SpaceBox(const SpaceBox &) = delete;
+    SpaceBox &operator=(const SpaceBox &) = delete;
+    SpaceBox(SpaceBox &&) = delete;
+    SpaceBox &operator=(SpaceBox &&) = delete;
+    ~SpaceBox()
+    {
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+    }
+
+    static Pbox::Testing::TestStorage &withFreeBytes(Pbox::Testing::TestStorage &storage,
+                                                     std::optional<std::uint64_t> free_bytes)
+    {
+        storage.setFreeBytes(free_bytes);
+        return storage;
+    }
+
+    const Pbox::GuestState &last() const
+    {
+        return states.back();
+    }
+
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestStorage storage;
+    Pbox::Photobox photobox;
+    std::vector<Pbox::GuestState> states;
+};
+} // namespace
+
+TEST_CASE("a disk that is low at start warns at once", "[photobox][space]")
+{
+    const SpaceBox box{1'000'000'000};
+    REQUIRE(box.last().space_warning.has_value());
+    REQUIRE(box.last().space_warning == Pbox::SpaceWarning{.free_bytes = 1'000'000'000});
+}
+
+TEST_CASE("guests see a warning when space runs low", "[photobox][space]")
+{
+    SpaceBox box{3'000'000'000};
+    REQUIRE_FALSE(box.last().space_warning);
+    const auto published = box.states.size();
+    box.storage.setFreeBytes(1'500'000'000);
+    box.manual.executor.runReady();
+    REQUIRE(box.last().space_warning == Pbox::SpaceWarning{.free_bytes = 1'500'000'000});
+    // The value is rounded down to 100 MB, so a few bytes more change nothing guests see.
+    box.storage.setFreeBytes(1'500'000'123);
+    box.manual.executor.runReady();
+    REQUIRE(box.states.size() == published + 1);
+    box.storage.setFreeBytes(3'000'000'000);
+    box.manual.executor.runReady();
+    REQUIRE_FALSE(box.last().space_warning);
+}
+
+TEST_CASE("the warning appears during a session after a keep", "[photobox][space]")
+{
+    SpaceBox box{3'000'000'000};
+    box.photobox.startSession("single");
+    box.manual.executor.runReady();
+    box.manual.executor.advanceBy(3s);
+    box.storage.setFreeBytes(1'000'000'000);
+    box.camera.completeCapture(cameraPhoto());
+    box.manual.executor.runReady();
+    REQUIRE(box.last().space_warning.has_value());
+    REQUIRE(box.last().screen != GuestScreen::Idle);
+}
+
+TEST_CASE("failing saves warn guests", "[photobox][space]")
+{
+    SpaceBox box;
+    box.storage.failWrites();
+    box.manual.executor.runReady();
+    // Nothing tells the box until a photo could not be saved.
+    REQUIRE_FALSE(box.last().space_warning);
+    box.photobox.startSession("single");
+    box.manual.executor.runReady();
+    box.manual.executor.advanceBy(3s);
+    box.camera.completeCapture(cameraPhoto());
+    box.manual.executor.runReady();
+    REQUIRE(box.last().space_warning.has_value());
+    REQUIRE(box.last().space_warning->saves_failing);
+    REQUIRE_FALSE(box.last().space_warning->free_bytes.has_value());
+}
+
+TEST_CASE("the last warning stays while the devices change", "[photobox][space][swap]")
+{
+    // Declared first, because the box lets go of it while it shuts down.
+    Pbox::Testing::TestStorage second;
+    ProbeBox box;
+    box.storage.setFreeBytes(1'000'000'000);
+    box.manual.executor.runReady();
+    exec::async_scope scope;
+    std::optional<Pbox::ServiceDevices> old;
+    scope.spawn(box.photobox.detachDevices() |
+                stdexec::then([&old](Pbox::ServiceDevices previous) noexcept { old = std::move(previous); }) |
+                stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    box.manual.executor.runReady();
+    REQUIRE(old.has_value());
+    // The old storage was let go of before it was handed back, so it reaches the box no more.
+    REQUIRE_FALSE(box.storage.hasSpaceObserver());
+    REQUIRE(box.states.back().paused);
+    REQUIRE(box.states.back().space_warning == Pbox::SpaceWarning{.free_bytes = 1'000'000'000});
+
+    box.run([&second](auto &photobox) { photobox.attachDevices({.storage = &second}); });
+    REQUIRE(second.hasSpaceObserver());
+    REQUIRE_FALSE(box.states.back().space_warning);
+    second.setFreeBytes(1'200'000'000);
+    box.manual.executor.runReady();
+    REQUIRE(box.states.back().space_warning == Pbox::SpaceWarning{.free_bytes = 1'200'000'000});
+    box.shutDown();
+    // The storage outlives the box, so the box lets go of it before it is gone.
+    REQUIRE_FALSE(second.hasSpaceObserver());
+    stdexec::sync_wait(scope.on_empty());
+}
+
+TEST_CASE("a storage that changes after the box is gone reaches nothing", "[photobox][space]")
+{
+    Pbox::Testing::ManualRuntime manual;
+    Pbox::Testing::TestCamera camera;
+    Pbox::Testing::TestStorage storage;
+    {
+        Pbox::Photobox photobox{
+            manual.runtime(),
+            {.camera = camera, .services = {.storage = &storage}},
+            Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
+        manual.executor.runReady();
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
+    }
+    // A call into the gone box would show up under the address sanitizer.
+    storage.setFreeBytes(1'000'000'000);
+    manual.executor.runReady();
+    REQUIRE_FALSE(storage.hasSpaceObserver());
 }

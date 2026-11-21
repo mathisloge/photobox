@@ -105,6 +105,16 @@ struct PhoneOffer
     bool operator==(const PhoneOffer &) const = default;
 };
 
+/// Why guests are asked to tell the staff about the box's storage.
+struct SpaceWarning
+{
+    /// The free bytes rounded down to 100 MB, when they are known.
+    std::optional<std::uint64_t> free_bytes;
+    /// The newest photo could not be saved.
+    bool saves_failing{false};
+    bool operator==(const SpaceWarning &) const = default;
+};
+
 /// A preview is delivered once per capture and moved to its receiver, which owns it from then on.
 struct Preview
 {
@@ -136,6 +146,8 @@ struct GuestState
     bool held{false};
     /// Connecting until the camera reports. Sessions only start while it is Ok.
     DeviceHealth camera_health{DeviceHealth::Connecting};
+    /// Set while the free space is below kLowSpaceBytes or photos are not saved, so guests can tell the staff.
+    std::optional<SpaceWarning> space_warning{};
     std::uint64_t revision{0};
 };
 } // namespace Pbox

@@ -43,6 +43,18 @@ std::string freeStem(const std::filesystem::path &folder,
 }
 } // namespace
 
+std::optional<std::uint64_t> measureFreeSpace(const std::filesystem::path &folder)
+{
+    std::error_code error;
+    const auto space = std::filesystem::space(folder, error);
+    if (error)
+    {
+        LOG_TRACE_L1(logger_storage(), "The free space of {} is not known: {}", folder.string(), error.message());
+        return std::nullopt;
+    }
+    return space.available;
+}
+
 void forgetUploads(const std::filesystem::path &event_folder, const std::vector<std::string> &targets)
 {
     const auto file = event_folder / kQueueFile;
@@ -102,6 +114,8 @@ struct PendingKeep
                 storage.queue(**queued);
             }
         }
+        // Measured before the keep completes, so a check right after it sees what the write left.
+        storage.measureSpace();
         finish();
     }
 
@@ -178,6 +192,10 @@ EventStorage::EventStorage(ExecutorScheduler storage_thread,
         targets_.push_back({.id = std::move(id), .target = std::move(target)});
     }
     scope_.spawn(stdexec::schedule(storage_thread_) | stdexec::then([this]() noexcept { open(); }));
+    scope_.spawn(stdexec::starts_on(storage_thread_, watchSpace()) |
+                 stdexec::upon_error([](std::exception_ptr error) noexcept {
+                     LOG_ERROR(logger_storage(), "The free space is no longer measured: {}", describe(error));
+                 }));
 }
 
 EventStorage::~EventStorage()
@@ -221,6 +239,22 @@ bool EventStorage::savesFailing() const
     return saves_failing_;
 }
 
+std::optional<std::uint64_t> EventStorage::freeBytes() const
+{
+    const std::scoped_lock lock{free_bytes_mutex_};
+    return free_bytes_;
+}
+
+void EventStorage::setSpaceObserver(SpaceObserver observer)
+{
+    const std::scoped_lock lock{space_observer_mutex_};
+    space_observer_ = std::move(observer);
+    if (space_observer_)
+    {
+        space_observer_();
+    }
+}
+
 std::map<std::string, std::size_t> EventStorage::backlog() const
 {
     const std::scoped_lock lock{backlog_mutex_};
@@ -250,6 +284,7 @@ void EventStorage::open()
     }
     updateBacklog();
     startIdleTargets();
+    measureSpace();
 }
 
 EventStorage::Written EventStorage::write(const EncodedImage &image,
@@ -514,5 +549,75 @@ void EventStorage::updateBacklog()
     }
     const std::scoped_lock lock{backlog_mutex_};
     backlog_ = std::move(counts);
+}
+void EventStorage::measureSpace()
+{
+    std::optional<std::uint64_t> measured;
+    try
+    {
+        measured = options_.measure_space(options_.event_folder);
+    }
+    catch (...)
+    {
+        LOG_WARNING(logger_storage(), "The free space could not be measured: {}", describe(std::current_exception()));
+    }
+    LOG_TRACE_L1(logger_storage(),
+                 "{} bytes are free in {}",
+                 measured.has_value() ? std::to_string(*measured) : std::string{"Unknown"},
+                 options_.event_folder.string());
+    std::optional<std::uint64_t> previous;
+    {
+        const std::scoped_lock lock{free_bytes_mutex_};
+        previous = std::exchange(free_bytes_, measured);
+    }
+    // Logged only when the limit is crossed, because the space is measured every few seconds.
+    const auto low = [](const std::optional<std::uint64_t> &bytes) {
+        return bytes.has_value() and *bytes < kLowSpaceBytes;
+    };
+    if (low(measured) and not low(previous))
+    {
+        LOG_WARNING(logger_storage(), "Only {} bytes are free for the event's photos", *measured);
+    }
+    else if (low(previous) and not low(measured))
+    {
+        LOG_INFO(logger_storage(), "The event's photos have enough space again");
+    }
+    const SpaceReport report{.free_steps =
+                                 measured.transform([](std::uint64_t bytes) { return bytes / kFreeSpaceStep; }),
+                             .saves_failing = saves_failing_};
+    if (std::exchange(reported_, report) == report)
+    {
+        return;
+    }
+    const std::scoped_lock lock{space_observer_mutex_};
+    if (not space_observer_)
+    {
+        return;
+    }
+    // A keep must still complete, so an observer that throws only costs the news.
+    try
+    {
+        space_observer_();
+    }
+    catch (...)
+    {
+        LOG_ERROR(logger_storage(), "The free space could not be told: {}", describe(std::current_exception()));
+    }
+}
+
+stdexec::task<void> EventStorage::watchSpace()
+{
+    // A disk may fill from elsewhere, so the space is measured now and then and not only after a write.
+    while (true)
+    {
+        co_await storage_thread_.schedule_after(options_.space_check);
+        // A stdexec::task does not skip the next step after a stop, so the loop ends here, or a shutdown never
+        // sees the scope empty.
+        if ((co_await stdexec::read_env(stdexec::get_stop_token)).stop_requested())
+        {
+            co_return;
+        }
+        measureSpace();
+    }
 }
 } // namespace Pbox

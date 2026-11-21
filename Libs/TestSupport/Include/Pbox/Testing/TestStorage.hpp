@@ -4,6 +4,7 @@
 
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,6 +35,10 @@ class TestStorage final : public PhotoStorage
     KeepSender keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name) override;
     void resend(std::string target_id) override;
     ShutdownSender shutdown() override;
+    /// True after failWrites(), as if the newest photo could not be saved.
+    bool savesFailing() const override;
+    std::optional<std::uint64_t> freeBytes() const override;
+    void setSpaceObserver(SpaceObserver observer) override;
 
     /// The next keep waits until release().
     void holdNext();
@@ -43,6 +48,10 @@ class TestStorage final : public PhotoStorage
     void failWrites();
     /// From now on, photos of this part come back without a file. A later call names another part instead.
     void failPart(std::string part);
+    /// What freeBytes() gives from now on. The space observer hears of it at once, as after a measurement.
+    void setFreeBytes(std::optional<std::uint64_t> free_bytes);
+    /// Whether someone still listens to the free space, so a test can see that the box let go of it.
+    bool hasSpaceObserver() const;
 
     std::vector<PhotoName> kept;
     std::vector<std::vector<std::byte>> bytes;
@@ -60,5 +69,7 @@ class TestStorage final : public PhotoStorage
     bool fail_writes_{false};
     std::optional<std::string> fail_part_;
     Detail::HeldKeep *held_{nullptr};
+    std::optional<std::uint64_t> free_bytes_;
+    SpaceObserver space_observer_;
 };
 } // namespace Pbox::Testing

@@ -41,6 +41,15 @@ std::vector<DeviceStatus> DeviceStatusBoard::rows() const
                             .detail = "Das neueste Foto wurde nicht gespeichert. Ist der Speicher voll oder der "
                                       "USB-Stick weg?"});
         }
+        else if (const auto free_bytes = storage_->freeBytes(); free_bytes.has_value() and *free_bytes < kLowSpaceBytes)
+        {
+            // Rounded down, so the page never claims more space than there is. The decimal comma is German.
+            const auto tenths = *free_bytes / kFreeSpaceStep;
+            rows.push_back({.name = "Event-Ordner",
+                            .kind = DeviceKind::LocalFolder,
+                            .health = DeviceHealth::Error,
+                            .detail = std::format("Speicher fast voll: noch {},{} GB frei", tenths / 10, tenths % 10)});
+        }
     }
     return rows;
 }

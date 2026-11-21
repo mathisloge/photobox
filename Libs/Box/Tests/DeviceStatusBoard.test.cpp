@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -52,7 +55,14 @@ class CountingStorage final : public Pbox::PhotoStorage
         return false;
     }
 
+    std::optional<std::uint64_t> freeBytes() const override
+    {
+        return free_bytes;
+    }
+
     std::atomic_int resent{0};
+    /// Set before the board reads it.
+    std::optional<std::uint64_t> free_bytes;
 
   private:
     Pbox::Testing::TestStorage inner_;
@@ -239,4 +249,36 @@ TEST_CASE("the rows can be read while the devices change", "[box][status]")
     done = true;
     reader.join();
     REQUIRE(reads > 0);
+}
+
+TEST_CASE("low space shows in the event folder row", "[box][status]")
+{
+    auto devices = withStorage();
+    Pbox::DeviceStatusBoard board;
+    board.follow(devices, {});
+    // Rounded down, so the box never claims more space than it has.
+    storageOf(devices).free_bytes = 1'480'000'000;
+    const auto rows = board.rows();
+    const auto folder =
+        std::ranges::find_if(rows, [](const Pbox::DeviceStatus &row) { return row.name == "Event-Ordner"; });
+    REQUIRE(folder != rows.end());
+    REQUIRE(folder->kind == DeviceKind::LocalFolder);
+    REQUIRE(folder->health == DeviceHealth::Error);
+    REQUIRE(folder->detail == "Speicher fast voll: noch 1,4 GB frei");
+}
+
+TEST_CASE("enough space or an unknown one adds no row", "[box][status]")
+{
+    auto devices = withStorage();
+    Pbox::DeviceStatusBoard board;
+    board.follow(devices, {});
+    const auto has_folder_row = [&board] {
+        return std::ranges::any_of(board.rows(),
+                                   [](const Pbox::DeviceStatus &row) { return row.name == "Event-Ordner"; });
+    };
+    REQUIRE_FALSE(has_folder_row());
+    storageOf(devices).free_bytes = 2'000'000'000;
+    REQUIRE_FALSE(has_folder_row());
+    storageOf(devices).free_bytes = 1'999'999'999;
+    REQUIRE(has_folder_row());
 }

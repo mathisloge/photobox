@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -56,11 +57,19 @@ std::exception_ptr offline()
     return std::make_exception_ptr(std::runtime_error{"the server is offline"});
 }
 
+Pbox::EventStorageOptions inFolder(const std::filesystem::path &event_folder, Pbox::EventStorageOptions options)
+{
+    options.event_folder = event_folder;
+    options.event_id = "mein-event";
+    return options;
+}
+
 // An event storage with the targets "a" and "b", run on a manual storage thread.
 struct Rig
 {
-    explicit Rig(const std::filesystem::path &event_folder)
-        : storage{Pbox::ExecutorScheduler{thread}, {.event_folder = event_folder, .event_id = "mein-event"}, targets()}
+    /// The folder and the event id are set here, so the options only carry what a test changes.
+    explicit Rig(const std::filesystem::path &event_folder, Pbox::EventStorageOptions options = {})
+        : storage{Pbox::ExecutorScheduler{thread}, inFolder(event_folder, std::move(options)), targets()}
     {
         thread.runReady();
     }
@@ -549,4 +558,116 @@ TEST_CASE("a RAW that cannot be written keeps the JPEG", "[storage]")
     REQUIRE_FALSE(rig.storage.savesFailing());
     REQUIRE(textOf(folder.event / "uploads.txt") ==
             std::format("a\tphotos/{}\nb\tphotos/{}\n", kFirstName, kFirstName));
+}
+
+namespace
+{
+// Free space the test sets, so it never depends on the disk the test runs on.
+struct FakeSpace
+{
+    std::optional<std::uint64_t> bytes{5'000'000'000};
+
+    Pbox::EventStorageOptions options()
+    {
+        Pbox::EventStorageOptions options;
+        options.measure_space = [this](const std::filesystem::path &) { return bytes; };
+        return options;
+    }
+};
+} // namespace
+
+TEST_CASE("free space is measured after a write", "[storage][space]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    REQUIRE(rig.storage.freeBytes() == 5'000'000'000);
+    int calls{0};
+    rig.storage.setSpaceObserver([&calls] { ++calls; });
+    space.bytes = 1'000'000'000;
+    rig.keep("photo");
+    // The keep has completed, so a check right after it sees the new value.
+    REQUIRE(rig.storage.freeBytes() == 1'000'000'000);
+    REQUIRE(calls == 2);
+}
+
+TEST_CASE("free space is measured on a timer", "[storage][space]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    int calls{0};
+    rig.storage.setSpaceObserver([&calls] { ++calls; });
+    space.bytes = 1'000'000'000;
+    rig.thread.advanceBy(29s);
+    REQUIRE(rig.storage.freeBytes() == 5'000'000'000);
+    rig.thread.advanceBy(1s);
+    REQUIRE(rig.storage.freeBytes() == 1'000'000'000);
+    REQUIRE(calls == 2);
+    // Less than 100 MB changes what the box shows, so nobody is told.
+    space.bytes = 1'050'000'000;
+    rig.thread.advanceBy(30s);
+    REQUIRE(rig.storage.freeBytes() == 1'050'000'000);
+    REQUIRE(calls == 2);
+    space.bytes = std::nullopt;
+    rig.thread.advanceBy(30s);
+    REQUIRE_FALSE(rig.storage.freeBytes().has_value());
+    REQUIRE(calls == 3);
+}
+
+TEST_CASE("a cleared space observer is not called", "[storage][space]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    int calls{0};
+    rig.storage.setSpaceObserver([&calls] { ++calls; });
+    rig.storage.setSpaceObserver({});
+    space.bytes = 1'000'000'000;
+    rig.keep("photo");
+    space.bytes = 3'000'000'000;
+    rig.thread.advanceBy(30s);
+    REQUIRE(rig.storage.freeBytes() == 3'000'000'000);
+    REQUIRE(calls == 1);
+}
+
+TEST_CASE("a new space observer is called at once", "[storage][space]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    int first{0};
+    int second{0};
+    rig.storage.setSpaceObserver([&first] { ++first; });
+    REQUIRE(first == 1);
+    rig.storage.setSpaceObserver([&second] { ++second; });
+    REQUIRE(second == 1);
+    space.bytes = 1'000'000'000;
+    rig.keep("photo");
+    // Only the newest observer hears of the change.
+    REQUIRE(first == 1);
+    REQUIRE(second == 2);
+}
+
+TEST_CASE("a failed save tells the space observer", "[storage][space]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event);
+    std::ofstream{folder.event / "photos"} << "not a folder";
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    int calls{0};
+    rig.storage.setSpaceObserver([&calls] { ++calls; });
+    rig.keep("photo");
+    REQUIRE(rig.storage.savesFailing());
+    REQUIRE(calls == 2);
+}
+
+TEST_CASE("the default measures the folder's file system", "[storage][space]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event);
+    const Pbox::EventStorageOptions options;
+    REQUIRE(options.measure_space(folder.event).has_value());
+    REQUIRE_FALSE(options.measure_space(folder.event / "missing").has_value());
 }
