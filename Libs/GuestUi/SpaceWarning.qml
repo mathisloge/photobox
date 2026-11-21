@@ -5,7 +5,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Asks guests to tell the staff before photos stop being saved. It sits low, clear of the photo and the buttons.
+// Asks guests to tell the staff before photos stop being saved. It is a big strip along the bottom edge, which the screens keep free.
 Label {
     id: root
 
@@ -23,14 +23,16 @@ Label {
                   : qsTr("Speicher fast voll: noch %1 GB frei. Bitte sagt dem Personal Bescheid.")
                         .arg(freeGigabytes.toLocaleString(Qt.locale("de_DE"), 'f', 1))
     textFormat: Text.PlainText
-    wrapMode: Text.Wrap
-    maximumLineCount: 2
-    elide: Text.ElideRight
+    wrapMode: Text.NoWrap
+    // One line that shrinks for a long translation, so the strip keeps its height.
+    fontSizeMode: Text.HorizontalFit
+    minimumPixelSize: 22 * unit
     color: theme.paper
-    font.pixelSize: 20 * unit
+    font.pixelSize: 32 * unit
     font.bold: true
+    height: 64 * unit
     padding: 8 * unit
-    leftPadding: 16 * unit + badge.width
+    leftPadding: 24 * unit + badge.width
     rightPadding: 16 * unit
     verticalAlignment: Text.AlignVCenter
 
@@ -38,10 +40,19 @@ Label {
     Accessible.name: text
 
     background: Rectangle {
-        radius: 12 * root.unit
+        radius: 16 * root.unit
         color: root.theme.ink
-        border.width: 3 * root.unit
-        border.color: root.theme.accent
+        border.width: 4 * root.unit
+        border.color: Qt.alpha(root.theme.accent, root.pulse)
+    }
+
+    // A slow pulse on the border keeps the eye coming back without flashing.
+    property real pulse: 1
+    SequentialAnimation on pulse {
+        running: root.visible
+        loops: Animation.Infinite
+        NumberAnimation { to: 0.5; duration: 1400; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: 1400; easing.type: Easing.InOutSine }
     }
 
     // A second cue besides the colour, so the warning reads without it.
@@ -49,7 +60,7 @@ Label {
         id: badge
         x: 12 * root.unit
         anchors.verticalCenter: parent.verticalCenter
-        width: 32 * root.unit
+        width: 48 * root.unit
         height: width
         radius: width / 2
         color: root.theme.accent
@@ -59,7 +70,7 @@ Label {
             text: "!"
             color: "white"
             font.bold: true
-            font.pixelSize: 22 * root.unit
+            font.pixelSize: 34 * root.unit
         }
     }
 }

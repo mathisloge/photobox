@@ -24,6 +24,8 @@ Item {
     // The counter belongs to taking photos, not to the finished result.
     readonly property bool counting: guest.screen === GuestViewModel.Countdown || guest.screen === GuestViewModel.Capturing
                                      || guest.screen === GuestViewModel.ShotPreview
+    // What the warning takes from the bottom edge, so the screens keep their own text clear of it.
+    readonly property real reservedBottom: spaceWarning.visible ? spaceWarning.height + 2 * spaceWarning.anchors.margins : 0
     readonly property bool taking: counting || guest.screen === GuestViewModel.WaitingForPress
 
     IdleScreen {
@@ -72,11 +74,13 @@ Item {
         visible: root.presenting
         guest: root.guest
         theme: root.theme
+        reservedBottom: root.reservedBottom
     }
 
     ShotStatus {
         anchors.fill: parent
         theme: root.theme
+        reservedBottom: root.reservedBottom
         shot: root.guest.shot
         shots: root.counting ? root.guest.shots : 0
         waiting: root.guest.screen === GuestViewModel.WaitingForPress
@@ -102,12 +106,12 @@ Item {
 
     // Above the screens and below the waiting overlay, which has to cover everything.
     SpaceWarning {
+        id: spaceWarning
         objectName: "spaceWarning"
         anchors.left: parent.left
+        anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: root.width * 0.02
-        anchors.bottomMargin: root.height * 0.012
-        width: root.width * 0.68
+        anchors.margins: 12 * spaceWarning.unit
         theme: root.theme
         active: root.guest.spaceWarning
         freeGigabytes: root.guest.freeGigabytes

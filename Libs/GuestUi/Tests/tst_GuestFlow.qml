@@ -64,6 +64,12 @@ TestCase {
         property string titleFamily: ""
     }
 
+    ListModel {
+        id: twoSessions
+        ListElement { sessionId: "a"; name: "Einzelfoto"; color: "#c2185b" }
+        ListElement { sessionId: "b"; name: "Collage"; color: "#1565c0" }
+    }
+
     Component {
         id: screensComponent
         GuestScreens {
@@ -82,6 +88,48 @@ TestCase {
         stubGuest.spaceWarning = false;
         stubGuest.freeGigabytes = -1;
         stubGuest.savesFailing = false;
+        stubGuest.printOffered = false;
+        stubGuest.phoneOffered = false;
+        stubGuest.nextRoundMs = 0;
+        stubGuest.sessions = noSessions;
+    }
+
+    function overlaps(screens, a, b) {
+        const ra = a.mapToItem(screens, 0, 0);
+        const rb = b.mapToItem(screens, 0, 0);
+        return ra.x < rb.x + b.width && rb.x < ra.x + a.width && ra.y < rb.y + b.height && rb.y < ra.y + a.height;
+    }
+
+    function test_the_warning_is_big_and_clear_of_the_idle_buttons() {
+        stubGuest.sessions = twoSessions;
+        const screens = createTemporaryObject(screensComponent, testCase);
+        stubGuest.spaceWarning = true;
+        stubGuest.freeGigabytes = 1.4;
+        const warning = findChild(screens, "spaceWarning");
+        verify(warning.font.pixelSize >= 0.04 * screens.height);
+        verify(warning.width > screens.width * 0.9);
+        const row = findChild(screens, "sessionRow");
+        verify(row.visible);
+        verify(!overlaps(screens, warning, row));
+        for (let i = 0; i < row.children.length; ++i)
+            if (row.children[i].objectName === "sessionButton")
+                verify(!overlaps(screens, warning, row.children[i]));
+    }
+
+    function test_the_warning_is_clear_of_the_presentation_blocks() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        stubGuest.printOffered = true;
+        stubGuest.phoneOffered = true;
+        stubGuest.nextRoundMs = 20000;
+        stubGuest.screen = GuestViewModel.Presentation;
+        stubGuest.spaceWarning = true;
+        stubGuest.freeGigabytes = 1.4;
+        const warning = findChild(screens, "spaceWarning");
+        for (const name of ["printBlock", "phoneBlock", "nextRoundNote"]) {
+            const item = findChild(screens, name);
+            verify(item.visible, name);
+            verify(!overlaps(screens, warning, item), name);
+        }
     }
 
     function test_a_low_disk_is_announced_with_its_free_space() {

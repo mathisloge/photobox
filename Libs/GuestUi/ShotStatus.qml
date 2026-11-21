@@ -13,6 +13,8 @@ Item {
     property int shot
     property int shots
     property bool waiting
+    // Space at the bottom edge that something else uses.
+    property real reservedBottom: 0
 
     Label {
         objectName: "counterLabel"
@@ -38,7 +40,7 @@ Item {
         objectName: "promptLabel"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.height * 0.07
+        anchors.bottomMargin: root.height * 0.07 + root.reservedBottom
         width: Math.min(implicitWidth, root.width * 0.75)
         elide: Text.ElideRight
         padding: root.height * 0.02

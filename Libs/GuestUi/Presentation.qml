@@ -10,6 +10,8 @@ Item {
 
     required property var guest
     required property var theme
+    // Space at the bottom edge that something else uses.
+    property real reservedBottom: 0
 
     readonly property real unit: height / 720
     readonly property bool printing: guest.printOffered
@@ -109,6 +111,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: root.margin
+        anchors.bottomMargin: root.margin + root.reservedBottom
         theme: root.theme
         unit: root.unit
         ms: root.guest.nextRoundMs
