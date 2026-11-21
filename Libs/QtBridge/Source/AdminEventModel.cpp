@@ -14,7 +14,113 @@ int secondsOf(std::chrono::seconds seconds)
 {
     return static_cast<int>(seconds.count());
 }
+
+// A date that does not parse differs from every saved one, because it would not save as typed.
+EventPart detailsPart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy =
+            [](const EventSettings &draft, EventSettings &into) {
+                into.name = draft.name;
+                into.date = draft.date;
+            },
+        .differences =
+            [](const EventSettings &saved, const AdminEventModel &draft) {
+                QStringList fields;
+                if (saved.name != draft.draft().name)
+                {
+                    fields.append(QStringLiteral("name"));
+                }
+                if (draft.dateProblem().has_value() or saved.date != draft.draft().date)
+                {
+                    fields.append(QStringLiteral("date"));
+                }
+                return fields;
+            },
+        .reset = &AdminEventModel::resetDetails,
+        .blocker = [](const AdminEventModel &draft) { return draft.dateProblem(); },
+    };
+}
+
+EventPart timingPart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy =
+            [](const EventSettings &draft, EventSettings &into) {
+                into.countdown = draft.countdown;
+                into.preview_duration = draft.preview_duration;
+                into.print_confirm_delay = draft.print_confirm_delay;
+                into.download_duration = draft.download_duration;
+                into.shot_preview_duration = draft.shot_preview_duration;
+                into.next_shot_timeout = draft.next_shot_timeout;
+                into.capture_timeout = draft.capture_timeout;
+            },
+        .differences =
+            [](const EventSettings &saved, const AdminEventModel &model) {
+                const auto &draft = model.draft();
+                QStringList fields;
+                const auto compare = [&fields](std::chrono::seconds before, std::chrono::seconds after, QString name) {
+                    if (before != after)
+                    {
+                        fields.append(std::move(name));
+                    }
+                };
+                compare(saved.countdown, draft.countdown, QStringLiteral("countdown"));
+                compare(saved.preview_duration, draft.preview_duration, QStringLiteral("preview_duration"));
+                compare(saved.print_confirm_delay, draft.print_confirm_delay, QStringLiteral("print_confirm_delay"));
+                compare(saved.download_duration, draft.download_duration, QStringLiteral("download_duration"));
+                compare(
+                    saved.shot_preview_duration, draft.shot_preview_duration, QStringLiteral("shot_preview_duration"));
+                compare(saved.next_shot_timeout, draft.next_shot_timeout, QStringLiteral("next_shot_timeout"));
+                compare(saved.capture_timeout, draft.capture_timeout, QStringLiteral("capture_timeout"));
+                return fields;
+            },
+        .reset = &AdminEventModel::resetTimings,
+    };
+}
+
+// The fields are named as the settings' checks name them, such as "theme.title_font".
+EventPart lookPart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy = [](const EventSettings &draft, EventSettings &into) { into.theme = draft.theme; },
+        .differences =
+            [](const EventSettings &saved, const AdminEventModel &model) {
+                const auto &before = saved.theme;
+                const auto &after = model.draft().theme;
+                QStringList fields;
+                if (before.paper != after.paper)
+                {
+                    fields.append(QStringLiteral("theme.paper"));
+                }
+                if (before.ink != after.ink)
+                {
+                    fields.append(QStringLiteral("theme.ink"));
+                }
+                if (before.accent != after.accent)
+                {
+                    fields.append(QStringLiteral("theme.accent"));
+                }
+                if (before.title_font != after.title_font)
+                {
+                    fields.append(QStringLiteral("theme.title_font"));
+                }
+                return fields;
+            },
+        .reset = &AdminEventModel::resetLook,
+    };
+}
 } // namespace
+
+AdminEventModel::AdminEventModel(SectionHost &host, QObject *parent)
+    : QObject{parent}
+    , details_section_{tr("Event"), detailsPart(), *this, host, this}
+    , timing_section_{tr("Ablauf"), timingPart(), *this, host, this}
+    , look_section_{tr("Aussehen"), lookPart(), *this, host, this}
+{}
 
 QString AdminEventModel::dateText(const std::optional<std::chrono::year_month_day> &date)
 {
@@ -239,6 +345,21 @@ void AdminEventModel::setTitleFont(const QString &file)
     }
 }
 
+AdminSection *AdminEventModel::detailsSection()
+{
+    return &details_section_;
+}
+
+AdminSection *AdminEventModel::timingSection()
+{
+    return &timing_section_;
+}
+
+AdminSection *AdminEventModel::lookSection()
+{
+    return &look_section_;
+}
+
 const EventSettings &AdminEventModel::draft() const noexcept
 {
     return draft_;
@@ -251,6 +372,37 @@ void AdminEventModel::reset(const EventSettings &saved)
     draft_.sessions.clear();
     // The date field shows the saved date again, so its old mistake is gone.
     date_problem_.reset();
+    Q_EMIT changed();
+}
+
+void AdminEventModel::resetDetails(const EventSettings &saved)
+{
+    draft_.name = saved.name;
+    draft_.date = saved.date;
+    typed_date_.clear();
+    // The date field shows the saved date again, so its old mistake is gone.
+    if (std::exchange(date_problem_, std::nullopt).has_value())
+    {
+        Q_EMIT dateProblemChanged();
+    }
+    Q_EMIT changed();
+}
+
+void AdminEventModel::resetTimings(const EventSettings &saved)
+{
+    draft_.countdown = saved.countdown;
+    draft_.preview_duration = saved.preview_duration;
+    draft_.print_confirm_delay = saved.print_confirm_delay;
+    draft_.download_duration = saved.download_duration;
+    draft_.shot_preview_duration = saved.shot_preview_duration;
+    draft_.next_shot_timeout = saved.next_shot_timeout;
+    draft_.capture_timeout = saved.capture_timeout;
+    Q_EMIT changed();
+}
+
+void AdminEventModel::resetLook(const EventSettings &saved)
+{
+    draft_.theme = saved.theme;
     Q_EMIT changed();
 }
 

@@ -11,8 +11,14 @@ ColumnLayout {
     id: fields
 
     required property var admin
+    // The page that marks the captions of unsaved edits, or null where nothing is marked.
+    property var page: null
     readonly property var event: admin.event
     property string fontProblem: ""
+
+    function isChanged(field) {
+        return fields.page ? fields.page.isChanged(field) : false;
+    }
 
     spacing: 8
 
@@ -20,6 +26,7 @@ ColumnLayout {
         objectName: "paperColor"
         Layout.fillWidth: true
         label: qsTr("Papier")
+        changed: fields.isChanged("theme.paper")
         value: fields.event.paperColor
         onPicked: value => fields.event.paperColor = value
     }
@@ -27,6 +34,7 @@ ColumnLayout {
         objectName: "inkColor"
         Layout.fillWidth: true
         label: qsTr("Schrift")
+        changed: fields.isChanged("theme.ink")
         value: fields.event.inkColor
         onPicked: value => fields.event.inkColor = value
     }
@@ -34,8 +42,14 @@ ColumnLayout {
         objectName: "accentColor"
         Layout.fillWidth: true
         label: qsTr("Akzent")
+        changed: fields.isChanged("theme.accent")
         value: fields.event.accentColor
         onPicked: value => fields.event.accentColor = value
+    }
+    FieldLabel {
+        objectName: "fontLabel"
+        text: qsTr("Schrift des Namens")
+        changed: fields.isChanged("theme.title_font")
     }
     RowLayout {
         Layout.fillWidth: true

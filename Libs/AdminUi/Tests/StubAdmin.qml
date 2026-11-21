@@ -147,9 +147,50 @@ QtObject {
         property color inkColor: "#2b1d17"
         property color accentColor: "#c2185b"
         property string titleFont: ""
+        property QtObject detailsSection: QtObject {
+            property string label: "Event"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
+        property QtObject timingSection: QtObject {
+            property string label: "Ablauf"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
+        property QtObject lookSection: QtObject {
+            property string label: "Aussehen"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
     }
     property var events: []
     property string currentEvent: ""
+    property string newEventProblem: ""
+    property string switchedTo: ""
     property ListModel sessions: ListModel {
         function sessionsUsing(buzzerId) {
             return [];
@@ -208,6 +249,8 @@ QtObject {
     function setPin(pin, replace) {
         newPin = pin;
     }
-    function switchEvent(id, replace) {}
+    function switchEvent(id, replace) {
+        switchedTo = id;
+    }
     function createEvent(name, date, replace) {}
 }

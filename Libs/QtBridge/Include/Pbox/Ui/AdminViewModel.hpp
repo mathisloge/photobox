@@ -96,6 +96,13 @@ class AdminViewModel : public SectionHost
     Q_PROPERTY(QUrl stickFolder READ stickFolder CONSTANT FINAL)
     /// While a picked file is being copied. One copy runs at a time, so its answer is never mistaken for another's.
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged FINAL)
+    /**
+     * Why the new event's date cannot be taken, or empty.
+     *
+     * It shows at the new event's own field, so the running event's date stays
+     * clean. The next createEvent(), another current event and the lock clear it.
+     */
+    Q_PROPERTY(QString newEventProblem READ newEventProblem NOTIFY newEventProblemChanged FINAL)
     /// The section of the page the menu shows, or null for a page without one, such as Status.
     Q_PROPERTY(
         Pbox::Ui::AdminSection *openSection READ openSection WRITE setOpenSection NOTIFY openSectionChanged FINAL)
@@ -149,6 +156,7 @@ class AdminViewModel : public SectionHost
     bool importing() const;
     AdminSection *openSection() const;
     void setOpenSection(AdminSection *section);
+    QString newEventProblem() const;
 
     const SettingsSnapshot &saved() const override;
     bool replaces(SettingsFile file) const override;
@@ -175,6 +183,7 @@ class AdminViewModel : public SectionHost
     /// Brings back the saved values.
     Q_INVOKABLE void discard();
     Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);
+    /// Creates an event and switches to it. A date that does not parse creates nothing and sets newEventProblem.
     Q_INVOKABLE void createEvent(const QString &name, const QString &date, bool replace_broken);
     Q_INVOKABLE void setPin(const QString &pin, bool replace_broken);
     /**
@@ -228,6 +237,7 @@ class AdminViewModel : public SectionHost
     void importFailed(const QString &message);
     void importingChanged();
     void openSectionChanged();
+    void newEventProblemChanged();
     /// The menu may leave the open page now. It comes after the saved state is in place.
     void leaveAllowed();
 
@@ -253,6 +263,7 @@ class AdminViewModel : public SectionHost
     };
     void reload(BoxDraft box_draft = BoxDraft::Reset);
     void setImporting(bool importing);
+    void setNewEventProblem(QString problem);
     /// Problems point at rows by their place, so a change to the rows makes them wrong.
     void forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong);
     /// Starts a change once the menu is open and no other change runs, and shows what it left.
@@ -308,6 +319,7 @@ class AdminViewModel : public SectionHost
     QPointer<AdminSection> open_section_;
     // The section whose running save the menu waits for before it leaves the page.
     QPointer<AdminSection> leaving_;
+    QString new_event_problem_;
     QTimer lock_tick_;
     QTimer idle_;
     // Last, so its flows end before anything they touch goes.

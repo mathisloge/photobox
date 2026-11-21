@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <QColor>
 #include <QSignalSpy>
 #include <algorithm>
 #include <chrono>
@@ -18,6 +19,7 @@ using namespace std::chrono_literals;
 using Pbox::Testing::AdminRig;
 using Pbox::Ui::AdminSection;
 using Pbox::Ui::AdminSessionModel;
+using Pbox::Ui::AdminViewModel;
 using Pbox::Ui::EspHomeModel;
 using Pbox::Ui::StorageTargetModel;
 
@@ -312,4 +314,72 @@ TEST_CASE("a buzzer save's row problem goes when the rows shift", "[admin][secti
     REQUIRE(namesField(section.problems(), QStringLiteral("esphome[1].url")));
     esphome.remove(0);
     REQUIRE(section.problems().isEmpty());
+}
+
+TEST_CASE("an Ablauf save leaves an unsaved name alone", "[admin][section]")
+{
+    AdminRig f;
+    auto &event = *f.admin.eventFields();
+    const auto saved_name = f.rig.controller.snapshot().event.name;
+    event.setName(QStringLiteral("Neu"));
+    event.setCountdown(9);
+    auto &section = *event.timingSection();
+    REQUIRE(section.waitsForGuests());
+    REQUIRE(section.changedFields() == QStringList{QStringLiteral("countdown")});
+    section.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().event;
+    REQUIRE(saved.countdown == 9s);
+    REQUIRE(saved.name == saved_name);
+    REQUIRE(event.name() == QStringLiteral("Neu"));
+    REQUIRE(event.detailsSection()->changed());
+    REQUIRE_FALSE(section.changed());
+}
+
+TEST_CASE("a look save writes only the theme", "[admin][section]")
+{
+    AdminRig f;
+    auto &event = *f.admin.eventFields();
+    const auto before = f.rig.controller.snapshot().event;
+    event.setName(QStringLiteral("Neu"));
+    event.setCountdown(9);
+    event.setPaperColor(QColor{0x11, 0x22, 0x33});
+    event.setTitleFont(QStringLiteral("fonts/schoen.ttf"));
+    auto &section = *event.lookSection();
+    REQUIRE(section.waitsForGuests());
+    REQUIRE(section.changedFields() == QStringList{QStringLiteral("theme.paper"), QStringLiteral("theme.title_font")});
+    section.apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().event;
+    REQUIRE(saved.theme.paper.rgb == 0x112233);
+    REQUIRE(saved.theme.title_font == std::filesystem::path{"fonts/schoen.ttf"});
+    REQUIRE(saved.name == before.name);
+    REQUIRE(saved.countdown == before.countdown);
+    // The other pages' edits stay drafts.
+    REQUIRE(event.name() == QStringLiteral("Neu"));
+    REQUIRE(event.countdown() == 9);
+    REQUIRE_FALSE(section.changed());
+    REQUIRE(event.timingSection()->changed());
+}
+
+TEST_CASE("a date that does not parse keeps the Event page from saving", "[admin][section]")
+{
+    AdminRig f;
+    auto &event = *f.admin.eventFields();
+    auto &section = *event.detailsSection();
+    f.admin.setOpenSection(&section);
+    event.setDate(QStringLiteral("2026-13-40"));
+    REQUIRE(section.changed());
+    REQUIRE(section.changedFields().contains(QStringLiteral("date")));
+    const auto before = f.rig.controller.snapshot().event;
+    section.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event == before);
+    REQUIRE(namesField(section.problems(), QStringLiteral("date")));
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    f.settle();
+    REQUIRE(allowed.count() == 0);
+    REQUIRE(f.rig.controller.snapshot().event == before);
 }

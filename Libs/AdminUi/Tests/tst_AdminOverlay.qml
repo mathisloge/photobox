@@ -27,6 +27,16 @@ TestCase {
         }
     }
 
+    // A control on a page without a section, which the test puts on the status page.
+    Component {
+        id: probeButton
+        Button {
+            property int presses: 0
+            text: "Probe"
+            onClicked: presses += 1
+        }
+    }
+
     // Hidden pages hold buttons of the same name, so only a shown one counts.
     function findButton(item, label) {
         if (!item.visible)
@@ -61,11 +71,17 @@ TestCase {
         stubAdmin.box.storage.clear();
         stubAdmin.box.printerSection.changed = false;
         stubAdmin.box.printerSection.problems = [];
+        stubAdmin.event.detailsSection.changed = false;
+        stubAdmin.event.timingSection.changed = false;
+        stubAdmin.event.lookSection.changed = false;
         stubAdmin.leaveAnswers = [];
+        stubAdmin.events = [];
+        stubAdmin.currentEvent = "";
+        stubAdmin.switchedTo = "";
     }
 
     // The pages in the order the rail lists them.
-    readonly property var railOrder: ["statusPage", "cameraPage", "printerPage", "storagePage", "espHomePage", "eventPage", "sessionsPage", "wifiPage", "boxPage"]
+    readonly property var railOrder: ["statusPage", "cameraPage", "printerPage", "storagePage", "espHomePage", "eventPage", "sessionsPage", "timingPage", "lookPage", "wifiPage", "boxPage"]
 
     function openOverlay() {
         const overlay = createTemporaryObject(overlayComponent, testCase);
@@ -121,14 +137,18 @@ TestCase {
     }
 
     // The idle lock must not fire while the admin taps buttons, so a press on a control counts as a touch.
+    // Status has no section and no save bar, so nothing but the menu's watcher counts the press.
     function test_a_press_on_a_button_counts_as_a_touch() {
         const overlay = openOverlay();
-        showPage(overlay, "eventPage");
-        const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
-        verify(apply);
-        mouseClick(apply);
-        compare(stubAdmin.applies, 1);
-        verify(stubAdmin.touches > 0);
+        const status = findChild(overlay.contentItem, "statusPage");
+        compare(status.section, null);
+        const button = createTemporaryObject(probeButton, findChild(status, "pageContent"));
+        verify(!!button, "probe button");
+        tryVerify(() => button.width > 0 && button.mapToItem(null, 0, 0).y > 0);
+        const touches = stubAdmin.touches;
+        mouseClick(button);
+        compare(button.presses, 1);
+        verify(stubAdmin.touches > touches);
     }
 
     function test_without_a_pin_the_menu_opens_at_once() {
@@ -211,7 +231,8 @@ TestCase {
     function test_row_problems_from_the_files_show_on_their_page() {
         const placed = [["storage[0].webdav.url", "storagePage"], ["esphome[1].id", "espHomePage"],
                         ["sessions[0].id", "sessionsPage"], ["sessions[0].collage.slots[2]", "sessionsPage"],
-                        ["printer.options.x", "printerPage"], ["current_event", "eventPage"]];
+                        ["printer.options.x", "printerPage"], ["current_event", "eventPage"],
+                        ["countdown", "timingPage"], ["theme.title_font", "lookPage"]];
         stubAdmin.problems = placed.map(([field]) => ({ file: "box.json", line: 0, field: field, message: "m" }));
         const overlay = openOverlay();
         for (const [field, name] of placed) {
@@ -275,11 +296,12 @@ TestCase {
         compare(findChild(overlay.contentItem, "pinPad").visible, false);
     }
 
+    // Sessions still saves through the menu's own buttons, which pass the tick.
     function test_a_broken_event_is_replaced_only_when_ticked() {
         stubAdmin.eventBroken = true;
         const overlay = openOverlay();
         compare(topBarChild(overlay, "brokenBanner").visible, true);
-        showPage(overlay, "eventPage");
+        showPage(overlay, "sessionsPage");
         const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
         mouseClick(apply);
         compare(stubAdmin.appliedWith, false);
@@ -374,8 +396,8 @@ TestCase {
         const overlay = openOverlay();
         const barOf = page => findChild(page, "pageFlickable").ScrollBar.vertical;
         compare(barOf(showPage(overlay, "printerPage")).visible, false);
-        const event = showPage(overlay, "eventPage");
-        tryCompare(barOf(event), "visible", true);
+        const timing = showPage(overlay, "timingPage");
+        tryCompare(barOf(timing), "visible", true);
     }
 
     function test_the_rail_groups_the_pages() {
@@ -384,6 +406,49 @@ TestCase {
         compare(entries.map(entry => entry.objectName), railOrder.map(name => "rail-" + name));
         const groups = collect(overlay.contentItem, child => child.objectName === "railGroup" && child.visible);
         compare(groups.map(label => label.text), ["Am Abend", "Vorbereitung"]);
+    }
+
+    // 11 entries and two headers fit under the top bar, so the rail holds still without banners.
+    function test_the_rail_fits_the_screen() {
+        const overlay = openOverlay();
+        const rail = findChild(overlay.contentItem, "rail");
+        tryVerify(() => rail.height === testCase.height - 72);
+        const last = railEntry(overlay, railOrder[railOrder.length - 1]);
+        verify(last.mapToItem(null, 0, last.height).y <= testCase.height, "the last entry shows");
+        compare(rail.interactive, false);
+    }
+
+    // The banners and the problems take room from the rail, which then scrolls to its last entry.
+    function test_every_rail_entry_can_be_reached_with_both_banners() {
+        stubAdmin.boxBroken = true;
+        stubAdmin.pinSet = false;
+        stubAdmin.problems = [{ file: "box.json", line: 0, field: "camera_recovery_timeout", message: "too short" }];
+        const overlay = openOverlay();
+        compare(topBarChild(overlay, "brokenBanner").visible, true);
+        compare(topBarChild(overlay, "pinBanner").visible, true);
+        compare(topBarChild(overlay, "unclaimedProblems").visible, true);
+        const bar = findChild(overlay.contentItem, "topBar");
+        const rail = findChild(overlay.contentItem, "rail");
+        tryVerify(() => bar.height > 72 && rail.height > 0 && rail.height === testCase.height - bar.height);
+        verify(rail.interactive, "the rail scrolls");
+        const railTop = rail.mapToItem(null, 0, 0).y;
+        const railBottom = railTop + rail.height;
+        for (const name of railOrder) {
+            const entry = railEntry(overlay, name);
+            // Where a flick could bring it, so its bottom edge meets the rail's.
+            const top = entry.mapToItem(rail.contentItem, 0, 0).y;
+            rail.contentY = Math.max(0, Math.min(top + entry.height - rail.height, rail.contentHeight - rail.height));
+            const shownTop = entry.mapToItem(null, 0, 0).y;
+            verify(shownTop >= railTop - 0.5 && shownTop + entry.height <= railBottom + 0.5, name);
+        }
+        // A real flick to the end, then a tap.
+        rail.contentY = 0;
+        mouseDrag(rail, rail.width / 2, rail.height - 20, 0, -(rail.height - 40));
+        tryCompare(rail, "moving", false);
+        const box = railEntry(overlay, "boxPage");
+        tryVerify(() => box.mapToItem(null, 0, box.height).y <= railBottom + 0.5);
+        mouseClick(box);
+        tryCompare(findChild(overlay.contentItem, "boxPage"), "visible", true);
     }
 
     // Every rail entry must show its own page and hide the others.
@@ -602,6 +667,35 @@ TestCase {
         stubAdmin.leaveAllowed();
         compare(overlay.currentPage, 0);
         compare(findChild(overlay.contentItem, "cameraPage").visible, false);
+    }
+
+    // The list covers the menu, and the question about the page's edits must still open above it.
+    function test_switching_from_the_event_list_asks_first() {
+        stubAdmin.events = [{ id: "a", name: "Fest", date: "" }, { id: "b", name: "Hochzeit", date: "" }];
+        stubAdmin.currentEvent = "a";
+        const overlay = openOverlay();
+        const page = showPage(overlay, "eventPage");
+        compare(stubAdmin.openSection, stubAdmin.event.detailsSection);
+        stubAdmin.event.detailsSection.changed = true;
+        mouseClick(findChild(page, "otherEvent"));
+        const list = findChild(page, "eventList");
+        tryCompare(list, "opened", true);
+        let entry = null;
+        tryVerify(() => {
+            entry = findChild(list.contentItem, "event-b");
+            return entry !== null && entry.width > 0;
+        });
+        mouseClick(entry);
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "leaveQuestion").text, "Änderungen an Event übernehmen?");
+        compare(stubAdmin.switchedTo, "");
+        answer(dialog, "leaveDiscard");
+        compare(stubAdmin.leaveAnswers, [1]);
+        compare(stubAdmin.switchedTo, "b");
+        // The list goes with the menu, so it never stays over the guests.
+        overlay.close();
+        tryCompare(list, "visible", false);
     }
 
     // A box save also reports the event's problems, which belong to the event's pages and not to Drucker.

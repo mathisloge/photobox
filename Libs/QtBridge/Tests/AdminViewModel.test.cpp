@@ -70,14 +70,14 @@ TEST_CASE("no PIN opens at once", "[admin]")
 TEST_CASE("an edited event is applied", "[admin]")
 {
     AdminRig f;
-    f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
+    f.admin.eventFields()->setName(QStringLiteral("Anders"));
+    f.admin.eventFields()->detailsSection()->apply();
     REQUIRE(f.admin.busy());
     f.settle();
     REQUIRE_FALSE(f.admin.busy());
     REQUIRE(f.admin.problems().isEmpty());
-    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
-    REQUIRE(f.admin.eventFields()->countdown() == 5);
+    REQUIRE(f.rig.controller.snapshot().event.name == "Anders");
+    REQUIRE(f.admin.eventFields()->name() == QStringLiteral("Anders"));
 }
 
 TEST_CASE("problems come back to their fields", "[admin]")
@@ -129,7 +129,7 @@ TEST_CASE("a date that does not parse is never applied", "[admin]")
     f.admin.eventFields()->setDate(QStringLiteral("2026-11-14"));
     f.admin.eventFields()->setDate(QStringLiteral("2026-13-01"));
     REQUIRE(f.admin.problemFor(QStringLiteral("date")) == QStringLiteral("must be a date like 2026-11-14"));
-    f.admin.apply();
+    f.admin.eventFields()->detailsSection()->apply();
     f.settle();
     REQUIRE_FALSE(f.rig.controller.snapshot().event.date.has_value());
     // A good date clears the problem again.
@@ -167,12 +167,15 @@ TEST_CASE("a new event clears a date that does not parse", "[admin]")
 {
     AdminRig f;
     f.admin.eventFields()->setDate(QStringLiteral("2026-13-01"));
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026-13-40"), false);
+    REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
+    REQUIRE(f.admin.newEventProblem().isEmpty());
     REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
     // The new event's own values can be applied right away.
     f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
+    f.admin.eventFields()->timingSection()->apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
 }
@@ -206,7 +209,47 @@ TEST_CASE("a new event takes its date only in the form shown", "[admin]")
     f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026/11/14"), false);
     f.settle();
     REQUIRE(f.admin.currentEvent() != QStringLiteral("hochzeit"));
-    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+    REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
+}
+
+TEST_CASE("a new event's wrong date shows at its own field", "[admin]")
+{
+    AdminRig f;
+    const auto before = f.rig.controller.snapshot();
+    QSignalSpy changed{&f.admin, &AdminViewModel::newEventProblemChanged};
+    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"), false);
+    f.settle();
+    REQUIRE(f.admin.newEventProblem() == QStringLiteral("must be a date like 2026-11-14"));
+    REQUIRE(changed.count() == 1);
+    // The running event's date field stays clean.
+    REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
+    for (const auto &problem : f.admin.problems())
+    {
+        REQUIRE(problem.toMap().value(QStringLiteral("field")).toString() != QStringLiteral("date"));
+    }
+    const auto after = f.rig.controller.snapshot();
+    REQUIRE(after.events.size() == before.events.size());
+    REQUIRE(after.event_id == before.event_id);
+    // The next person starts without it.
+    f.admin.lock();
+    REQUIRE(f.admin.newEventProblem().isEmpty());
+}
+
+TEST_CASE("another event takes the new event's problem away", "[admin]")
+{
+    AdminRig f;
+    const auto first = f.admin.currentEvent();
+    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"), false);
+    REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    REQUIRE(f.admin.newEventProblem().isEmpty());
+    f.settle();
+    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"), false);
+    REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
+    f.admin.switchEvent(first, false);
+    f.settle();
+    REQUIRE(f.admin.currentEvent() == first);
+    REQUIRE(f.admin.newEventProblem().isEmpty());
 }
 
 TEST_CASE("typing a date says it does not parse only once", "[admin]")
@@ -875,7 +918,8 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
                              "busy",
                              "eventName",
                              "replaceBroken",
-                             "openSection"})
+                             "openSection",
+                             "newEventProblem"})
     {
         CAPTURE(name);
         REQUIRE(hasProperty(f.admin, name));
@@ -893,7 +937,10 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
                              "paperColor",
                              "inkColor",
                              "accentColor",
-                             "titleFont"})
+                             "titleFont",
+                             "detailsSection",
+                             "timingSection",
+                             "lookSection"})
     {
         CAPTURE(name);
         REQUIRE(hasProperty(event, name));
@@ -981,7 +1028,7 @@ TEST_CASE("the other timings reach the event", "[admin]")
     event.setShotPreviewDuration(4);
     event.setNextShotTimeout(30);
     event.setCaptureTimeout(25);
-    f.admin.apply();
+    event.timingSection()->apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot().event;
     REQUIRE(saved.download_duration == 90s);
@@ -997,14 +1044,14 @@ TEST_CASE("the look is edited like the rest of the event", "[admin]")
     auto &event = *f.admin.eventFields();
     event.setPaperColor(QColor{0x11, 0x22, 0x33});
     event.setTitleFont(QStringLiteral("fonts/schoen.ttf"));
-    f.admin.apply();
+    event.lookSection()->apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot().event.theme;
     REQUIRE(saved.paper.rgb == 0x112233);
     REQUIRE(saved.title_font == std::filesystem::path{"fonts/schoen.ttf"});
     REQUIRE(event.paperColor() == QColor{0x11, 0x22, 0x33});
     event.setTitleFont(QString{});
-    f.admin.apply();
+    event.lookSection()->apply();
     f.settle();
     REQUIRE_FALSE(f.rig.controller.snapshot().event.theme.title_font.has_value());
 }

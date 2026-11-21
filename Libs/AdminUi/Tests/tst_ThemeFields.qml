@@ -19,6 +19,13 @@ TestCase {
     // Stands in for the admin view model and the event's look.
     QtObject {
         id: stubAdmin
+        // What every page reads.
+        property bool busy: false
+        property var problems: []
+        property var fieldProblems: ({})
+        property QtObject status: QtObject {
+            property var errorKinds: []
+        }
         property url stickFolder: "file:///media"
         property bool importing: false
         signal imported(string relative_path, int place)
@@ -29,6 +36,26 @@ TestCase {
             property color inkColor: "#2b1d17"
             property color accentColor: "#c2185b"
             property string titleFont: ""
+            property QtObject lookSection: QtObject {
+                property string label: "Aussehen"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
+        }
+    }
+
+    Component {
+        id: lookPageComponent
+        LookPage {
+            width: 900
+            height: 600
+            admin: stubAdmin
         }
     }
 
@@ -43,6 +70,29 @@ TestCase {
     function init() {
         stubAdmin.event.paperColor = "#f2e9dc";
         stubAdmin.event.titleFont = "";
+        stubAdmin.fieldProblems = {};
+        stubAdmin.event.lookSection.changedFields = [];
+    }
+
+    function test_the_look_page_brings_its_section() {
+        const page = createTemporaryObject(lookPageComponent, testCase);
+        verify(!!page, "Component exists");
+        compare(page.section, stubAdmin.event.lookSection);
+        compare(page.title, "Aussehen");
+        compare(page.group, "Vorbereitung");
+        compare(page.claims, ["theme"]);
+        compare(findChild(page, "saveBar").active, true);
+        // Each caption marks its own unsaved edit.
+        const paper = findChild(findChild(page, "paperColor"), "colorLabel");
+        const font = findChild(page, "fontLabel");
+        compare(paper.changed, false);
+        compare(font.changed, false);
+        stubAdmin.event.lookSection.changedFields = ["theme.paper", "theme.title_font"];
+        compare(paper.changed, true);
+        compare(font.changed, true);
+        compare(findChild(findChild(page, "inkColor"), "colorLabel").changed, false);
+        stubAdmin.fieldProblems = { "theme.title_font": "must be a file inside the event folder" };
+        compare(findChild(page, "fontProblem").text, "must be a file inside the event folder");
     }
 
     function test_a_picked_colour_writes_the_property() {

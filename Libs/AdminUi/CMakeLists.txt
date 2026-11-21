@@ -20,12 +20,14 @@ qt_add_qml_module(
         CameraSettingRow.qml
         CollageEditor.qml
         EspHomePage.qml
+        EventListPopup.qml
         EventPage.qml
         FieldLabel.qml
         FieldProblem.qml
         FilePickButton.qml
         LeaveDialog.qml
         LockScreen.qml
+        LookPage.qml
         NewPinPopup.qml
         PhotoboxStyle.qml
         PinPad.qml
@@ -40,6 +42,7 @@ qt_add_qml_module(
         StorageTargetRow.qml
         ThemeColorRow.qml
         ThemeFields.qml
+        TimingPage.qml
         TopBar.qml
         TouchWatcher.qml
         WifiPage.qml

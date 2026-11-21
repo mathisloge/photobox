@@ -206,6 +206,16 @@ Popup {
                             admin: overlay.admin
                             menu: overlay
                         }
+                        TimingPage {
+                            objectName: "timingPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
+                        LookPage {
+                            objectName: "lookPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
                         WifiPage {
                             objectName: "wifiPage"
                             admin: overlay.admin

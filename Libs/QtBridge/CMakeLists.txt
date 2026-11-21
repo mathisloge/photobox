@@ -22,6 +22,7 @@ qt_add_qml_module(
         Include/Pbox/Ui/CollagePreviewProvider.hpp
         Include/Pbox/Ui/DeviceStatusModel.hpp
         Include/Pbox/Ui/EspHomeModel.hpp
+        Include/Pbox/Ui/EventPartSection.hpp
         Include/Pbox/Ui/GuestTranslation.hpp
         Include/Pbox/Ui/GuestViewModel.hpp
         Include/Pbox/Ui/GuiDispatcher.hpp
@@ -44,6 +45,7 @@ qt_add_qml_module(
         Source/CollagePreviewProvider.cpp
         Source/DeviceStatusModel.cpp
         Source/EspHomeModel.cpp
+        Source/EventPartSection.cpp
         Source/GuestTranslation.cpp
         Source/GuestViewModel.cpp
         Source/GuiDispatcher.cpp

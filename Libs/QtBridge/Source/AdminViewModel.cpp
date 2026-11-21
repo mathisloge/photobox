@@ -87,9 +87,9 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     : SectionHost{parent}
     , controller_{controller}
     , clock_{std::move(clock)}
-    , dispatcher_{this}
-    , event_{this}
-    , sessions_{this} // Its sections only connect to this host while it is built.
+    , dispatcher_{this} // Its sections only connect to this host while it is built, as the box's do.
+    , event_{*this, this}
+    , sessions_{this}
     , box_{controller.adminRequests(), controller.deviceStatus(), *this, this}
     , camera_{controller.cameraSettings(), this}
     , collage_{controller.adminRequests(), sessions_, this}
@@ -343,6 +343,7 @@ void AdminViewModel::lock()
     }
     // The next person starts without what the last one's change left.
     setProblems({});
+    setNewEventProblem({});
     // The discard counts as a touch, so the timer stops after it.
     idle_.stop();
     // The next person decides again whether a broken file may go.
@@ -422,13 +423,17 @@ void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
 void AdminViewModel::createEvent(const QString &name, const QString &date, bool replace_broken)
 {
     touch();
+    // Each try starts clean, so a date that was fixed loses its old mistake.
+    setNewEventProblem({});
     std::optional<std::chrono::year_month_day> day = std::nullopt;
     if (not date.isEmpty())
     {
         day = AdminEventModel::parseDate(date);
+        // It belongs to the new event's field, so the running event's date shows nothing.
         if (not day.has_value())
         {
-            setProblems({AdminEventModel::wrongDate()});
+            LOG_TRACE_L1(logger_admin(), "The new event's date does not parse, so no event is created");
+            setNewEventProblem(QString::fromStdString(AdminEventModel::wrongDate().message));
             return;
         }
     }
@@ -580,6 +585,20 @@ void AdminViewModel::setOpenSection(AdminSection *section)
     // A leave that waited belonged to the page before.
     leaving_ = nullptr;
     Q_EMIT openSectionChanged();
+}
+
+QString AdminViewModel::newEventProblem() const
+{
+    return new_event_problem_;
+}
+
+void AdminViewModel::setNewEventProblem(QString problem)
+{
+    if (new_event_problem_ != problem)
+    {
+        new_event_problem_ = std::move(problem);
+        Q_EMIT newEventProblemChanged();
+    }
 }
 
 bool AdminViewModel::requestLeave()
@@ -783,7 +802,13 @@ void AdminViewModel::reload(BoxDraft box_draft)
     camera_.forgetChanges();
     collage_.forgetAnswers();
     // The snapshot brings the saved files' own problems, so they show next to their fields from the first look on.
+    const auto running = saved_.event_id;
     saved_ = controller_.snapshot();
+    // Another event runs now, so the last try at a new one is over.
+    if (saved_.event_id != running)
+    {
+        setNewEventProblem({});
+    }
     event_.reset(saved_.event);
     sessions_.setSessions(saved_.event.sessions);
     if (box_draft == BoxDraft::Reset)

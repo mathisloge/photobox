@@ -13,6 +13,8 @@ RowLayout {
 
     required property string label
     required property color value
+    // The colour holds an edit that is not saved yet.
+    property bool changed: false
 
     signal picked(color value)
 
@@ -23,16 +25,18 @@ RowLayout {
             dialog.close();
     }
 
-    Label {
+    FieldLabel {
+        objectName: "colorLabel"
         Layout.fillWidth: true
         text: row.label
+        changed: row.changed
     }
     // The label names the colour's use, and the swatch alone tells a screen reader nothing.
     Rectangle {
         objectName: "swatch"
-        Layout.preferredWidth: 48
-        Layout.preferredHeight: 48
-        radius: 24
+        Layout.preferredWidth: 56
+        Layout.preferredHeight: 56
+        radius: 28
         color: row.value
         border.width: 1
         Accessible.ignored: true
