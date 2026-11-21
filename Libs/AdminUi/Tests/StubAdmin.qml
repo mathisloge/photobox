@@ -38,6 +38,7 @@ QtObject {
             property string label: "Kamera"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: false
             property var changedFields: []
             property var problems: []
@@ -78,6 +79,7 @@ QtObject {
             property string label: "Drucker"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -91,6 +93,7 @@ QtObject {
             property string label: "Speicher"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -104,6 +107,7 @@ QtObject {
             property string label: "Buzzer & Licht"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -117,6 +121,7 @@ QtObject {
             property string label: "WLAN & Download"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -130,6 +135,7 @@ QtObject {
             property string label: "Box"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: false
             property var changedFields: []
             property var problems: []
@@ -162,6 +168,7 @@ QtObject {
             property string label: "Event"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -175,6 +182,7 @@ QtObject {
             property string label: "Ablauf"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -192,6 +200,7 @@ QtObject {
             property string label: "Aussehen"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -212,6 +221,7 @@ QtObject {
             property string label: "Sessions"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []
@@ -226,6 +236,7 @@ QtObject {
             property string label: "Session"
             property bool changed: false
             property bool busy: stub.busy
+            property bool saving: false
             property bool waitsForGuests: true
             property var changedFields: []
             property var problems: []

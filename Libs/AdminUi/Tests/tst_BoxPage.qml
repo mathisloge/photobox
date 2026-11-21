@@ -33,6 +33,7 @@ TestCase {
                 property string label: "Box"
                 property bool changed: false
                 property bool busy: false
+                property bool saving: false
                 property bool waitsForGuests: false
                 property var changedFields: []
                 property var problems: []

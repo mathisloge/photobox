@@ -54,6 +54,7 @@ TestCase {
                 property string label: "Sessions"
                 property bool changed: false
                 property bool busy: false
+                property bool saving: false
                 property bool waitsForGuests: true
                 property var changedFields: []
                 property var problems: []
@@ -66,6 +67,7 @@ TestCase {
                 property string label: "Session"
                 property bool changed: false
                 property bool busy: false
+                property bool saving: false
                 property bool waitsForGuests: true
                 property var changedFields: []
                 property var problems: []

@@ -29,6 +29,7 @@ TestCase {
         property var fieldProblems: ({})
         property url stickFolder: "file:///media"
         property bool importing: false
+        property bool unlocked: true
         property string currentEvent: "fest"
         signal imported(string relative_path, int place)
         signal importFailed(string message)
@@ -53,6 +54,7 @@ TestCase {
                 property string label: "Sessions"
                 property bool changed: false
                 property bool busy: false
+                property bool saving: false
                 property bool waitsForGuests: true
                 property var changedFields: []
                 property var problems: []
@@ -65,6 +67,7 @@ TestCase {
                 property string label: "Session"
                 property bool changed: false
                 property bool busy: false
+                property bool saving: false
                 property bool waitsForGuests: true
                 property var changedFields: []
                 property var problems: []
