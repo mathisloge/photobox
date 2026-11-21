@@ -21,6 +21,13 @@ AdminPage {
     // The status stays usable while a change runs.
     editing: false
 
+    // The log is a popup of its own, so it must not stay over the guests once the menu closes or leaves this page.
+    onVisibleChanged: {
+        if (!page.visible) {
+            logView.close();
+        }
+    }
+
     Label {
         text: qsTr("Das sehen die Gäste gerade")
         font.bold: true

@@ -675,6 +675,22 @@ TestCase {
         compare(findChild(overlay.contentItem, "cameraPage").visible, false);
     }
 
+    function test_a_lock_closes_the_log() {
+        const overlay = openOverlay();
+        const page = findChild(overlay.contentItem, "statusPage");
+        mouseClick(findChild(page, "showLog"));
+        const logView = findChild(page, "logView");
+        tryCompare(logView, "opened", true);
+        stubAdmin.logReads = 0;
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        tryCompare(logView, "visible", false);
+        const reads = stubAdmin.logReads;
+        wait(2300);
+        compare(stubAdmin.logReads, reads);
+        stubAdmin.unlocked = true;
+    }
+
     // The list covers the menu, and the question about the page's edits must still open above it.
     function test_switching_from_the_event_list_asks_first() {
         stubAdmin.events = [{ id: "a", name: "Fest", date: "" }, { id: "b", name: "Hochzeit", date: "" }];
