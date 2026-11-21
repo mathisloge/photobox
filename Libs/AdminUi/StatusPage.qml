@@ -12,7 +12,30 @@ import QtQuick.Layouts
 AdminPage {
     id: page
 
-    readonly property var kindNames: [qsTr("Kamera"), qsTr("Drucker"), qsTr("Speicherziel"), qsTr("Buzzer"), qsTr("Kameralicht"), qsTr("Handy-Download"), qsTr("Fotos")]
+    // By DeviceHealth: Connecting, Ok, Error.
+    readonly property var stateWords: [qsTr("verbindet …"), qsTr("verbunden"), qsTr("Fehler")]
+
+    // The operator knows a storage target, a buzzer or the light by the name given in box.json. The other kinds
+    // are one of a kind, and their ids mean nothing to the operator.
+    function plainName(kind, name) {
+        switch (kind) {
+        case 0:
+            return qsTr("Kamera");
+        case 1:
+            return qsTr("Drucker");
+        case 2:
+            return qsTr("Speicherziel „%1“").arg(name);
+        case 3:
+            return qsTr("Buzzer „%1“").arg(name);
+        case 4:
+            return qsTr("Kameralicht „%1“").arg(name);
+        case 5:
+            return qsTr("Handy-Download");
+        case 6:
+            return qsTr("Event-Ordner");
+        }
+        return name;
+    }
 
     title: qsTr("Status")
     group: qsTr("Am Abend")
@@ -121,10 +144,6 @@ AdminPage {
                 id: rowStyle
                 controlType: StyleKit.style.cardType
             }
-            StyleReader {
-                id: dotStyle
-                controlType: StyleKit.style.dotType
-            }
             Rectangle {
                 anchors.fill: parent
                 radius: rowStyle.background.radius
@@ -138,24 +157,37 @@ AdminPage {
                 anchors.margins: 12
                 spacing: 12
 
-                // The label next to it names the device, and the colour alone tells a screen reader nothing.
-                // An error is also the filled red dot, and a device still connecting is a ring.
+                // The style sizes the dot. The word beside it says the same, because a colour alone tells a
+                // screen reader nothing. An error is the filled red dot, a device still connecting is a ring.
                 Rectangle {
-                    Layout.preferredWidth: dotStyle.background.width
-                    Layout.preferredHeight: dotStyle.background.height
+                    objectName: "healthDot"
+                    implicitWidth: dotStyle.background.width
+                    implicitHeight: dotStyle.background.height
                     radius: dotStyle.background.radius
-                    color: row.health === 2 ? StyleKit.style.alarm : row.health === 1 ? StyleKit.style.ink : "transparent"
+                    color: row.health === 2 ? dotStyle.background.color : row.health === 1 ? StyleKit.style.ink : "transparent"
                     border.width: row.health === 0 ? 2 : 0
                     border.color: StyleKit.style.ink
                     Accessible.ignored: true
+
+                    StyleReader {
+                        id: dotStyle
+                        controlType: StyleKit.style.dotType
+                    }
                 }
-                // Names and details come from box.json and the devices, so they are never read as markup.
+                // Names come from box.json and the devices, so they are never read as markup.
                 // A long name gives way as well, so the row never runs past the page.
                 Label {
+                    objectName: "rowName"
                     Layout.maximumWidth: row.width / 2
-                    text: qsTr("%1: %2").arg(page.kindNames[row.kind]).arg(row.name)
+                    text: page.plainName(row.kind, row.name)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
+                    font.bold: true
+                }
+                Label {
+                    objectName: "rowState"
+                    text: page.stateWords[row.health] ?? ""
+                    StyleVariation.variations: row.health === 2 ? ["danger"] : []
                 }
                 Label {
                     objectName: "rowDetail"

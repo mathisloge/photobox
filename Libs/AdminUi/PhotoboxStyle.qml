@@ -16,7 +16,7 @@ Style {
     property color alarm: "#C62828"
 
     readonly property real touch: 56
-    // The rail's red dot, which says a device of that page is in Error.
+    // A device's health dot on the status page, and the rail's red dot, which says a device of that page is in Error.
     readonly property int dotType: 1
     // The mark next to a field caption whose value was edited and not saved yet.
     readonly property int changedMarkType: 2
@@ -139,9 +139,9 @@ Style {
     CustomControl {
         controlType: style.dotType
         background {
-            width: 14
-            height: 14
-            radius: 7
+            width: 16
+            height: 16
+            radius: 8
             border.width: 0
         }
     }

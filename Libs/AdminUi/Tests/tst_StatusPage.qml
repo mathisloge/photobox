@@ -85,6 +85,27 @@ TestCase {
         compare(detail.text, "Kamera aus- und wieder einschalten. Die Box findet sie danach von selbst.");
     }
 
+    // Each row reads as a small dot, the device's plain name and how it is doing, never as the box's ids.
+    function test_a_device_row_shows_a_small_dot_a_plain_name_and_its_state() {
+        stubAdmin.status.append({ name: "camera", kind: 0, health: 1, detail: "" });
+        stubAdmin.status.append({ name: "phone_download", kind: 5, health: 0, detail: "" });
+        stubAdmin.status.append({ name: "nas", kind: 2, health: 2, detail: "Keine Verbindung" });
+        const page = makePage();
+        const list = findChild(page, "statusList");
+        tryCompare(list, "count", 3);
+        const expected = [["Kamera", "verbunden"], ["Handy-Download", "verbindet …"], ["Speicherziel „nas“", "Fehler"]];
+        for (let row = 0; row < 3; ++row) {
+            waitForItemPolished(list);
+            const item = list.itemAtIndex(row);
+            const dot = findChild(item, "healthDot");
+            verify(dot.width > 0 && dot.width <= 20, `dot ${row} is ${dot.width} wide`);
+            verify(dot.height > 0 && dot.height <= 20, `dot ${row} is ${dot.height} high`);
+            compare(findChild(item, "rowName").text, expected[row][0]);
+            compare(findChild(item, "rowState").text, expected[row][1]);
+        }
+        compare(findChild(list.itemAtIndex(2), "rowDetail").text, "Keine Verbindung");
+    }
+
     function test_the_log_opens_full_screen() {
         const page = makePage();
         const logView = findChild(page, "logView");
