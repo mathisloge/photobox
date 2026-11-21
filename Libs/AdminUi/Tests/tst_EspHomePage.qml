@@ -27,7 +27,24 @@ TestCase {
             property var peripheralHealth: ({ "buzzer-1": 1, "licht": 2 })
             property var errorKinds: []
         }
+        property ListModel sessions: ListModel {
+            property var users: []
+            function sessionsUsing(buzzerId) {
+                return users;
+            }
+        }
         property QtObject box: QtObject {
+            property QtObject buzzerSection: QtObject {
+                property string label: "Buzzer & Licht"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
             property ListModel esphome: ListModel {
                 property int lastKind: -1
                 property bool hasLight: false
@@ -50,6 +67,7 @@ TestCase {
 
     function init() {
         stubAdmin.fieldProblems = {};
+        stubAdmin.sessions.users = [];
         const devices = stubAdmin.box.esphome;
         devices.lastKind = -1;
         devices.hasLight = false;
@@ -99,6 +117,53 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase);
         compare(rowChild(page, 0, "deviceId").readOnly, true);
         compare(rowChild(page, 2, "deviceId").readOnly, false);
+    }
+
+    function test_the_page_brings_its_section() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        compare(page.section, stubAdmin.box.buzzerSection);
+        compare(page.deviceKinds, [3, 4]);
+        compare(page.claims, ["esphome"]);
+    }
+
+    function test_removing_a_buzzer_a_session_uses_asks_first() {
+        stubAdmin.sessions.users = ["Foto"];
+        const page = createTemporaryObject(pageComponent, testCase);
+        mouseClick(rowChild(page, 0, "removeDevice"));
+        const dialog = findChild(page, "removeBuzzerDialog");
+        tryVerify(() => dialog.opened);
+        compare(findChild(dialog, "removeBuzzerText").text, "Session „Foto“ nutzt diesen Buzzer. Sie zeigt ihn danach als fehlend, bis er auf ihrer Seite ersetzt oder entfernt wird.");
+        compare(stubAdmin.box.esphome.count, 3);
+        mouseClick(findChild(dialog, "removeBuzzerConfirm"));
+        tryCompare(stubAdmin.box.esphome, "count", 2);
+        compare(stubAdmin.box.esphome.get(0).deviceId, "licht");
+    }
+
+    function test_cancelling_keeps_the_buzzer() {
+        stubAdmin.sessions.users = ["Foto"];
+        const page = createTemporaryObject(pageComponent, testCase);
+        mouseClick(rowChild(page, 0, "removeDevice"));
+        const dialog = findChild(page, "removeBuzzerDialog");
+        tryVerify(() => dialog.opened);
+        mouseClick(findChild(dialog, "removeBuzzerCancel"));
+        tryVerify(() => !dialog.opened);
+        compare(stubAdmin.box.esphome.count, 3);
+    }
+
+    function test_two_sessions_are_named() {
+        stubAdmin.sessions.users = ["Foto", "GIF"];
+        const page = createTemporaryObject(pageComponent, testCase);
+        mouseClick(rowChild(page, 0, "removeDevice"));
+        const dialog = findChild(page, "removeBuzzerDialog");
+        tryVerify(() => dialog.opened);
+        compare(findChild(dialog, "removeBuzzerText").text, "Die Sessions „Foto“, „GIF“ nutzen diesen Buzzer. Sie zeigen ihn danach als fehlend, bis er auf ihren Seiten ersetzt oder entfernt wird.");
+    }
+
+    function test_removing_an_unused_buzzer_asks_nothing() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        mouseClick(rowChild(page, 0, "removeDevice"));
+        tryCompare(stubAdmin.box.esphome, "count", 2);
+        compare(findChild(page, "removeBuzzerDialog").opened, false);
     }
 
     function test_remove_drops_a_device() {

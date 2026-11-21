@@ -106,9 +106,6 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     connect(&box_, &AdminBoxModel::draftChanged, this, &AdminViewModel::touch);
     connect(&event_, &AdminEventModel::touched, this, &AdminViewModel::touch);
     connect(&event_, &AdminEventModel::dateProblemChanged, this, &AdminViewModel::problemsUpdated);
-    // Sessions name their buzzers, so they follow what the ESPHome page does to them.
-    connect(box_.esphome(), &EspHomeModel::removed, &sessions_, &AdminSessionModel::dropTrigger);
-    connect(box_.esphome(), &EspHomeModel::renamed, &sessions_, &AdminSessionModel::renameTrigger);
     lock_tick_.setInterval(1s);
     connect(&lock_tick_, &QTimer::timeout, this, [this] {
         if (lockedSeconds() == 0)

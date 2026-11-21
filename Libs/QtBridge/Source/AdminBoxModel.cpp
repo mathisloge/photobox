@@ -104,6 +104,46 @@ BoxPart storagePart()
     };
 }
 
+// The devices are told apart by their place, so a row's fields are named by it. Sessions keep their picks.
+BoxPart buzzerPart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy = [](const BoxSettings &draft, BoxSettings &into) { into.esphome = draft.esphome; },
+        .differences =
+            [](const BoxSettings &saved, const BoxSettings &draft) {
+                QStringList fields;
+                if (saved.esphome.size() != draft.esphome.size())
+                {
+                    fields.append(QStringLiteral("esphome"));
+                }
+                const auto rows = std::min(saved.esphome.size(), draft.esphome.size());
+                for (std::size_t row = 0; row < rows; ++row)
+                {
+                    const auto &before = saved.esphome[row];
+                    const auto &after = draft.esphome[row];
+                    const auto name = [row](const char *field) {
+                        return QString::fromStdString(std::format("esphome[{}]{}", row, field));
+                    };
+                    if (before.id != after.id)
+                    {
+                        fields.append(name(".id"));
+                    }
+                    if (before.kind != after.kind)
+                    {
+                        fields.append(name(".kind"));
+                    }
+                    if (before.url != after.url)
+                    {
+                        fields.append(name(".url"));
+                    }
+                }
+                return fields;
+            },
+        .reset = &AdminBoxModel::resetBuzzers,
+    };
+}
+
 BoxPart networkPart()
 {
     return {
@@ -182,6 +222,7 @@ AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status,
     , storage_{status, this}
     , printer_section_{tr("Drucker"), printerPart(), *this, host, this}
     , storage_section_{tr("Speicher"), storagePart(), *this, host, this}
+    , buzzer_section_{tr("Buzzer & Licht"), buzzerPart(), *this, host, this}
     , network_section_{tr("WLAN & Download"), networkPart(), *this, host, this}
     , box_section_{tr("Box"), boxPart(), *this, host, this}
 {
@@ -204,6 +245,13 @@ AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status,
     };
     connect(&storage_, &QAbstractItemModel::rowsInserted, this, forget_target_problems);
     connect(&storage_, &QAbstractItemModel::rowsRemoved, this, forget_target_problems);
+    // The same holds for the devices' rows.
+    const auto forget_buzzer_problems = [this] {
+        buzzer_section_.forgetProblemsWhere(
+            [](const SettingsProblem &problem) { return problem.field.starts_with("esphome["); });
+    };
+    connect(&esphome_, &QAbstractItemModel::rowsInserted, this, forget_buzzer_problems);
+    connect(&esphome_, &QAbstractItemModel::rowsRemoved, this, forget_buzzer_problems);
 }
 
 bool AdminBoxModel::keepPhotosOnCamera() const
@@ -578,6 +626,11 @@ AdminSection *AdminBoxModel::storageSection()
     return &storage_section_;
 }
 
+AdminSection *AdminBoxModel::buzzerSection()
+{
+    return &buzzer_section_;
+}
+
 AdminSection *AdminBoxModel::networkSection()
 {
     return &network_section_;
@@ -641,6 +694,12 @@ void AdminBoxModel::resetPrinter(const BoxSettings &saved)
 void AdminBoxModel::resetStorage(const BoxSettings &saved)
 {
     storage_.setTargets(saved.storage);
+    Q_EMIT draftChanged();
+}
+
+void AdminBoxModel::resetBuzzers(const BoxSettings &saved)
+{
+    esphome_.setDevices(saved.esphome);
     Q_EMIT draftChanged();
 }
 

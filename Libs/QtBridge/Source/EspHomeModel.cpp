@@ -89,11 +89,9 @@ void EspHomeModel::remove(int row)
         return;
     }
     beginRemoveRows({}, row, row);
-    auto gone = std::move(devices_[static_cast<std::size_t>(row)]);
     devices_.erase(devices_.begin() + row);
     endRemoveRows();
     followLight();
-    Q_EMIT removed(gone.id);
 }
 
 int EspHomeModel::rowCount(const QModelIndex &parent) const
@@ -153,9 +151,8 @@ bool EspHomeModel::setData(const QModelIndex &index, const QVariant &value, int 
         {
             return false;
         }
-        auto old = std::exchange(device.id, wanted);
+        device.id = wanted;
         Q_EMIT dataChanged(index, index, {role, Qt::DisplayRole});
-        Q_EMIT renamed(old, device.id);
         return true;
     }
     case UrlRole:

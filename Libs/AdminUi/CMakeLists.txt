@@ -31,6 +31,7 @@ qt_add_qml_module(
         PinPad.qml
         PrinterPage.qml
         ProblemList.qml
+        RemoveBuzzerDialog.qml
         RemoveTargetDialog.qml
         SaveBar.qml
         SessionsPage.qml

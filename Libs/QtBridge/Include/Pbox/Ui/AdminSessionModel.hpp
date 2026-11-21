@@ -4,6 +4,7 @@
 
 #pragma once
 #include <QAbstractListModel>
+#include <QStringList>
 #include <map>
 #include <string>
 #include <vector>
@@ -56,10 +57,8 @@ class AdminSessionModel : public QAbstractListModel
     Q_INVOKABLE void add();
     Q_INVOKABLE void remove(int row);
     Q_INVOKABLE void move(int from, int to);
-    /// Takes a buzzer out of every session, such as when the buzzer goes from the box.
-    void dropTrigger(const std::string &buzzer_id);
-    /// Follows a buzzer whose id the admin changed before it was saved.
-    void renameTrigger(const std::string &from, const std::string &to);
+    /// The names of the sessions whose triggers name this buzzer, in order.
+    Q_INVOKABLE QStringList sessionsUsing(const QString &buzzer_id) const;
     /// The row of a session, or -1. An answer that took a while finds its session this way, even after a move.
     int rowOf(const std::string &session_id) const;
     /// Remembers what a template holds, for the admin to choose from. It is not saved.

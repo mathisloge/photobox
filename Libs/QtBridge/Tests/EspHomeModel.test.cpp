@@ -7,6 +7,8 @@
 #include <QSignalSpy>
 #include <memory>
 #include <Pbox/Ui/AdminBoxModel.hpp>
+#include <Pbox/Ui/AdminSection.hpp>
+#include <Pbox/Ui/AdminSessionModel.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
 #include <Pbox/Ui/DeviceStatusModel.hpp>
 #include <Pbox/Ui/EspHomeModel.hpp>
@@ -105,14 +107,11 @@ TEST_CASE("a new device can be renamed until it is saved", "[admin][esphome]")
     EspHomeModel model;
     model.add(0);
     model.add(0);
-    const QSignalSpy renamed{&model, &EspHomeModel::renamed};
     REQUIRE(model.setData(model.index(0), QStringLiteral("rot"), EspHomeModel::DeviceIdRole));
     REQUIRE(idOf(model, 0) == QStringLiteral("rot"));
-    REQUIRE(renamed.count() == 1);
     // Two devices with one id would merge the sessions' buzzers for good.
     REQUIRE_FALSE(model.setData(model.index(0), QStringLiteral("buzzer-2"), EspHomeModel::DeviceIdRole));
     REQUIRE(idOf(model, 0) == QStringLiteral("rot"));
-    REQUIRE(renamed.count() == 1);
 }
 
 TEST_CASE("an empty id or address is refused", "[admin][esphome]")
@@ -152,43 +151,25 @@ TEST_CASE("devices apply with the next Apply and keep their ids from then on", "
     REQUIRE(esphome.data(esphome.index(0), EspHomeModel::SavedRole).toBool());
 }
 
-TEST_CASE("removing a buzzer drops it from every session's triggers on apply", "[admin][esphome]")
+TEST_CASE("discarding brings a removed buzzer back", "[admin][esphome]")
 {
     AdminRig f;
     savePickedBuzzer(f);
     f.admin.box()->esphome()->remove(0);
-    auto &sessions = *f.admin.sessions();
-    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::TriggersRole).toStringList().isEmpty());
-    f.admin.apply();
-    f.settle();
-    const auto saved = f.rig.controller.snapshot();
-    REQUIRE(saved.box.esphome.empty());
-    REQUIRE(saved.event.sessions.front().triggers.empty());
-}
-
-TEST_CASE("discarding brings a removed buzzer back with its sessions", "[admin][esphome]")
-{
-    AdminRig f;
-    savePickedBuzzer(f);
-    f.admin.box()->esphome()->remove(0);
-    f.admin.discard();
+    f.admin.box()->buzzerSection()->discard();
     REQUIRE(f.admin.box()->esphome()->rowCount() == 1);
-    auto &sessions = *f.admin.sessions();
-    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::TriggersRole).toStringList() ==
-            QStringList{QStringLiteral("buzzer-1")});
+    REQUIRE(idOf(*f.admin.box()->esphome(), 0) == QStringLiteral("buzzer-1"));
 }
 
-TEST_CASE("a session follows a buzzer renamed before it is saved", "[admin][esphome]")
+TEST_CASE("the sessions that use a buzzer are named", "[admin][esphome]")
 {
-    AdminRig f;
-    auto &esphome = *f.admin.box()->esphome();
-    esphome.add(0);
-    auto &sessions = *f.admin.sessions();
-    REQUIRE(
-        sessions.setData(sessions.index(0), QStringList{QStringLiteral("buzzer-1")}, AdminSessionModel::TriggersRole));
-    REQUIRE(esphome.setData(esphome.index(0), QStringLiteral("rot"), EspHomeModel::DeviceIdRole));
-    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::TriggersRole).toStringList() ==
-            QStringList{QStringLiteral("rot")});
+    AdminSessionModel sessions;
+    sessions.setSessions({{.id = "a", .name = "Foto", .triggers = {"buzzer-1"}},
+                          {.id = "b", .name = "GIF", .triggers = {"buzzer-2"}},
+                          {.id = "c", .name = "Mix", .triggers = {"buzzer-2", "buzzer-1"}}});
+    REQUIRE(sessions.sessionsUsing(QStringLiteral("buzzer-1")) ==
+            QStringList{QStringLiteral("Foto"), QStringLiteral("Mix")});
+    REQUIRE(sessions.sessionsUsing(QStringLiteral("nope")).isEmpty());
 }
 
 TEST_CASE("a device's problem goes with its row", "[admin][esphome]")
@@ -273,7 +254,8 @@ TEST_CASE("a delegate reads a session's buzzers as a list", "[admin][esphome]")
     REQUIRE(row != nullptr);
     REQUIRE(row->property("read").toInt() == 2);
     REQUIRE(row->property("lines").value<QObject *>()->property("count").toInt() == 2);
-    sessions.dropTrigger("buzzer-1");
+    REQUIRE(
+        sessions.setData(sessions.index(0), QStringList{QStringLiteral("buzzer-2")}, AdminSessionModel::TriggersRole));
     REQUIRE(row->property("read").toInt() == 1);
     REQUIRE(row->property("lines").value<QObject *>()->property("count").toInt() == 1);
 }

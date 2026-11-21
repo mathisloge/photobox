@@ -89,6 +89,19 @@ QtObject {
                 changed = false;
             }
         }
+        property QtObject buzzerSection: QtObject {
+            property string label: "Buzzer & Licht"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
         property QtObject networkSection: QtObject {
             property string label: "WLAN & Download"
             property bool changed: false
@@ -137,7 +150,11 @@ QtObject {
     }
     property var events: []
     property string currentEvent: ""
-    property ListModel sessions: ListModel {}
+    property ListModel sessions: ListModel {
+        function sessionsUsing(buzzerId) {
+            return [];
+        }
+    }
     property ListModel status: ListModel {
         property var peripheralHealth: ({})
         property var targetWaiting: ({})

@@ -70,6 +70,8 @@ class AdminBoxModel : public QObject
     /// What the storage page saves and discards: the storage targets.
     Q_PROPERTY(Pbox::Ui::AdminSection *storageSection READ storageSection CONSTANT FINAL)
     /// What the Wi-Fi and download page saves and discards.
+    /// What the buzzer page saves and discards: the ESPHome devices. The sessions' picks are not part of it.
+    Q_PROPERTY(Pbox::Ui::AdminSection *buzzerSection READ buzzerSection CONSTANT FINAL)
     Q_PROPERTY(Pbox::Ui::AdminSection *networkSection READ networkSection CONSTANT FINAL)
     /// What the Box page saves and discards: keeping the photos on the camera.
     Q_PROPERTY(Pbox::Ui::AdminSection *boxSection READ boxSection CONSTANT FINAL)
@@ -116,6 +118,7 @@ class AdminBoxModel : public QObject
     QStringList buzzerIds() const;
     AdminSection *printerSection();
     AdminSection *storageSection();
+    AdminSection *buzzerSection();
     AdminSection *networkSection();
     AdminSection *boxSection();
 
@@ -136,6 +139,8 @@ class AdminBoxModel : public QObject
     void resetPrinter(const BoxSettings &saved);
     /// Brings back the saved storage targets and leaves the rest of the draft alone.
     void resetStorage(const BoxSettings &saved);
+    /// Brings back the saved ESPHome devices and leaves the rest of the draft alone.
+    void resetBuzzers(const BoxSettings &saved);
     /// Brings back the saved Wi-Fi and download and leaves the rest of the draft alone.
     void resetNetwork(const BoxSettings &saved);
     /// Brings back whether the camera keeps the photos and leaves the rest of the draft alone.
@@ -193,6 +198,7 @@ class AdminBoxModel : public QObject
     // After the draft it reads.
     BoxPartSection printer_section_;
     BoxPartSection storage_section_;
+    BoxPartSection buzzer_section_;
     BoxPartSection network_section_;
     BoxPartSection box_section_;
     // Last, so its flows end before anything they touch goes.

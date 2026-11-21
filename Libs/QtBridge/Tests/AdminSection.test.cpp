@@ -7,7 +7,9 @@
 #include <chrono>
 #include <filesystem>
 #include <Pbox/Ui/AdminSection.hpp>
+#include <Pbox/Ui/AdminSessionModel.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
+#include <Pbox/Ui/EspHomeModel.hpp>
 #include <Pbox/Ui/StorageTargetModel.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "AdminRig.hpp"
@@ -15,6 +17,8 @@
 using namespace std::chrono_literals;
 using Pbox::Testing::AdminRig;
 using Pbox::Ui::AdminSection;
+using Pbox::Ui::AdminSessionModel;
+using Pbox::Ui::EspHomeModel;
 using Pbox::Ui::StorageTargetModel;
 
 namespace
@@ -268,4 +272,44 @@ TEST_CASE("while one page's save waits, another page's save is refused", "[admin
     const auto saved = f.rig.controller.snapshot();
     REQUIRE(saved.box.storage.size() == 1);
     REQUIRE_FALSE(saved.box.printer.has_value());
+}
+
+TEST_CASE("a buzzer save leaves the sessions' picks alone", "[admin][section]")
+{
+    AdminRig f;
+    auto &esphome = *f.admin.box()->esphome();
+    esphome.add(0);
+    REQUIRE(esphome.setData(esphome.index(0), QStringLiteral("http://buzzer.local"), EspHomeModel::UrlRole));
+    auto &sessions = *f.admin.sessions();
+    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("Foto"), AdminSessionModel::NameRole));
+    REQUIRE(
+        sessions.setData(sessions.index(0), QStringList{QStringLiteral("buzzer-1")}, AdminSessionModel::TriggersRole));
+    f.admin.apply();
+    f.settle();
+    const auto before = f.rig.controller.snapshot();
+    REQUIRE(before.box.esphome.size() == 1);
+    REQUIRE(before.event.sessions.front().triggers == std::vector<std::string>{"buzzer-1"});
+
+    esphome.remove(0);
+    f.admin.box()->buzzerSection()->apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE(saved.event == before.event);
+    REQUIRE(saved.box.esphome.empty());
+    REQUIRE(sessions.sessions().front().triggers == std::vector<std::string>{"buzzer-1"});
+}
+
+TEST_CASE("a buzzer save's row problem goes when the rows shift", "[admin][section]")
+{
+    AdminRig f;
+    auto &esphome = *f.admin.box()->esphome();
+    esphome.add(0);
+    esphome.add(0);
+    REQUIRE(esphome.setData(esphome.index(0), QStringLiteral("http://buzzer.local"), EspHomeModel::UrlRole));
+    auto &section = *f.admin.box()->buzzerSection();
+    section.apply();
+    f.settle();
+    REQUIRE(namesField(section.problems(), QStringLiteral("esphome[1].url")));
+    esphome.remove(0);
+    REQUIRE(section.problems().isEmpty());
 }

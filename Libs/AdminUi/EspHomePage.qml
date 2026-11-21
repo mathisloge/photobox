@@ -19,10 +19,28 @@ AdminPage {
 
     title: qsTr("Buzzer & Licht")
     group: qsTr("Am Abend")
+    section: page.admin.box.buzzerSection
     // The buzzers and the light ring.
     deviceKinds: [3, 4]
     claims: ["esphome"]
     scrolls: false
+    // The question lies on the window's overlay, so it would stay open over the guests once the menu closes.
+    onVisibleChanged: {
+        if (!visible)
+            confirmRemove.close();
+    }
+
+    // A buzzer that sessions pick asks first. They keep the pick and show it as missing.
+    function removeDevice(row, deviceId) {
+        const users = page.admin.sessions.sessionsUsing(deviceId);
+        if (users.length === 0) {
+            page.esphome.remove(row);
+            return;
+        }
+        confirmRemove.row = row;
+        confirmRemove.users = users;
+        confirmRemove.open();
+    }
 
     ListView {
         objectName: "deviceList"
@@ -58,28 +76,46 @@ AdminPage {
                     text: page.kindNames[row.kind]
                 }
                 // Sessions name a device by its id, so a saved one keeps it.
-                TextField {
-                    objectName: "deviceId"
+                ColumnLayout {
                     Layout.preferredWidth: 200
-                    text: row.deviceId
-                    readOnly: row.saved
-                    onTextEdited: row.model.deviceId = text
-                    // The model refuses an id that is empty or taken, so the field goes back to what it holds.
-                    onEditingFinished: text = Qt.binding(() => row.deviceId)
+                    FieldLabel {
+                        objectName: "idLabel"
+                        text: qsTr("Name")
+                        changed: page.isChanged("esphome[" + row.index + "].id")
+                    }
+                    TextField {
+                        objectName: "deviceId"
+                        Layout.fillWidth: true
+                        text: row.deviceId
+                        readOnly: row.saved
+                        onTextEdited: row.model.deviceId = text
+                        // The model refuses an id that is empty or taken, so the field goes back to what it holds.
+                        onEditingFinished: text = Qt.binding(() => row.deviceId)
+                    }
                 }
-                TextField {
-                    objectName: "deviceUrl"
+                ColumnLayout {
                     Layout.fillWidth: true
-                    placeholderText: "http://photobox-trigger-1.local"
-                    text: row.url
-                    onTextEdited: row.model.url = text
-                    // The model refuses an empty address, so the field goes back to what it holds.
-                    onEditingFinished: text = Qt.binding(() => row.url)
+                    FieldLabel {
+                        objectName: "urlLabel"
+                        text: qsTr("Adresse")
+                        changed: page.isChanged("esphome[" + row.index + "].url")
+                    }
+                    TextField {
+                        objectName: "deviceUrl"
+                        Layout.fillWidth: true
+                        placeholderText: "http://photobox-trigger-1.local"
+                        text: row.url
+                        onTextEdited: row.model.url = text
+                        // The model refuses an empty address, so the field goes back to what it holds.
+                        onEditingFinished: text = Qt.binding(() => row.url)
+                    }
                 }
                 Button {
                     objectName: "removeDevice"
+                    Layout.alignment: Qt.AlignBottom
                     text: qsTr("Entfernen")
-                    onClicked: page.esphome.remove(row.index)
+                    StyleVariation.variations: ["danger"]
+                    onClicked: page.removeDevice(row.index, row.deviceId)
                 }
             }
             FieldProblem {
@@ -107,5 +143,15 @@ AdminPage {
             enabled: !page.esphome.hasLight
             onClicked: page.esphome.add(1)
         }
+    }
+
+    RemoveBuzzerDialog {
+        id: confirmRemove
+        objectName: "removeBuzzerDialog"
+
+        // The row to remove once the admin agrees.
+        property int row: -1
+
+        onConfirmed: page.esphome.remove(confirmRemove.row)
     }
 }

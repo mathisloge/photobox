@@ -19,7 +19,8 @@ namespace Pbox::Ui
  * The ESPHome devices the admin edits, as a copy of the box's.
  *
  * Sessions name their buzzers by id, so a saved device keeps its id. A new
- * one may still be renamed until it is applied. Nothing here is saved until
+ * one may still be renamed until it is applied. The sessions keep their picks
+ * when a device goes, and show it as missing until they are fixed. Nothing here is saved until
  * the admin applies the box.
  */
 class EspHomeModel : public QAbstractListModel
@@ -68,10 +69,6 @@ class EspHomeModel : public QAbstractListModel
     QHash<int, QByteArray> roleNames() const override;
 
   Q_SIGNALS:
-    /// A device left the draft. Sessions drop it from their buzzers.
-    void removed(const std::string &id);
-    /// A device that was not saved yet got another id. Sessions follow it.
-    void renamed(const std::string &from, const std::string &to);
     void hasLightChanged();
 
   private:

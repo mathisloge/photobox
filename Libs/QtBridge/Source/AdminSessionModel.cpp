@@ -110,30 +110,18 @@ void AdminSessionModel::move(int from, int to)
     endMoveRows();
 }
 
-void AdminSessionModel::dropTrigger(const std::string &buzzer_id)
+QStringList AdminSessionModel::sessionsUsing(const QString &buzzer_id) const
 {
-    for (std::size_t row = 0; row < sessions_.size(); ++row)
+    const auto wanted = buzzer_id.toStdString();
+    QStringList names;
+    for (const auto &session : sessions_)
     {
-        if (std::erase(sessions_[row].triggers, buzzer_id) > 0)
+        if (std::ranges::contains(session.triggers, wanted))
         {
-            const auto changed = index(static_cast<int>(row));
-            Q_EMIT dataChanged(changed, changed, {TriggersRole});
+            names.append(QString::fromStdString(session.name));
         }
     }
-}
-
-void AdminSessionModel::renameTrigger(const std::string &from, const std::string &to)
-{
-    for (std::size_t row = 0; row < sessions_.size(); ++row)
-    {
-        auto &triggers = sessions_[row].triggers;
-        if (std::ranges::contains(triggers, from))
-        {
-            std::ranges::replace(triggers, from, to);
-            const auto changed = index(static_cast<int>(row));
-            Q_EMIT dataChanged(changed, changed, {TriggersRole});
-        }
-    }
+    return names;
 }
 
 int AdminSessionModel::rowOf(const std::string &session_id) const
