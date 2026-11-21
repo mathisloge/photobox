@@ -136,8 +136,8 @@ The Status page has three parts:
 
 ### Look
 
-- **Style.** One `PhotoboxStyle` built on StyleKit, set on the guest window with `StyleKit.style`. Only the admin QML files import `Qt.labs.StyleKit`. The guest files keep their plain imports and do not change.
-- **Colours.** Fixed box colours: paper `#F2E9DC`, ink `#2B1D17` and accent `#C2185B`, the defaults of `GuestLook`. The standard font. No event colours and no event font.
+- **Style.** One `PhotoboxStyle` built on StyleKit, set with `StyleKit.style` in the admin overlay (`AdminOverlay.qml`), so no guest file changes. `StyleKit.style` applies to the whole app, but only files that import `Qt.labs.StyleKit` are styled. Only the admin QML files import `Qt.labs.StyleKit`. The guest files keep their plain imports and do not change.
+- **Colours.** Fixed box colours: paper `#F2E9DC`, ink `#2B1D17` and accent `#C2185B`, the defaults of `GuestLook`, plus a fixed alarm red `#C62828` for red dots, devices in Error and the "danger" variation, so problems never look like the accent. The standard font. No event colours and no event font.
 - **Sizes.** Controls at least 56 px high. Switches, check boxes and slider handles at least 40 px. Spin box buttons 56 px wide. Rail entries about 52 px.
 - **Variations.**
   - "primary": accent background with white text, for main actions.
@@ -191,10 +191,15 @@ These are the designer's calls, not asked of the user. The user decided that rem
 - **Sizes:** 56 px controls and 52 px rail entries. Those are the spike's sizes, and they fit 11 entries on 720 p.
 - **Idle lock:** it discards unsaved changes.
 - **Holding still:** while a save runs, the editing pages hold still as today.
-- **Box page:** it only offers changing the PIN, so the rail has a place for box-wide settings that may come later.
+- **Box page:** it holds "Fotos auf der Kamera behalten" and changing the PIN, and is the place for box-wide settings that may come later.
 - **Changing the PIN:** this needs the menu unlocked, and uses today's `NewPinPopup`.
 - **"danger" variation:** used for removals.
 - **Staff hints:** the hints come from the modules, as an optional part of a guest warning. The camera's hint is a status detail in `DeviceStatusBoard`, because the camera raises no guest warning.
 - **Top-bar banners:** the broken-file and PIN banners move into the top bar. The problems of a save go to that page's save bar.
 - **Settings problems:** problems mark the rail entry of the page that claims the field, and the ones no page claims go into the top bar.
 - **Red dots:** the event folder's health marks Speicher, and the phone download's health marks WLAN & Download.
+- **Broken files:** while "Beim nächsten Speichern ersetzen" is ticked, every section of that file counts as changed, so it can be saved without an edit. Leaving such a page then asks once.
+- **Rail height:** with both banners up, the rail may scroll. Every entry stays reachable.
+- **Saving box and event together** is gone on purpose. Each save writes one file.
+- **Kamera and Box saves** do not wait for guests. The camera takes its values at once, and "keep photos" rebuilds no device.
+- **Alarm red `#C62828`** was added to the fixed colours, so problems never look like the accent.
