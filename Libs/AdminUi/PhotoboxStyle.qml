@@ -18,6 +18,8 @@ Style {
     readonly property real touch: 56
     // The rail's red dot, which says a device of that page is in Error.
     readonly property int dotType: 1
+    // The mark next to a field caption whose value was edited and not saved yet.
+    readonly property int changedMarkType: 2
     readonly property color sheet: Qt.lighter(paper, 1.06)
     readonly property color line: Qt.alpha(ink, 0.25)
 
@@ -142,6 +144,16 @@ Style {
         }
     }
 
+    CustomControl {
+        controlType: style.changedMarkType
+        background {
+            width: 10
+            height: 10
+            radius: 5
+            border.width: 0
+        }
+    }
+
     light: Theme {
         applicationWindow.background.color: style.paper
         pane.background.color: style.paper
@@ -185,6 +197,10 @@ Style {
         CustomControl {
             controlType: style.dotType
             background.color: style.alarm
+        }
+        CustomControl {
+            controlType: style.changedMarkType
+            background.color: style.accent
         }
         itemDelegate {
             background.color: "transparent"

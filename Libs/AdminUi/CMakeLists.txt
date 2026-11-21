@@ -20,8 +20,10 @@ qt_add_qml_module(
         CollageEditor.qml
         EspHomePage.qml
         EventPage.qml
+        FieldLabel.qml
         FieldProblem.qml
         FilePickButton.qml
+        LeaveDialog.qml
         LockScreen.qml
         NewPinPopup.qml
         PhotoboxStyle.qml
@@ -29,6 +31,7 @@ qt_add_qml_module(
         PrinterPage.qml
         ProblemList.qml
         RemoveTargetDialog.qml
+        SaveBar.qml
         SessionsPage.qml
         StatusPage.qml
         StoragePage.qml

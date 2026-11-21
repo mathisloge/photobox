@@ -245,11 +245,12 @@ TEST_CASE("a row's problem is found by its row and the date comes first", "[admi
 TEST_CASE("a refused change keeps the problems already shown", "[admin]")
 {
     AdminRig f;
+    // The session starts first, because the lock for its start takes the last change's problems.
+    f.startGuestSession();
     f.admin.eventFields()->setCountdown(99);
     f.admin.apply();
     f.settle();
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
-    f.startGuestSession();
     f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
     f.settle();
     f.admin.apply();
@@ -873,7 +874,8 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
                              "stickFolder",
                              "busy",
                              "eventName",
-                             "replaceBroken"})
+                             "replaceBroken",
+                             "openSection"})
     {
         CAPTURE(name);
         REQUIRE(hasProperty(f.admin, name));
@@ -903,6 +905,19 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
         REQUIRE(hasProperty(collage, name));
     }
     REQUIRE(hasProperty(*f.admin.box(), "keepPhotosOnCamera"));
+    REQUIRE(hasProperty(*f.admin.box(), "printerSection"));
+    const auto &section = *f.admin.box()->printerSection();
+    for (const auto *name :
+         {"label", "changed", "changedFields", "busy", "waitsForGuests", "problems", "fieldProblems"})
+    {
+        CAPTURE(name);
+        REQUIRE(hasProperty(section, name));
+    }
+    REQUIRE(hasMethod(section, "apply()"));
+    REQUIRE(hasMethod(section, "discard()"));
+    REQUIRE(hasMethod(f.admin, "requestLeave()"));
+    REQUIRE(hasMethod(f.admin, "answerLeave(int)"));
+    REQUIRE(f.admin.metaObject()->indexOfSignal("leaveAllowed()") >= 0);
     REQUIRE(hasProperty(*f.admin.camera(), "keepingFails"));
     for (const auto *signature : {"useTemplate(int,QString)", "readTemplateSlots(int)", "previewSession(int)"})
     {
@@ -1006,4 +1021,187 @@ TEST_CASE("a picked font lands in the event's folder", "[admin][import]")
     REQUIRE(imported.front().front().toString() == QStringLiteral("fonts/schoen.ttf"));
     REQUIRE(fs::is_regular_file(f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id / "fonts" /
                                 "schoen.ttf"));
+}
+
+namespace
+{
+// The menu on the printer page, as the overlay sets it.
+Pbox::Ui::AdminSection &openPrinter(AdminRig &f)
+{
+    auto &section = *f.admin.box()->printerSection();
+    f.admin.setOpenSection(&section);
+    return section;
+}
+
+void editPrinter(AdminRig &f, const QString &destination = QStringLiteral("selphy"))
+{
+    f.admin.box()->setPrinterEnabled(true);
+    f.admin.box()->setPrinterDestination(destination);
+}
+} // namespace
+
+TEST_CASE("leaving an unchanged page asks nothing", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    REQUIRE(f.admin.requestLeave());
+}
+
+TEST_CASE("leaving a changed page asks", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    editPrinter(f);
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.settle();
+    REQUIRE_FALSE(f.rig.controller.snapshot().box.printer.has_value());
+}
+
+TEST_CASE("Zurück keeps everything", "[admin][leave]")
+{
+    AdminRig f;
+    auto &section = openPrinter(f);
+    editPrinter(f);
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(0);
+    f.settle();
+    REQUIRE(allowed.count() == 0);
+    REQUIRE(section.changed());
+}
+
+TEST_CASE("Verwerfen discards and lets the menu go", "[admin][leave]")
+{
+    AdminRig f;
+    auto &section = openPrinter(f);
+    editPrinter(f);
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(1);
+    REQUIRE(allowed.count() == 1);
+    REQUIRE_FALSE(section.changed());
+}
+
+TEST_CASE("Übernehmen lets the menu go once the part is saved", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    editPrinter(f);
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    REQUIRE(allowed.count() == 0);
+    f.settle();
+    REQUIRE(allowed.count() == 1);
+    REQUIRE(f.rig.controller.snapshot().box.printer.has_value());
+}
+
+TEST_CASE("a refused save keeps the menu on the page", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    editPrinter(f, QString{});
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    f.settle();
+    REQUIRE(allowed.count() == 0);
+}
+
+TEST_CASE("a refused Übernehmen, then a good save from the bar, stays on the page", "[admin][leave]")
+{
+    AdminRig f;
+    auto &section = openPrinter(f);
+    editPrinter(f, QString{});
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    f.settle();
+    f.admin.box()->setPrinterDestination(QStringLiteral("selphy"));
+    section.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().box.printer.has_value());
+    REQUIRE(allowed.count() == 0);
+}
+
+TEST_CASE("leaveAllowed comes after the saved state", "[admin][leave]")
+{
+    AdminRig f;
+    auto &section = openPrinter(f);
+    editPrinter(f);
+    bool seen_changed{true};
+    bool seen_saved{false};
+    QObject::connect(&f.admin, &AdminViewModel::leaveAllowed, &f.admin, [&] {
+        seen_changed = section.changed();
+        seen_saved = f.rig.controller.snapshot().box.printer.has_value() and f.admin.saved().box.printer.has_value();
+    });
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    f.settle();
+    REQUIRE_FALSE(seen_changed);
+    REQUIRE(seen_saved);
+}
+
+TEST_CASE("a new PIN being saved does not open the way out", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    editPrinter(f);
+    f.admin.setPin(QStringLiteral("2468"), false);
+    REQUIRE(f.admin.busy());
+    REQUIRE_FALSE(f.admin.requestLeave());
+}
+
+TEST_CASE("the idle lock discards the open section", "[admin][leave]")
+{
+    AdminRig f{{}, 50ms};
+    REQUIRE(f.admin.unlock(QString{}));
+    auto &section = openPrinter(f);
+    editPrinter(f);
+    REQUIRE(section.changed());
+    QElapsedTimer waited;
+    waited.start();
+    while (f.admin.unlocked() and waited.elapsed() < 2000)
+    {
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+    REQUIRE_FALSE(f.admin.unlocked());
+    REQUIRE_FALSE(section.changed());
+}
+
+TEST_CASE("a lock while Übernehmen waits leaves nowhere", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    f.startGuestSession();
+    editPrinter(f);
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    f.settle();
+    REQUIRE(f.admin.busy());
+    f.admin.lock();
+    f.finishGuestSession();
+    REQUIRE_FALSE(f.admin.busy());
+    REQUIRE(f.rig.controller.snapshot().box.printer.has_value());
+    REQUIRE(allowed.count() == 0);
+}
+
+TEST_CASE("a leave asked while the open section saves goes at once", "[admin][leave]")
+{
+    AdminRig f;
+    openPrinter(f);
+    f.startGuestSession();
+    editPrinter(f);
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(2);
+    f.settle();
+    REQUIRE(f.admin.busy());
+    REQUIRE(f.admin.requestLeave());
+    f.finishGuestSession();
+    REQUIRE_FALSE(f.admin.busy());
+    REQUIRE(f.rig.controller.snapshot().box.printer.has_value());
+    REQUIRE(allowed.count() == 0);
 }

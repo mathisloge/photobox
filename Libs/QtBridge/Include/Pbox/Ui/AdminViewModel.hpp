@@ -4,6 +4,7 @@
 
 #pragma once
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 #include <QTimer>
 #include <QUrl>
@@ -18,6 +19,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 #include "AdminBoxModel.hpp"
 #include "AdminEventModel.hpp"
+#include "AdminSection.hpp"
 #include "AdminSessionModel.hpp"
 #include "CameraPageModel.hpp"
 #include "CollageEditorModel.hpp"
@@ -37,8 +39,12 @@ namespace Pbox::Ui
  * QML passes a broken file's fate as a bool and a file's place as a number,
  * because the admin's pages do not import this module, so their tests can
  * pass a stub. Each becomes its enum, BrokenFile or ImportPlace, right here.
+ *
+ * It hosts the pages' sections. It knows only the open page's section, which
+ * the menu sets, and asks before the menu leaves it with unsaved edits. What a
+ * section holds stays with the section.
  */
-class AdminViewModel : public QObject
+class AdminViewModel : public SectionHost
 {
     Q_OBJECT
     QML_ELEMENT
@@ -90,6 +96,9 @@ class AdminViewModel : public QObject
     Q_PROPERTY(QUrl stickFolder READ stickFolder CONSTANT FINAL)
     /// While a picked file is being copied. One copy runs at a time, so its answer is never mistaken for another's.
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged FINAL)
+    /// The section of the page the menu shows, or null for a page without one, such as Status.
+    Q_PROPERTY(
+        Pbox::Ui::AdminSection *openSection READ openSection WRITE setOpenSection NOTIFY openSectionChanged FINAL)
 
   public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -114,7 +123,7 @@ class AdminViewModel : public QObject
     bool unlocked() const;
     bool pinSet() const;
     int lockedSeconds() const;
-    bool busy() const;
+    bool busy() const override;
     bool waitingForGuests() const;
     bool boxBroken() const;
     bool eventBroken() const;
@@ -138,6 +147,14 @@ class AdminViewModel : public QObject
     QVariantMap fieldProblems() const;
     QUrl stickFolder() const;
     bool importing() const;
+    AdminSection *openSection() const;
+    void setOpenSection(AdminSection *section);
+
+    const SettingsSnapshot &saved() const override;
+    bool replaces(SettingsFile file) const override;
+    void saveBox(AdminSection &section, BoxSettings box) override;
+    void saveEvent(AdminSection &section, EventSettings event) override;
+    void reloadFileProblems() override;
 
     /**
      * Opens the admin for the right PIN. Five wrong ones lock the pad for 30 s. The PIN is never logged.
@@ -145,6 +162,7 @@ class AdminViewModel : public QObject
      * A broken box.json still asks for the PIN it holds. When it gives no PIN the pad can type, no PIN opens it.
      */
     Q_INVOKABLE bool unlock(const QString &pin);
+    /// Discards the open section's edits, because nobody is there to ask, and the last change's problems.
     Q_INVOKABLE void lock();
     /**
      * Saves and applies what was edited: the box layer first, then the event.
@@ -178,23 +196,40 @@ class AdminViewModel : public QObject
      */
     Q_INVOKABLE void refreshStatus();
     /// Any touch in the menu keeps it open. It locks after the idle timeout without one.
-    Q_INVOKABLE void touch();
+    Q_INVOKABLE void touch() override;
+    /**
+     * Whether the menu may leave the open page at once.
+     *
+     * True without an open section, while it is unchanged, or while its own
+     * save runs. Any other running change still asks. A true answer drops a
+     * leave that waits for a save.
+     */
+    Q_INVOKABLE bool requestLeave();
+    /**
+     * The admin's answer to leaving a page with unsaved edits.
+     *
+     * 0 keeps everything. 1 discards the open section and says leaveAllowed().
+     * 2 saves it and says leaveAllowed() once the save changed the file and
+     * left the section unchanged. A refused save, a busy menu or a blocker
+     * drops the leave and says nothing, so the admin stays on the page.
+     */
+    Q_INVOKABLE void answerLeave(int answer);
     /// The message for one field, such as "sessions[0].name", or empty.
     Q_INVOKABLE QString problemFor(const QString &field) const;
 
   Q_SIGNALS:
     void unlockedChanged();
     void lockedSecondsChanged();
-    void busyChanged();
     void waitingForGuestsChanged();
-    void settingsChanged();
     void logLinesChanged();
     void problemsChanged();
     /// The copy is in place. The path is relative to the event folder for a template, or to the data folder.
     void imported(const QString &relative_path, int place);
     void importFailed(const QString &message);
     void importingChanged();
-    void replaceBrokenChanged();
+    void openSectionChanged();
+    /// The menu may leave the open page now. It comes after the saved state is in place.
+    void leaveAllowed();
 
   private:
     /// What a change replaces once it completed.
@@ -224,6 +259,10 @@ class AdminViewModel : public QObject
     void run(Change change, GuiTask<std::vector<SettingsProblem>> change_flow);
     /// Waits for a change and hands its problems to finished(). A failure shows as one problem.
     GuiTask<void> finish(Change change, GuiTask<std::vector<SettingsProblem>> change_flow);
+    /// Starts a section's save as the one change, or answers it with the busy note.
+    void runSave(AdminSection &section, GuiTask<std::vector<SettingsProblem>> change_flow);
+    /// Waits for a section's save, takes what was saved, answers the section and lets a waiting leave go.
+    GuiTask<void> finishSave(QPointer<AdminSection> section, GuiTask<std::vector<SettingsProblem>> change_flow);
     /// One change of the controller, as a flow.
     GuiTask<std::vector<SettingsProblem>> applied(ApplySender sender);
     /// Saves the box and then the event, unless the box was refused or the event did not change.
@@ -265,6 +304,10 @@ class AdminViewModel : public QObject
     bool importing_{false};
     bool replace_broken_{false};
     DeviceHealth camera_health_{DeviceHealth::Connecting};
+    // A page's section can go while the menu still names it, such as a session's.
+    QPointer<AdminSection> open_section_;
+    // The section whose running save the menu waits for before it leaves the page.
+    QPointer<AdminSection> leaving_;
     QTimer lock_tick_;
     QTimer idle_;
     // Last, so its flows end before anything they touch goes.

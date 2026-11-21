@@ -12,6 +12,8 @@
 #include <Pbox/Box/DeviceStatusBoard.hpp>
 #include <Pbox/Settings/Settings.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
+#include "AdminSection.hpp"
+#include "BoxPartSection.hpp"
 #include "EspHomeModel.hpp"
 #include "GuiTasks.hpp"
 #include "StorageTargetModel.hpp"
@@ -21,8 +23,9 @@ namespace Pbox::Ui
 /**
  * A copy of the box layer for the admin's device pages to edit.
  *
- * Nothing here is saved. AdminViewModel::apply() hands draft() to the
- * controller, and reset() brings back what was saved. A switched off Wi-Fi
+ * Nothing here is saved. A page's section saves its own part of draft(),
+ * AdminViewModel::apply() still hands the whole draft to the controller, and
+ * reset() brings back what was saved. A switched off Wi-Fi
  * or download keeps its fields, so switching it on again brings them back.
  * The printer lists come from the box and arrive later. Lives on the
  * GUI thread. The controller must be shut down before this model is
@@ -62,9 +65,17 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(Pbox::Ui::StorageTargetModel *storage READ storage CONSTANT FINAL)
     /// The ids of the buzzers as edited, which sessions pick from.
     Q_PROPERTY(QStringList buzzerIds READ buzzerIds NOTIFY buzzerIdsChanged FINAL)
+    /// What the printer page saves and discards: printing on or off, the printer and its paper.
+    Q_PROPERTY(Pbox::Ui::AdminSection *printerSection READ printerSection CONSTANT FINAL)
 
   public:
-    AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, QObject *parent = nullptr);
+    /**
+     * @param requests Where the printer lists come from.
+     * @param status The devices' health, which the storage targets show.
+     * @param host The menu that saves the sections. It may still be under construction.
+     * @param parent The usual QObject parent.
+     */
+    AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, SectionHost &host, QObject *parent = nullptr);
     AdminBoxModel(const AdminBoxModel &) = delete;
     AdminBoxModel &operator=(const AdminBoxModel &) = delete;
     AdminBoxModel(AdminBoxModel &&) = delete;
@@ -97,6 +108,7 @@ class AdminBoxModel : public QObject
     EspHomeModel *esphome();
     StorageTargetModel *storage();
     QStringList buzzerIds() const;
+    AdminSection *printerSection();
 
     /// Reads the box's addresses again, such as after a cable was plugged in.
     Q_INVOKABLE void refreshAddresses();
@@ -109,8 +121,10 @@ class AdminBoxModel : public QObject
 
     /// The box layer as edited, with the PIN the box has now.
     BoxSettings draft() const;
-    /// Brings back what was saved.
+    /// Brings back what was saved, every part of it.
     void reset(const BoxSettings &saved);
+    /// Brings back the saved printer and leaves the rest of the draft alone.
+    void resetPrinter(const BoxSettings &saved);
     /// Whether anything but the PIN differs from what was saved. The PIN has its own way in.
     bool changed(const BoxSettings &saved) const;
     /// Takes the PIN that was just saved on its own, so the draft's other edits stay.
@@ -161,6 +175,8 @@ class AdminBoxModel : public QObject
     // Set once the printer page asked for the sizes, so a reset reads them again for the saved printer.
     bool paper_wanted_{false};
     QString printer_problem_;
+    // After the draft it reads.
+    BoxPartSection printer_section_;
     // Last, so its flows end before anything they touch goes.
     GuiTasks tasks_;
 };

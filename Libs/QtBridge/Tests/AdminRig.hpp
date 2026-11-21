@@ -9,6 +9,8 @@
 #include <fstream>
 #include <functional>
 #include <string_view>
+#include <Pbox/Imaging/Jpeg.hpp>
+#include <Pbox/Imaging/TestPattern.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
 #include "FakeDevices.hpp"
 
@@ -55,6 +57,16 @@ struct AdminRig
         rig.controller.photobox().startSession("single");
         settle();
         admin.unlock(QString{});
+    }
+
+    /// Takes the session's photo and lets its presentation run out, so a change that waits for it goes on.
+    void finishGuestSession()
+    {
+        rig.advance(rig.controller.snapshot().event.countdown);
+        rig.camera.completeCapture(encodeJpeg(makeTestPattern({600, 400}, 1).view()));
+        settle();
+        rig.advance(std::chrono::seconds{60});
+        settle();
     }
 
     void settle()

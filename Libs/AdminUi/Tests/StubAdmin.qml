@@ -4,7 +4,8 @@
 
 import QtQuick
 
-// Stands in for the admin view model in the menu's tests. It counts the touches, the applies and the status reads.
+// Stands in for the admin view model in the menu's tests. It counts the touches, the applies and the status reads,
+// and keeps the answers to the leave dialog.
 QtObject {
     id: stub
 
@@ -61,6 +62,20 @@ QtObject {
         property var buzzerIds: []
         property ListModel esphome: ListModel {}
         property ListModel storage: ListModel {}
+        // The test says whether it holds an edit.
+        property QtObject printerSection: QtObject {
+            property string label: "Drucker"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
         function refreshAddresses() {}
         function refreshPrinters() {}
         function choosePaper(media) {}
@@ -94,6 +109,22 @@ QtObject {
     property int applies: 0
     property int statusReads: 0
     property string newPin: ""
+    property var openSection: null
+    property var leaveAnswers: []
+
+    signal leaveAllowed
+
+    function requestLeave() {
+        return !openSection || !openSection.changed;
+    }
+    // A discard lets the menu go at once. A save lets it go once the test says the save is done.
+    function answerLeave(answer) {
+        leaveAnswers = leaveAnswers.concat([answer]);
+        if (answer === 1) {
+            openSection.discard();
+            leaveAllowed();
+        }
+    }
 
     function touch() {
         touches += 1;

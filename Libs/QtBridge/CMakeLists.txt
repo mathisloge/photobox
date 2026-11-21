@@ -12,9 +12,11 @@ qt_add_qml_module(
     SOURCES
         Include/Pbox/Ui/AdminBoxModel.hpp
         Include/Pbox/Ui/AdminEventModel.hpp
+        Include/Pbox/Ui/AdminSection.hpp
         Include/Pbox/Ui/AdminSessionModel.hpp
         Include/Pbox/Ui/AdminViewModel.hpp
         Include/Pbox/Ui/Backend.hpp
+        Include/Pbox/Ui/BoxPartSection.hpp
         Include/Pbox/Ui/CameraPageModel.hpp
         Include/Pbox/Ui/CollageEditorModel.hpp
         Include/Pbox/Ui/CollagePreviewProvider.hpp
@@ -32,9 +34,11 @@ qt_add_qml_module(
         Include/Pbox/Ui/StorageTargetModel.hpp
         Source/AdminBoxModel.cpp
         Source/AdminEventModel.cpp
+        Source/AdminSection.cpp
         Source/AdminSessionModel.cpp
         Source/AdminViewModel.cpp
         Source/Backend.cpp
+        Source/BoxPartSection.cpp
         Source/CameraPageModel.cpp
         Source/CollageEditorModel.cpp
         Source/CollagePreviewProvider.cpp
@@ -46,6 +50,7 @@ qt_add_qml_module(
         Source/GuiTasks.cpp
         Source/LiveViewBridge.cpp
         Source/PreviewImageProvider.cpp
+        Source/ProblemMaps.hpp
         Source/QrImageProvider.cpp
         Source/QtLogging.cpp
         Source/SessionListModel.cpp
@@ -74,6 +79,7 @@ photobox_add_tests(
     SOURCES
         Tests/AdminBoxModel.test.cpp
         Tests/AdminRig.hpp
+        Tests/AdminSection.test.cpp
         Tests/AdminViewModel.test.cpp
         Tests/CameraPageModel.test.cpp
         Tests/EspHomeModel.test.cpp

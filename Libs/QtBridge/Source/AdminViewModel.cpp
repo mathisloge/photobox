@@ -18,6 +18,7 @@
 #include <Pbox/Logging/LogBuffer.hpp>
 #include <Pbox/Logging/Logger.hpp>
 #include <boost/scope/scope_exit.hpp>
+#include "ProblemMaps.hpp"
 
 DEFINE_LOGGER(admin);
 
@@ -83,13 +84,13 @@ AdminViewModel::AdminViewModel(BoxController &controller,
                                Clock clock,
                                std::chrono::milliseconds idle_timeout,
                                QObject *parent)
-    : QObject{parent}
+    : SectionHost{parent}
     , controller_{controller}
     , clock_{std::move(clock)}
     , dispatcher_{this}
     , event_{this}
-    , sessions_{this}
-    , box_{controller.adminRequests(), controller.deviceStatus(), this}
+    , sessions_{this} // Its sections only connect to this host while it is built.
+    , box_{controller.adminRequests(), controller.deviceStatus(), *this, this}
     , camera_{controller.cameraSettings(), this}
     , collage_{controller.adminRequests(), sessions_, this}
     , status_{this}
@@ -292,23 +293,9 @@ QVariantMap AdminViewModel::fieldProblems() const
 void AdminViewModel::problemsUpdated()
 {
     // Built once per change, because every field of the pages reads them.
-    QVariantList shown;
-    QVariantMap by_field;
-    for (const auto &problem : shownProblems())
-    {
-        const auto field = QString::fromStdString(problem.field);
-        const auto message = QString::fromStdString(problem.message);
-        shown.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(problem.file.generic_string())},
-                                 {QStringLiteral("line"), problem.line.value_or(0)},
-                                 {QStringLiteral("field"), field},
-                                 {QStringLiteral("message"), message}});
-        if (not field.isEmpty() and not by_field.contains(field))
-        {
-            by_field.insert(field, message);
-        }
-    }
-    shown_problems_ = std::move(shown);
-    field_problems_ = std::move(by_field);
+    auto maps = problemMaps(shownProblems());
+    shown_problems_ = std::move(maps.shown);
+    field_problems_ = std::move(maps.by_field);
     Q_EMIT problemsChanged();
 }
 
@@ -351,6 +338,15 @@ bool AdminViewModel::unlock(const QString &pin)
 
 void AdminViewModel::lock()
 {
+    // Nobody is there to ask, so the open page's edits go, and a save that still runs leaves the page for nowhere.
+    leaving_ = nullptr;
+    if (open_section_ != nullptr)
+    {
+        open_section_->discard();
+    }
+    // The next person starts without what the last one's change left.
+    setProblems({});
+    // The discard counts as a touch, so the timer stops after it.
     idle_.stop();
     // The next person decides again whether a broken file may go.
     setReplaceBroken(false);
@@ -566,6 +562,213 @@ void AdminViewModel::touch()
     if (unlocked_)
     {
         idle_.start();
+    }
+}
+
+AdminSection *AdminViewModel::openSection() const
+{
+    return open_section_;
+}
+
+void AdminViewModel::setOpenSection(AdminSection *section)
+{
+    if (open_section_ == section)
+    {
+        return;
+    }
+    LOG_TRACE_L1(logger_admin(),
+                 "The open section is now {}",
+                 section != nullptr ? section->label().toStdString() : std::string{"none"});
+    open_section_ = section;
+    // A leave that waited belonged to the page before.
+    leaving_ = nullptr;
+    Q_EMIT openSectionChanged();
+}
+
+bool AdminViewModel::requestLeave()
+{
+    touch();
+    // Its own save ends by reading the saved part again, so the page has nothing to lose while it runs.
+    const bool free = open_section_ == nullptr or not open_section_->changed() or open_section_->saving();
+    LOG_TRACE_L1(logger_admin(),
+                 "Leaving {} {}",
+                 open_section_ != nullptr ? open_section_->label().toStdString() : std::string{"a page"},
+                 free ? "goes at once" : "asks first");
+    if (free)
+    {
+        leaving_ = nullptr;
+    }
+    return free;
+}
+
+void AdminViewModel::answerLeave(int answer)
+{
+    touch();
+    LOG_TRACE_L1(logger_admin(), "The admin answered {} to leaving the page", answer);
+    leaving_ = nullptr;
+    if (answer != 1 and answer != 2)
+    {
+        return;
+    }
+    // Without a section nothing holds edits, so the way is open.
+    if (open_section_ == nullptr)
+    {
+        Q_EMIT leaveAllowed();
+        return;
+    }
+    AdminSection &section = *open_section_;
+    if (answer == 1)
+    {
+        // A discard waits for the running change, so the edits would stay behind.
+        if (section.busy())
+        {
+            return;
+        }
+        section.discard();
+        Q_EMIT leaveAllowed();
+        return;
+    }
+    // Set before the save starts, so its end finds it however soon it comes.
+    leaving_ = &section;
+    section.apply();
+    if (section.saving() or leaving_ != &section)
+    {
+        return;
+    }
+    leaving_ = nullptr;
+    // Nothing was left to save. A refusal or a blocker keeps the admin on the page, next to its problems.
+    if (not section.changed())
+    {
+        Q_EMIT leaveAllowed();
+    }
+}
+
+const SettingsSnapshot &AdminViewModel::saved() const
+{
+    return saved_;
+}
+
+bool AdminViewModel::replaces(SettingsFile file) const
+{
+    const bool broken = file == SettingsFile::Box ? saved_.box_broken : saved_.event_broken;
+    return replace_broken_ and broken;
+}
+
+void AdminViewModel::saveBox(AdminSection &section, BoxSettings box)
+{
+    touch();
+    // The PIN has its own way in, so the box keeps the one it has.
+    box.admin_pin = saved_.box.admin_pin;
+    runSave(section, applied(controller_.applyBox(std::move(box), brokenFile(replace_broken_))));
+}
+
+void AdminViewModel::saveEvent(AdminSection &section, EventSettings event)
+{
+    touch();
+    runSave(section, applied(controller_.applyEvent(std::move(event), brokenFile(replace_broken_))));
+}
+
+void AdminViewModel::reloadFileProblems()
+{
+    saved_.problems = controller_.snapshot().problems;
+    problemsUpdated();
+}
+
+void AdminViewModel::runSave(AdminSection &section, GuiTask<std::vector<SettingsProblem>> change_flow)
+{
+    // A page left open after the lock must not change anything.
+    if (not unlocked_)
+    {
+        return;
+    }
+    // One change at a time, and a value still on its way to the camera would be missing from what is saved.
+    if (busy())
+    {
+        section.saveFinished({busyProblem()}, false);
+        return;
+    }
+    // The menu's last change is over, and the section shows its own save's problems.
+    if (not problems_.empty())
+    {
+        problems_.clear();
+        problemsUpdated();
+    }
+    section.setSaving(true);
+    setBusy(true);
+    tasks_.run(finishSave(&section, std::move(change_flow)));
+}
+
+GuiTask<void> AdminViewModel::finishSave(QPointer<AdminSection> section,
+                                         GuiTask<std::vector<SettingsProblem>> change_flow)
+{
+    // The section stops saving also when the box shut down first and this flow ends early.
+    const boost::scope::scope_exit stopped_saving{[section] {
+        if (section != nullptr)
+        {
+            section->setSaving(false);
+        }
+    }};
+    std::optional<std::vector<SettingsProblem>> problems;
+    {
+        // Not busy any more once the save is answered, also when the box shut down first.
+        const boost::scope::scope_exit answered{[this] { setBusy(false); }};
+        try
+        {
+            problems = co_await std::move(change_flow);
+        }
+        catch (...)
+        {
+            // A failure leaves the answer empty.
+        }
+    }
+    if (not problems.has_value())
+    {
+        problems = std::vector<SettingsProblem>{
+            {.file = {}, .line = std::nullopt, .field = {}, .message = "the change failed, see the log"}};
+    }
+    const auto snapshot = controller_.snapshot();
+    // Saved means the files changed. A broken file replaced with the same values changes only its flags.
+    const bool saved = snapshot.event != saved_.event or snapshot.box != saved_.box or
+                       snapshot.event_id != saved_.event_id or snapshot.box_broken != saved_.box_broken or
+                       snapshot.event_broken != saved_.event_broken or snapshot.menu_pin != saved_.menu_pin;
+    const bool box_saved = snapshot.box != saved_.box;
+    if (saved)
+    {
+        // The other file's problems stay as they were, because a row problem dropped after a move would otherwise
+        // come back at the wrong row.
+        const bool box_file_saved = section == nullptr or section->file() == SettingsFile::Box;
+        const auto of_saved_file = [box_file_saved](const SettingsProblem &problem) {
+            return (problem.file == kBoxFile) == box_file_saved;
+        };
+        auto kept = std::move(saved_.problems);
+        std::erase_if(kept, of_saved_file);
+        saved_ = snapshot;
+        std::erase_if(saved_.problems, std::not_fn(of_saved_file));
+        std::ranges::move(kept, std::back_inserter(saved_.problems));
+    }
+    if (section != nullptr)
+    {
+        section->setSaving(false);
+        section->saveFinished(std::move(*problems), saved);
+    }
+    if (saved)
+    {
+        Q_EMIT settingsChanged();
+        problemsUpdated();
+    }
+    // Whether the camera can keep photos follows the box setting, so the page's note is read again.
+    if (box_saved)
+    {
+        camera_.refresh();
+    }
+    // Last, so the next page sees the saved state.
+    if (section != nullptr and leaving_ == section)
+    {
+        leaving_ = nullptr;
+        if (saved and not section->changed())
+        {
+            Q_EMIT leaveAllowed();
+        }
     }
 }
 

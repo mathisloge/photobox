@@ -27,7 +27,10 @@ TestCase {
         }
     }
 
+    // Hidden pages hold buttons of the same name, so only a shown one counts.
     function findButton(item, label) {
+        if (!item.visible)
+            return null;
         if (item.text === label && item.clicked !== undefined)
             return item;
         for (let i = 0; i < item.children.length; ++i) {
@@ -56,6 +59,9 @@ TestCase {
         stubAdmin.statusReads = 0;
         stubAdmin.newPin = "";
         stubAdmin.box.storage.clear();
+        stubAdmin.box.printerSection.changed = false;
+        stubAdmin.box.printerSection.problems = [];
+        stubAdmin.leaveAnswers = [];
     }
 
     // The pages in the order the rail lists them.
@@ -117,7 +123,7 @@ TestCase {
     // The idle lock must not fire while the admin taps buttons, so a press on a control counts as a touch.
     function test_a_press_on_a_button_counts_as_a_touch() {
         const overlay = openOverlay();
-        showPage(overlay, "printerPage");
+        showPage(overlay, "storagePage");
         const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
         verify(apply);
         mouseClick(apply);
@@ -464,5 +470,147 @@ TestCase {
         tryCompare(overlay, "opened", true);
         stubAdmin.unlocked = false;
         tryCompare(overlay, "opened", false);
+    }
+
+    // The printer page holds an edit, as the stub's section says.
+    function changePrinter(overlay) {
+        const page = showPage(overlay, "printerPage");
+        stubAdmin.box.printerSection.changed = true;
+        return page;
+    }
+
+    function leaveDialogOf(overlay) {
+        const dialog = findChild(overlay, "leaveDialog");
+        verify(!!dialog, "leave dialog");
+        return dialog;
+    }
+
+    // The buttons are laid out after the dialog opened, and a press before that misses them.
+    function answer(dialog, name) {
+        const button = findChild(dialog, name);
+        verify(!!button, name);
+        tryVerify(() => button.width > 0 && button.mapToItem(null, 0, 0).x >= dialog.x);
+        mouseClick(button);
+    }
+
+    function test_leaving_an_unchanged_page_asks_nothing() {
+        const overlay = openOverlay();
+        showPage(overlay, "printerPage");
+        showPage(overlay, "cameraPage");
+        compare(leaveDialogOf(overlay).opened, false);
+    }
+
+    function test_leaving_a_changed_page_asks() {
+        const overlay = openOverlay();
+        const printer = changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "leaveQuestion").text, "Änderungen an Drucker übernehmen?");
+        compare(printer.visible, true);
+        compare(findChild(overlay.contentItem, "cameraPage").visible, false);
+    }
+
+    function test_zurueck_stays() {
+        const overlay = openOverlay();
+        const printer = changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        answer(dialog, "leaveBack");
+        tryCompare(dialog, "opened", false);
+        compare(stubAdmin.leaveAnswers, [0]);
+        compare(printer.visible, true);
+        // A late word that the way is open moves nothing, because Zurück dropped the leave.
+        stubAdmin.leaveAllowed();
+        compare(printer.visible, true);
+    }
+
+    function test_verwerfen_leaves() {
+        const overlay = openOverlay();
+        changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        answer(dialog, "leaveDiscard");
+        tryCompare(dialog, "opened", false);
+        compare(stubAdmin.leaveAnswers, [1]);
+        tryCompare(findChild(overlay.contentItem, "cameraPage"), "visible", true);
+    }
+
+    function test_uebernehmen_leaves_once_allowed() {
+        const overlay = openOverlay();
+        const printer = changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        answer(dialog, "leaveApply");
+        tryCompare(dialog, "opened", false);
+        compare(stubAdmin.leaveAnswers, [2]);
+        compare(printer.visible, true);
+        stubAdmin.leaveAllowed();
+        tryCompare(findChild(overlay.contentItem, "cameraPage"), "visible", true);
+    }
+
+    function test_lock_and_close_is_guarded() {
+        const overlay = openOverlay();
+        changePrinter(overlay);
+        mouseClick(topBarChild(overlay, "lockAndClose"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        compare(overlay.opened, true);
+        answer(dialog, "leaveDiscard");
+        tryCompare(overlay, "opened", false);
+    }
+
+    function test_the_dialog_s_answers_wait_while_the_menu_is_busy() {
+        const overlay = openOverlay();
+        changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        stubAdmin.busy = true;
+        compare(findChild(dialog, "leaveDiscard").enabled, false);
+        compare(findChild(dialog, "leaveApply").enabled, false);
+        compare(findChild(dialog, "leaveBack").enabled, true);
+    }
+
+    function test_the_open_section_follows_the_page() {
+        const overlay = openOverlay();
+        compare(stubAdmin.openSection, null);
+        showPage(overlay, "printerPage");
+        compare(stubAdmin.openSection, stubAdmin.box.printerSection);
+        showPage(overlay, "statusPage");
+        compare(stubAdmin.openSection, null);
+    }
+
+    // Nobody is there to answer, so the menu closes with the question and leaves for nowhere later.
+    function test_the_idle_lock_closes_the_leave_dialog() {
+        const overlay = openOverlay();
+        changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        tryCompare(dialog, "visible", false);
+        stubAdmin.unlocked = true;
+        overlay.open();
+        tryCompare(overlay, "opened", true);
+        tryCompare(findChild(overlay.contentItem, "statusPage"), "visible", true);
+        compare(dialog.opened, false);
+        stubAdmin.leaveAllowed();
+        compare(overlay.currentPage, 0);
+        compare(findChild(overlay.contentItem, "cameraPage").visible, false);
+    }
+
+    // A box save also reports the event's problems, which belong to the event's pages and not to Drucker.
+    function test_a_refused_save_marks_its_own_page() {
+        const overlay = openOverlay();
+        const markOf = name => findChild(railEntry(overlay, name), "problemMark");
+        stubAdmin.box.printerSection.problems = [{ file: "box.json", line: 0, field: "sessions[0].name", message: "x" }];
+        compare(markOf("printerPage").visible, false);
+        stubAdmin.box.printerSection.problems = [{ file: "box.json", line: 0, field: "printer.destination", message: "x" }];
+        compare(markOf("printerPage").visible, true);
     }
 }

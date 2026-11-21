@@ -26,6 +26,7 @@ AdminPage {
 
     title: qsTr("Drucker")
     group: qsTr("Am Abend")
+    section: page.box.printerSection
     deviceKinds: [1]
     claims: ["printer"]
     // Printers come and go while the box runs, so the lists are read whenever the page shows.
@@ -34,11 +35,20 @@ AdminPage {
             page.box.refreshPrinters();
     }
 
-    Switch {
-        objectName: "printerEnabled"
-        text: qsTr("Drucken")
-        checked: page.box.printerEnabled
-        onToggled: page.box.printerEnabled = checked
+    RowLayout {
+        spacing: 16
+
+        FieldLabel {
+            objectName: "enabledLabel"
+            text: qsTr("Drucken")
+            changed: page.isChanged("printer")
+        }
+        Switch {
+            objectName: "printerEnabled"
+            checked: page.box.printerEnabled
+            onToggled: page.box.printerEnabled = checked
+            Accessible.name: qsTr("Drucken")
+        }
     }
     ColumnLayout {
         objectName: "printerFields"
@@ -46,8 +56,10 @@ AdminPage {
         visible: page.box.printerEnabled
         spacing: 8
 
-        Label {
+        FieldLabel {
+            objectName: "queueLabel"
             text: qsTr("Drucker in CUPS")
+            changed: page.isChanged("printer.destination")
         }
         RowLayout {
             Layout.fillWidth: true
@@ -77,8 +89,12 @@ AdminPage {
             text: qsTr("CUPS kennt keine Drucker. Drucker werden mit den Werkzeugen von CUPS eingerichtet.")
         }
 
-        Label {
+        FieldLabel {
+            objectName: "destinationLabel"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
             text: qsTr("Oder die Adresse eines Druckers, den CUPS nicht kennt")
+            changed: page.isChanged("printer.destination")
         }
         TextField {
             objectName: "printerDestination"
@@ -88,12 +104,15 @@ AdminPage {
             onEditingFinished: page.box.printerDestination = text
         }
         FieldProblem {
+            objectName: "destinationProblem"
             Layout.fillWidth: true
             text: page.problem("printer.destination")
         }
 
-        Label {
+        FieldLabel {
+            objectName: "paperLabel"
             text: qsTr("Papier")
+            changed: page.isChanged("printer.options")
         }
         ComboBox {
             id: paper

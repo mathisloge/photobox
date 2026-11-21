@@ -20,6 +20,8 @@ Popup {
     property int currentPage: 0
     // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
     property int lockedTimeout: 60000
+    // What leaves the open page once the admin answered the leave dialog and the view model lets it go.
+    property var keptAction: null
 
     parent: QQC.Overlay.overlay
     x: 0
@@ -46,9 +48,16 @@ Popup {
         });
     }
 
-    // Runs what leaves the open page. Nothing asks yet, because the pages do not save on their own yet.
+    // Runs what leaves the open page, or keeps it and asks first while the page holds unsaved edits.
     function guard(action) {
-        action();
+        if (overlay.admin.requestLeave()) {
+            overlay.keptAction = null;
+            action();
+            return;
+        }
+        overlay.keptAction = action;
+        leaveDialog.label = overlay.admin.openSection?.label ?? "";
+        leaveDialog.open();
     }
 
     function askNewPin() {
@@ -69,6 +78,9 @@ Popup {
         lockScreen.clear();
         // It lies on the window's overlay, not in this menu, so it would stay open over the guests.
         newPinPopup.close();
+        // Nobody is left to answer, and a save that ends later must not move the next person's menu.
+        leaveDialog.close();
+        overlay.keptAction = null;
     }
     // The view model locks on its own after a while without a touch, and the menu closes with it.
     Connections {
@@ -77,6 +89,19 @@ Popup {
             if (!overlay.admin.unlocked && overlay.opened)
                 overlay.close();
         }
+        // The open page's edits were saved or discarded, so what was kept may leave it now.
+        function onLeaveAllowed() {
+            const action = overlay.keptAction;
+            overlay.keptAction = null;
+            if (action)
+                action();
+        }
+    }
+    // The view model knows only the shown page's section, which it saves before the menu leaves.
+    Binding {
+        target: overlay.admin
+        property: "openSection"
+        value: stack.children[overlay.currentPage]?.section ?? null
     }
     Timer {
         id: lockedIdle
@@ -187,11 +212,15 @@ Popup {
                             menu: overlay
                         }
                     }
-                    // Until the pages save on their own, one pair of buttons saves what every editing page holds.
+                    // A page without a section of its own still saves through the menu's one pair of buttons.
                     RowLayout {
+                        id: menuButtons
+
+                        readonly property var shown: stack.children[stack.currentIndex]
+
                         Layout.alignment: Qt.AlignRight
                         Layout.margins: 16
-                        visible: stack.children[stack.currentIndex]?.editing ?? false
+                        visible: (menuButtons.shown?.editing ?? false) && !menuButtons.shown.section
                         spacing: 12
 
                         BusyIndicator {
@@ -224,6 +253,18 @@ Popup {
                 if (lockedIdle.running)
                     lockedIdle.restart();
             }
+        }
+    }
+
+    LeaveDialog {
+        id: leaveDialog
+        objectName: "leaveDialog"
+        admin: overlay.admin
+        // Zurück drops what was kept. The other answers wait for the view model to let the menu go.
+        onAnswered: answer => {
+            if (answer === 0)
+                overlay.keptAction = null;
+            overlay.admin.answerLeave(answer);
         }
     }
 

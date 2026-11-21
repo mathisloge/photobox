@@ -15,11 +15,48 @@
 
 namespace Pbox::Ui
 {
-AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, QObject *parent)
+namespace
+{
+// Printing on or off is the field "printer". The paper is kept in the printer's options.
+BoxPart printerPart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy = [](const BoxSettings &draft, BoxSettings &into) { into.printer = draft.printer; },
+        .differences =
+            [](const BoxSettings &saved, const BoxSettings &draft) {
+                QStringList fields;
+                if (saved.printer.has_value() != draft.printer.has_value())
+                {
+                    fields.append(QStringLiteral("printer"));
+                }
+                // A printer switched off has no fields that could differ.
+                if (not draft.printer.has_value())
+                {
+                    return fields;
+                }
+                const auto before = saved.printer.value_or(PrinterSettings{});
+                if (before.destination != draft.printer->destination)
+                {
+                    fields.append(QStringLiteral("printer.destination"));
+                }
+                if (before.options != draft.printer->options)
+                {
+                    fields.append(QStringLiteral("printer.options"));
+                }
+                return fields;
+            },
+        .reset = &AdminBoxModel::resetPrinter,
+    };
+}
+} // namespace
+
+AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, SectionHost &host, QObject *parent)
     : QObject{parent}
     , requests_{requests}
     , esphome_{this}
     , storage_{status, this}
+    , printer_section_{tr("Drucker"), printerPart(), *this, host, this}
 {
     const auto edited = [this] {
         followBuzzers();
@@ -397,6 +434,11 @@ QStringList AdminBoxModel::buzzerIds() const
     return buzzer_ids_;
 }
 
+AdminSection *AdminBoxModel::printerSection()
+{
+    return &printer_section_;
+}
+
 void AdminBoxModel::followBuzzers()
 {
     auto ids = esphome_.buzzerIds();
@@ -425,10 +467,16 @@ void AdminBoxModel::reset(const BoxSettings &saved)
     wifi_ = saved.wifi.value_or(WifiSettings{});
     download_enabled_ = saved.phone_download.has_value();
     download_ = saved.phone_download.value_or(PhoneDownloadSettings{});
-    printer_enabled_ = saved.printer.has_value();
-    printer_ = saved.printer.value_or(PrinterSettings{});
     esphome_.setDevices(saved.esphome);
     storage_.setTargets(saved.storage);
+    // It says that the draft changed, for all of it.
+    resetPrinter(saved);
+}
+
+void AdminBoxModel::resetPrinter(const BoxSettings &saved)
+{
+    printer_enabled_ = saved.printer.has_value();
+    printer_ = saved.printer.value_or(PrinterSettings{});
     // A paper size that was saved names its media, and the lists are read again when the page shows.
     const auto media = printer_.options.find("media");
     paper_media_ = media != printer_.options.end() ? media->second : std::string{};

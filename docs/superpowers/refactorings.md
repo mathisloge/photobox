@@ -25,3 +25,9 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **Where:** `Libs/Core/Tests/WarningBoard.test.cpp` (`Recorder`), `Libs/Devices/Cups/Tests/CupsPrinter.test.cpp` and `Libs/Storage/Tests/EventStorage.test.cpp` (`Heard`).
 - **What is wrong:** each builds its own board with a delivery that records the channel and the set, with nearly the same helpers.
 - **Better:** one `WarningRecorder` in `Libs/TestSupport` that owns a board, records every delivery under a lock, and offers the newest set and the ids. Another warning device would then reuse it.
+
+## Two ways to tell whether a change saved anything
+
+- **Where:** `Libs/QtBridge/Source/AdminViewModel.cpp`, `finished()` and `finishSave()`.
+- **What is wrong:** both compare the new snapshot with `saved_` field by field to learn whether a file changed, and both keep the other file's problems by hand. The menu-wide `apply()` path and the sections' path now live side by side.
+- **Better:** once every editing page has its section, drop the menu-wide `apply()` and `finished()`. Until then, one small function that returns what the snapshot changed would keep the two in step.

@@ -11,7 +11,7 @@ import QtQuick.Layouts
 // One page of the admin menu. It tells the rail where it belongs and which devices and settings it answers for,
 // so the rail and the top bar only ask the pages.
 Item {
-    id: page
+    id: adminPage
 
     required property var admin
     // The overlay, for guard() and askNewPin().
@@ -19,7 +19,7 @@ Item {
     property string title
     // The rail's group, "Am Abend" or "Vorbereitung".
     property string group
-    // The part of the settings the page saves, once it has one.
+    // The part of the settings the page saves and discards on its own, with the save bar at the bottom.
     property var section: null
     // The DeviceKind numbers whose Error puts a red dot on the page.
     property list<int> deviceKinds: []
@@ -29,18 +29,26 @@ Item {
     property bool scrolls: true
     // A change ends by loading the saved values again, so an editing page holds still while one runs.
     property bool editing: true
-    property bool deviceAlarm: page.deviceKinds.some(kind => page.admin.status.errorKinds.includes(kind))
+    property bool deviceAlarm: adminPage.deviceKinds.some(kind => adminPage.admin.status.errorKinds.includes(kind))
     // Built once per change of the problems, because the rail and the page's list both read it.
-    readonly property var claimedProblems: page.admin.problems.filter(problem => page.claimsField(problem.field))
-    readonly property bool fieldAlarm: page.claimedProblems.length > 0
+    readonly property var claimedProblems: adminPage.admin.problems.filter(problem => adminPage.claimsField(problem.field))
+    // A save of the box also reports what is wrong with the event, which the event's pages show already.
+    readonly property var ownSaveProblems: adminPage.section ? adminPage.section.problems.filter(problem => problem.field === "" || adminPage.claimsField(problem.field)) : []
+    // The last save's problems count too.
+    readonly property bool fieldAlarm: adminPage.claimedProblems.length > 0 || adminPage.ownSaveProblems.length > 0
     default property alias content: column.data
 
     function claimsField(field) {
-        return page.claims.some(claim => field === claim || field.startsWith(claim + ".") || field.startsWith(claim + "["));
+        return adminPage.claims.some(claim => field === claim || field.startsWith(claim + ".") || field.startsWith(claim + "["));
     }
 
+    // The section's last save is newer than what the menu holds, so its answer comes first.
     function problem(field) {
-        return page.admin.fieldProblems[field] ?? "";
+        return (adminPage.section ? adminPage.section.fieldProblems[field] : undefined) ?? adminPage.admin.fieldProblems[field] ?? "";
+    }
+
+    function isChanged(field) {
+        return adminPage.section ? adminPage.section.changedFields.includes(field) : false;
     }
 
     ColumnLayout {
@@ -55,7 +63,7 @@ Item {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             Layout.topMargin: 16
-            problems: page.claimedProblems
+            problems: adminPage.claimedProblems
         }
 
         Flickable {
@@ -63,11 +71,11 @@ Item {
             objectName: "pageFlickable"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            interactive: page.scrolls
+            interactive: adminPage.scrolls
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: width
-            contentHeight: page.scrolls ? column.implicitHeight + 32 : height
+            contentHeight: adminPage.scrolls ? column.implicitHeight + 32 : height
             // The style draws a scroll bar even when the content fits.
             ScrollBar.vertical: ScrollBar {
                 visible: flick.contentHeight > flick.height
@@ -79,9 +87,23 @@ Item {
                 x: 16
                 y: 16
                 width: flick.width - 32
-                height: page.scrolls ? implicitHeight : flick.height - 32
+                height: adminPage.scrolls ? implicitHeight : flick.height - 32
                 spacing: 12
-                enabled: !(page.editing && page.admin.busy)
+                enabled: !(adminPage.editing && adminPage.admin.busy)
+            }
+        }
+
+        // Only a page with a section saves on its own.
+        Loader {
+            objectName: "saveBar"
+            Layout.fillWidth: true
+            Layout.margins: 16
+            active: adminPage.section !== null
+            visible: active
+
+            sourceComponent: SaveBar {
+                admin: adminPage.admin
+                page: adminPage
             }
         }
     }

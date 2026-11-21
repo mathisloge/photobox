@@ -21,6 +21,7 @@ TestCase {
         id: stubAdmin
         // What every page reads.
         property bool busy: false
+        property bool waitingForGuests: false
         property var problems: []
         property QtObject status: QtObject {
             property var errorKinds: []
@@ -36,6 +37,17 @@ TestCase {
             property string paperSize: ""
             property string printerProblem: ""
             property int refreshed: 0
+            property QtObject printerSection: QtObject {
+                property string label: "Drucker"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
             function refreshPrinters() {
                 refreshed += 1;
             }
@@ -60,6 +72,9 @@ TestCase {
         stubAdmin.box.printerDestination = "";
         stubAdmin.box.paperSize = "";
         stubAdmin.box.printerProblem = "";
+        stubAdmin.box.printerSection.changedFields = [];
+        stubAdmin.box.printerSection.fieldProblems = {};
+        stubAdmin.fieldProblems = {};
     }
 
     // A pick in the popup, as a tap does it, so the bindings stay as they are.
@@ -128,5 +143,34 @@ TestCase {
         stubAdmin.box.printerEnabled = false;
         const page = createTemporaryObject(pageComponent, testCase);
         compare(findChild(page, "printerFields").visible, false);
+    }
+
+    function test_the_page_brings_its_section() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        compare(page.section, stubAdmin.box.printerSection);
+        const bar = findChild(page, "saveBar");
+        verify(!!bar, "saveBar");
+        compare(bar.item.page, page);
+        compare(bar.visible, true);
+    }
+
+    function test_a_changed_field_is_marked() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const markOf = name => findChild(findChild(page, name), "changedMark");
+        compare(markOf("destinationLabel").visible, false);
+        stubAdmin.box.printerSection.changedFields = ["printer.destination"];
+        compare(markOf("destinationLabel").visible, true);
+        compare(markOf("paperLabel").visible, false);
+    }
+
+    // The section's answer comes first, because the menu's own problems are older than the page's last save.
+    function test_a_problem_of_the_save_shows_at_its_field() {
+        stubAdmin.fieldProblems = { "printer.destination": "alt" };
+        const page = createTemporaryObject(pageComponent, testCase);
+        const problem = findChild(page, "destinationProblem");
+        compare(problem.text, "alt");
+        stubAdmin.box.printerSection.fieldProblems = { "printer.destination": "must not be empty" };
+        compare(problem.text, "must not be empty");
+        compare(problem.visible, true);
     }
 }
