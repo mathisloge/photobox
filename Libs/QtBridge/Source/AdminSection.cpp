@@ -138,7 +138,10 @@ bool AdminSection::saving() const noexcept
 
 void AdminSection::setSaving(bool saving)
 {
-    saving_ = saving;
+    if (std::exchange(saving_, saving) != saving)
+    {
+        Q_EMIT savingChanged();
+    }
 }
 
 void AdminSection::forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong)

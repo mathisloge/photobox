@@ -27,6 +27,7 @@ TestCase {
         property string label: "Drucker"
         property bool changed: false
         property bool busy: false
+        property bool saving: false
         property bool waitsForGuests: true
         property var changedFields: []
         property var problems: []
@@ -62,6 +63,7 @@ TestCase {
         stubAdmin.waitingForGuests = false;
         stubSection.changed = false;
         stubSection.busy = false;
+        stubSection.saving = false;
         stubSection.waitsForGuests = true;
         stubSection.problems = [];
         stubSection.applies = 0;
@@ -116,9 +118,19 @@ TestCase {
         stubSection.changed = true;
         const bar = createTemporaryObject(barComponent, testCase);
         stubSection.busy = true;
+        stubSection.saving = true;
         stubAdmin.waitingForGuests = true;
         compare(child(bar, "saveNote").text, "Wartet, bis die Gäste fertig sind …");
         compare(child(bar, "guestNote").visible, false);
+    }
+
+    // Another page's save waits for the guests, and this page's bar has nothing to wait for.
+    function test_another_page_s_waiting_save_does_not_show_here() {
+        stubSection.changed = true;
+        const bar = createTemporaryObject(barComponent, testCase);
+        stubSection.busy = true;
+        stubAdmin.waitingForGuests = true;
+        compare(child(bar, "saveNote").text, "Geändert: Drucker");
     }
 
     function test_the_buttons_reach_the_section() {

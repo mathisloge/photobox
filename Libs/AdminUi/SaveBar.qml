@@ -15,8 +15,8 @@ ColumnLayout {
     required property var admin
     required property var page
     readonly property var section: bar.page.section
-    // A save that rebuilds the devices waits until the guests are done.
-    readonly property bool waiting: bar.section.busy && bar.admin.waitingForGuests
+    // A save that rebuilds the devices waits until the guests are done. Only the bar of the section that saves says so.
+    readonly property bool waiting: bar.section.saving && bar.admin.waitingForGuests
     readonly property bool editable: bar.section.changed && !bar.section.busy
     // A problem of another page's field shows on that page. One without a field belongs to this save.
     readonly property var ownProblems: bar.section.problems.filter(problem => problem.field === "" || bar.page.claimsField(problem.field))

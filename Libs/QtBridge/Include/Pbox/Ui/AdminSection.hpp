@@ -89,6 +89,8 @@ class AdminSection : public QObject
     Q_PROPERTY(QStringList changedFields READ changedFields NOTIFY changedChanged FINAL)
     /// True while the menu runs a change, so nothing can be saved or discarded now.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
+    /// True while this section's own save runs, so only its bar says that the save waits for the guests.
+    Q_PROPERTY(bool saving READ saving NOTIFY savingChanged FINAL)
     /// Whether a save waits for the guests to finish, because it rebuilds the devices.
     Q_PROPERTY(bool waitsForGuests READ waitsForGuests CONSTANT FINAL)
     /// The last save's problems, each a map of file, line, field and message.
@@ -144,6 +146,7 @@ class AdminSection : public QObject
     void labelChanged();
     void changedChanged();
     void busyChanged();
+    void savingChanged();
     void problemsChanged();
     /// The draft was read again from what is saved, after a save that changed the file or a discard.
     void reloaded();

@@ -107,6 +107,23 @@ TEST_CASE("a refused printer save keeps the draft and shows its problems", "[adm
     REQUIRE(f.admin.box()->printerDestination().isEmpty());
 }
 
+TEST_CASE("a section says while its own save runs", "[admin][section]")
+{
+    AdminRig f;
+    auto &printer = *f.admin.box()->printerSection();
+    auto &storage = *f.admin.box()->storageSection();
+    QSignalSpy saving{&printer, &AdminSection::savingChanged};
+    editPrinter(f);
+    printer.apply();
+    REQUIRE(printer.saving());
+    REQUIRE(saving.count() == 1);
+    // Another page's bar must not say that its save waits.
+    REQUIRE_FALSE(storage.saving());
+    f.settle();
+    REQUIRE_FALSE(printer.saving());
+    REQUIRE(saving.count() == 2);
+}
+
 TEST_CASE("a save is refused while another runs", "[admin][section]")
 {
     AdminRig f;
