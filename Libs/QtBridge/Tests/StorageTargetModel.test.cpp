@@ -32,7 +32,7 @@ void saveTarget(AdminRig &f)
 }
 } // namespace
 
-TEST_CASE("targets apply with the next Apply and keep their ids from then on", "[admin][storage]")
+TEST_CASE("targets are saved once their page's section saves them and keep their ids from then on", "[admin][storage]")
 {
     AdminRig f;
     saveTarget(f);

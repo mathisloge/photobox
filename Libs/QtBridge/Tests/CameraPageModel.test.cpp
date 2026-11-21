@@ -80,7 +80,7 @@ TEST_CASE("a changed value reaches the camera and the event", "[admin][camera]")
     REQUIRE(f.rig.camera_settings.applied == Applied{{"iso", "400"}});
     // The page shows what the camera has now.
     REQUIRE(rowOf(camera, 0).value(QStringLiteral("value")).toString() == QStringLiteral("400"));
-    // Nothing is saved until the admin applies.
+    // Nothing is saved until its page's section saves it.
     REQUIRE(f.rig.controller.snapshot().event.camera.empty());
     camera.section()->apply();
     f.settle();

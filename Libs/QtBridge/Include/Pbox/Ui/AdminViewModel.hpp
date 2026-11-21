@@ -35,9 +35,10 @@ namespace Pbox::Ui
  * them. Results come back on the GUI thread. Shut the controller down before
  * destroying this view model, because changes still waiting complete then.
  *
- * QML passes a broken file's fate as a bool and a file's place as a number,
- * because the admin's pages do not import this module, so their tests can
- * pass a stub. Each becomes its enum, BrokenFile or ImportPlace, right here.
+ * QML sets a broken file's fate as the replaceBroken property and passes a
+ * file's place as a number, because the admin's pages do not import this
+ * module, so their tests can pass a stub. Each becomes its enum, BrokenFile
+ * or ImportPlace, right here.
  *
  * It hosts the pages' sections. It knows only the open page's section, which
  * the menu sets, and asks before the menu leaves it with unsaved edits. What a

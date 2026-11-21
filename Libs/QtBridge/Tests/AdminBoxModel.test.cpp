@@ -28,7 +28,7 @@ bool anyBoxSectionChanged(Pbox::Ui::AdminBoxModel &box)
 }
 } // namespace
 
-TEST_CASE("Wi-Fi edits apply with the next Apply", "[admin][box]")
+TEST_CASE("Wi-Fi edits are saved once their page's section saves them", "[admin][box]")
 {
     AdminRig f;
     auto &box = *f.admin.box();

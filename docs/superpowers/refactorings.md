@@ -31,3 +31,9 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **Where:** `Libs/QtBridge/Source/AdminViewModel.cpp`, `finished()` and `finishSave()`.
 - **What is wrong:** both compare the new snapshot with `saved_` field by field to learn whether a file changed, and both keep the other file's problems by hand. The menu-wide `apply()` is gone, but `finished()` stays for the new PIN and another event, next to the sections' `finishSave()`.
 - **Better:** one small function that returns what the snapshot changed, and one that takes the saved file's problems while keeping the other file's. Both flows would call them. A new PIN could also become a small section of its own, which would leave `finished()` only for another event.
+
+## Three pages draw a card by hand
+
+- **Where:** `Libs/AdminUi/StatusPage.qml` (guest warnings and device rows) and `Libs/AdminUi/SessionCard.qml`.
+- **What is wrong:** each reads `cardType` through a `StyleReader` and draws the same `Rectangle` with its radius, colour and border. The device row also has to remember that a StyleKit size reaches a layout only as an implicit size, because a `Layout.preferredWidth` bound to a `StyleReader` kept the control's 100 × 56 box.
+- **Better:** a small `Card.qml` (and a `HealthDot.qml`) in `Libs/AdminUi` that read the style once and size themselves through their implicit sizes. The pages would only place them.

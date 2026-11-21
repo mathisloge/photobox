@@ -69,14 +69,14 @@ TEST_CASE("a new buzzer gets the next free id", "[admin][esphome]")
     REQUIRE(model.data(model.index(2), EspHomeModel::KindRole).toInt() == 1);
     model.add(7);
     REQUIRE(model.rowCount() == 3);
-    // A new device with a saved id would count as saved itself, so the id waits for the next apply.
+    // A new device with a saved id would count as saved itself, so the id waits until the page saves.
     model.remove(0);
     model.add(0);
     REQUIRE(idOf(model, 2) == QStringLiteral("buzzer-3"));
     REQUIRE_FALSE(model.data(model.index(2), EspHomeModel::SavedRole).toBool());
 }
 
-TEST_CASE("a removed id is free again after the next apply", "[admin][esphome]")
+TEST_CASE("a removed id is free again once its page's section saved", "[admin][esphome]")
 {
     AdminRig f;
     savePickedBuzzer(f);
@@ -142,7 +142,7 @@ TEST_CASE("sessions pick from the buzzers and not from the light ring", "[admin]
     REQUIRE(changed.count() == 1);
 }
 
-TEST_CASE("devices apply with the next Apply and keep their ids from then on", "[admin][esphome]")
+TEST_CASE("devices are saved once their page's section saves them and keep their ids from then on", "[admin][esphome]")
 {
     AdminRig f;
     savePickedBuzzer(f);

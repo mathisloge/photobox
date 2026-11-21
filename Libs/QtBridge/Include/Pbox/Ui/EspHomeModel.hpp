@@ -19,9 +19,9 @@ namespace Pbox::Ui
  * The ESPHome devices the admin edits, as a copy of the box's.
  *
  * Sessions name their buzzers by id, so a saved device keeps its id. A new
- * one may still be renamed until it is applied. The sessions keep their picks
- * when a device goes, and show it as missing until they are fixed. Nothing here is saved until
- * the admin applies the box.
+ * one may still be renamed until it is saved. The sessions keep their picks
+ * when a device goes, and show it as missing until they are fixed. Nothing
+ * here is saved until its page's section saves it.
  */
 class EspHomeModel : public QAbstractListModel
 {

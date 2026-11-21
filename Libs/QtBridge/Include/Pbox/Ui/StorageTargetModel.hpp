@@ -19,8 +19,8 @@ namespace Pbox::Ui
  * The storage targets the admin edits, as a copy of the box's.
  *
  * The upload queue knows a target by its id, so a saved target keeps it.
- * Nothing here is saved until the admin applies the box, but resend() acts at
- * once. The password is here for the page's field and is never logged.
+ * Nothing here is saved until its page's section saves it, but resend() acts
+ * at once. The password is here for the page's field and is never logged.
  */
 class StorageTargetModel : public QAbstractListModel
 {
