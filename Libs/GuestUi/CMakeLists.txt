@@ -44,7 +44,9 @@ add_library(Photobox::GuestUiPlugin ALIAS PhotoboxGuestUiplugin)
 set(QT_I18N_SOURCE_LANGUAGE de)
 qt_add_translations(
     TARGETS PhotoboxGuestUi
-    SOURCE_TARGETS PhotoboxGuestUi
+    SOURCE_TARGETS PhotoboxGuestUi PhotoboxCupsPrinter PhotoboxStorage
+    # The warning texts are marked with a macro that lupdate reads like QT_TRANSLATE_NOOP.
+    LUPDATE_OPTIONS -tr-function-alias QT_TRANSLATE_NOOP+=PBOX_WARNING_TEXT
     PLURALS_TS_FILE i18n/photobox_guest_de.ts
 )
 

@@ -695,6 +695,32 @@ TEST_CASE("failing saves with unknown space still warn", "[viewmodel][space]")
     REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
 }
 
+TEST_CASE("device warnings reach the screens as one change", "[viewmodel][warnings]")
+{
+    Fixture f;
+    REQUIRE(f.view_model.warnings().isEmpty());
+    QSignalSpy changed{&f.view_model, &GuestViewModel::warningsChanged};
+
+    auto text =
+        PBOX_WARNING_TEXT("EventStorage", "Speicher fast voll: noch %1 GB frei. Bitte sagt dem Personal Bescheid.");
+    text.values = {1.4};
+    const Pbox::GuestWarning warning{
+        .id = "storage.low-space", .importance = Pbox::WarningImportance::Notice, .text = text};
+    f.storage.setWarnings({warning});
+    f.settle();
+    const auto warnings = f.view_model.warnings();
+    REQUIRE(warnings.size() == 1);
+    const auto entry = warnings.front().toMap();
+    REQUIRE(entry.value(QStringLiteral("id")).toString() == QStringLiteral("storage.low-space"));
+    REQUIRE(entry.value(QStringLiteral("text")).toString() ==
+            QStringLiteral("Speicher fast voll: noch 1,4 GB frei. Bitte sagt dem Personal Bescheid."));
+    REQUIRE(changed.count() == 1);
+
+    f.storage.setWarnings({warning});
+    f.settle();
+    REQUIRE(changed.count() == 1);
+}
+
 // The screens' tests run on a stub, which would not notice if a name on the real model changed.
 TEST_CASE("the real model has the names the guest screens use", "[guest]")
 {
@@ -704,7 +730,7 @@ TEST_CASE("the real model has the names the guest screens use", "[guest]")
                              "eventName",    "anyBuzzer",      "sessionBuzzer", "previewSource", "countdown",
                              "shot",         "shots",          "printOffered",  "copies",        "maxCopies",
                              "printSent",    "printConfirmMs", "phoneOffered",  "wifiQrSource",  "downloadQrSource",
-                             "downloadUrl",  "spaceWarning",   "freeGigabytes", "savesFailing"})
+                             "downloadUrl",  "spaceWarning",   "freeGigabytes", "savesFailing",  "warnings"})
     {
         CAPTURE(name);
         REQUIRE(meta.indexOfProperty(name) >= 0);

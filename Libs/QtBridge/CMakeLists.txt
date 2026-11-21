@@ -50,6 +50,8 @@ qt_add_qml_module(
         Source/QtLogging.cpp
         Source/SessionListModel.cpp
         Source/StorageTargetModel.cpp
+        Source/WarningText.cpp
+        Source/WarningText.hpp
 )
 add_library(Photobox::QtBridgePlugin ALIAS PhotoboxQtBridgeplugin)
 
@@ -81,9 +83,12 @@ photobox_add_tests(
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
         Tests/StorageTargetModel.test.cpp
+        Tests/WarningText.test.cpp
     LIBS Photobox::QtBridge Photobox::TestSupport Photobox::Logging Boost::headers Qt6::Test
 )
 if(TARGET QtBridgeTests)
+    # The warning texts are checked directly.
+    target_include_directories(QtBridgeTests PRIVATE Source)
     # The admin's tests run a real controller on the fake devices of the Box tests.
     target_include_directories(
         QtBridgeTests

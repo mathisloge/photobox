@@ -92,6 +92,8 @@ class GuestViewModel : public QObject
     Q_PROPERTY(double freeGigabytes READ freeGigabytes NOTIFY spaceWarningChanged FINAL)
     /// True while the newest photo could not be saved.
     Q_PROPERTY(bool savesFailing READ savesFailing NOTIFY spaceWarningChanged FINAL)
+    /// What the devices ask guests to tell the staff, most important first, as maps of id and the finished text.
+    Q_PROPERTY(QVariantList warnings READ warnings NOTIFY warningsChanged FINAL)
 
   public:
     enum class Screen
@@ -147,6 +149,7 @@ class GuestViewModel : public QObject
     bool spaceWarning() const;
     double freeGigabytes() const;
     bool savesFailing() const;
+    QVariantList warnings() const;
 
   Q_SIGNALS:
     void screenChanged();
@@ -175,6 +178,7 @@ class GuestViewModel : public QObject
     void downloadUrlChanged();
     void pausedChanged();
     void spaceWarningChanged();
+    void warningsChanged();
 
   private:
     void apply(const GuestState &state);
@@ -214,5 +218,6 @@ class GuestViewModel : public QObject
     int next_round_ms_{0};
     int next_round_revision_{0};
     std::optional<SpaceWarning> space_warning_;
+    std::vector<GuestWarning> warnings_;
 };
 } // namespace Pbox::Ui

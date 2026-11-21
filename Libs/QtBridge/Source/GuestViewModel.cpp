@@ -9,6 +9,7 @@
 #include <utility>
 #include "Pbox/Ui/PreviewImageProvider.hpp"
 #include "Pbox/Ui/QrImageProvider.hpp"
+#include "WarningText.hpp"
 
 namespace Pbox::Ui
 {
@@ -274,6 +275,17 @@ bool GuestViewModel::savesFailing() const
     return space_warning_.has_value() and space_warning_->saves_failing;
 }
 
+QVariantList GuestViewModel::warnings() const
+{
+    QVariantList entries;
+    for (const auto &warning : warnings_)
+    {
+        entries.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(warning.id)},
+                                   {QStringLiteral("text"), warningText(warning)}});
+    }
+    return entries;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -334,6 +346,11 @@ void GuestViewModel::apply(const GuestState &state)
     {
         space_warning_ = state.space_warning;
         Q_EMIT spaceWarningChanged();
+    }
+    if (state.warnings != warnings_)
+    {
+        warnings_ = state.warnings;
+        Q_EMIT warningsChanged();
     }
     if (state.paused != paused_)
     {
