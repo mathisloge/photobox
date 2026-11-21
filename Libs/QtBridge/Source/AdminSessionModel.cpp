@@ -130,7 +130,7 @@ const std::vector<SessionSettings> &AdminSessionModel::sessions() const noexcept
     return sessions_;
 }
 
-void AdminSessionModel::add()
+QString AdminSessionModel::add()
 {
     // Ids never change once saved, so a new one takes the first number nobody uses.
     std::string id;
@@ -144,11 +144,32 @@ void AdminSessionModel::add()
     }
     const auto row = static_cast<int>(sessions_.size());
     beginInsertRows({}, row, row);
-    sessions_.push_back({.id = std::move(id), .name = "Neue Session"});
+    sessions_.push_back({.id = id, .name = "Neue Session"});
     endInsertRows();
+    return QString::fromStdString(id);
 }
 
 void AdminSessionModel::remove(int row)
+{
+    if (row < 0 or row >= rowCount())
+    {
+        return;
+    }
+    removeDraft(row);
+    list_section_.saveAtOnce();
+}
+
+void AdminSessionModel::move(int from, int to)
+{
+    if (from < 0 or from >= rowCount() or to < 0 or to >= rowCount() or from == to)
+    {
+        return;
+    }
+    moveDraft(from, to);
+    list_section_.saveAtOnce();
+}
+
+void AdminSessionModel::removeDraft(int row)
 {
     if (row < 0 or row >= rowCount())
     {
@@ -160,12 +181,8 @@ void AdminSessionModel::remove(int row)
     endRemoveRows();
 }
 
-void AdminSessionModel::move(int from, int to)
+void AdminSessionModel::moveDraft(int from, int to)
 {
-    if (from < 0 or from >= rowCount() or to < 0 or to >= rowCount() or from == to)
-    {
-        return;
-    }
     // Qt counts the destination before the move, so a step down lands one further.
     const int destination = to > from ? to + 1 : to;
     beginMoveRows({}, from, from, {}, destination);

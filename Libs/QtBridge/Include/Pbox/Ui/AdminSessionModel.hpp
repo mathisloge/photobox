@@ -18,16 +18,16 @@ namespace Pbox::Ui
 /**
  * The sessions the admin edits, as a copy of the event's.
  *
- * Nothing here is saved until a section saves it. The list section saves
- * which sessions there are and their order, the session section saves one
- * session's fields. Lives on the GUI thread.
+ * Nothing here is saved until a section saves it. The list section saves a
+ * removal or a move at once, the session section saves one session's fields,
+ * and a new session with them. Lives on the GUI thread.
  */
 class AdminSessionModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Provided by AdminViewModel")
-    /// What the Sessions page saves and discards while its list shows: the members and their order.
+    /// What the Sessions page saves while its list shows: the members and their order, at once.
     Q_PROPERTY(Pbox::Ui::AdminSection *listSection READ listSection CONSTANT FINAL)
     /// What a session's page saves and discards: the fields of the session its sessionId names.
     Q_PROPERTY(Pbox::Ui::AdminSection *sessionSection READ sessionSection CONSTANT FINAL)
@@ -80,10 +80,20 @@ class AdminSessionModel : public QAbstractListModel
     void resetSession(const SessionSettings &saved);
     const std::vector<SessionSettings> &sessions() const noexcept;
 
-    /// A single-photo session with the first free id "session-<n>".
-    Q_INVOKABLE void add();
+    /**
+     * A single-photo session with the first free id "session-<n>", only in the draft.
+     *
+     * Its page saves it into the event, or drops it with a discard.
+     *
+     * @return The new session's id.
+     */
+    Q_INVOKABLE QString add();
+    /// Removes a session and saves the list at once. A save that cannot start brings the session back.
     Q_INVOKABLE void remove(int row);
+    /// Moves a session and saves the order at once. A save that cannot start moves it back.
     Q_INVOKABLE void move(int from, int to);
+    /// Removes a row from the draft only, such as a new session whose page drops it.
+    void removeDraft(int row);
     /// The names of the sessions whose triggers name this buzzer, in order.
     Q_INVOKABLE QStringList sessionsUsing(const QString &buzzer_id) const;
     /// The row of a session, or -1. An answer that took a while finds its session this way, even after a move.
@@ -102,6 +112,8 @@ class AdminSessionModel : public QAbstractListModel
     void reloaded();
 
   private:
+    void moveDraft(int from, int to);
+
     std::vector<SessionSettings> sessions_;
     // By session id, so the lists stay with their sessions when rows move.
     std::map<std::string, std::vector<std::string>> available_slots_;

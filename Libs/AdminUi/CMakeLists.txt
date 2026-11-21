@@ -37,6 +37,7 @@ qt_add_qml_module(
         PrinterPage.qml
         ProblemList.qml
         RemoveBuzzerDialog.qml
+        RemoveSessionDialog.qml
         RemoveTargetDialog.qml
         SaveBar.qml
         SessionCard.qml

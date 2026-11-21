@@ -21,6 +21,9 @@ Item {
     property string group
     // The part of the settings the page saves and discards on its own, with the save bar at the bottom.
     property var section: null
+    // A page whose every change is saved at once, such as the session list, has no save bar. What its section's
+    // last save left shows with the page's problems instead.
+    property bool savesAtOnce: false
     // The DeviceKind numbers whose Error puts a red dot on the page.
     property list<int> deviceKinds: []
     // The settings fields the page answers for. A claim covers its field and whatever follows it after "." or "[".
@@ -75,7 +78,7 @@ Item {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             Layout.topMargin: 16
-            problems: adminPage.shownProblems
+            problems: adminPage.savesAtOnce ? adminPage.shownProblems.concat(adminPage.ownSaveProblems) : adminPage.shownProblems
         }
 
         Flickable {
@@ -105,12 +108,12 @@ Item {
             }
         }
 
-        // Only a page with a section saves on its own.
+        // Only a page with a section saves on its own, and one that saves at once needs no bar for it.
         Loader {
             objectName: "saveBar"
             Layout.fillWidth: true
             Layout.margins: 16
-            active: adminPage.section !== null
+            active: adminPage.section !== null && !adminPage.savesAtOnce
             visible: active
 
             sourceComponent: SaveBar {

@@ -575,16 +575,23 @@ TEST_CASE("sessions can be added, moved and removed", "[admin]")
 {
     AdminRig f;
     auto &sessions = *f.admin.sessions();
-    sessions.add();
-    sessions.add();
+    // A new session is saved by its own page.
+    auto &page = *sessions.sessionSection();
+    page.setSessionId(sessions.add());
+    page.apply();
+    f.settle();
+    page.setSessionId(sessions.add());
+    page.apply();
+    f.settle();
     REQUIRE(sessions.rowCount() == 3);
     REQUIRE(sessions.data(sessions.index(1), AdminSessionModel::SessionIdRole).toString() ==
             QStringLiteral("session-1"));
     REQUIRE(sessions.data(sessions.index(2), AdminSessionModel::SessionIdRole).toString() ==
             QStringLiteral("session-2"));
+    // A move and a removal are saved at once.
     sessions.move(2, 0);
+    f.settle();
     sessions.remove(1);
-    sessions.listSection()->apply();
     f.settle();
     REQUIRE(sessions.listSection()->problems().isEmpty());
     REQUIRE(f.admin.problems().isEmpty());

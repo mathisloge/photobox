@@ -76,8 +76,10 @@ TestCase {
             function session(id, name) {
                 return { sessionId: id, name: name, color: "#c2185b", printMode: 1, maxCopies: 3, isCollage: false, templateFile: "", triggers: [], slots: [], availableSlots: [], captureMode: 0 };
             }
+            // The real model adds a draft row and answers with its id.
             function add() {
                 append(session("session-1", "Neue Session"));
+                return "session-1";
             }
             // The real model moves one row from one place to another.
             function move(from, to) {
@@ -117,6 +119,7 @@ TestCase {
         stubAdmin.fieldProblems = {};
         stubAdmin.problems = [];
         stubAdmin.currentEvent = "fest";
+        stubAdmin.importing = false;
         stubAdmin.box.buzzerIds = ["buzzer-1", "buzzer-2"];
         stubAdmin.sessions.sessionSection.sessionId = "";
         stubAdmin.sessions.clear();
@@ -163,9 +166,24 @@ TestCase {
         compare(cardChild(list, 0, "colourDot").color, Qt.color("#c2185b"));
         compare(findChild(card(list, 0), "missingBuzzer"), null);
         compare(cardChild(list, 0, "problemMark").visible, false);
-        mouseClick(findChild(page, "addSession"));
-        tryCompare(list, "count", 3);
         compare(findChild(page, "addSession").text, "Session hinzufügen");
+    }
+
+    // A new session goes straight to its own page with the defaults, and that page's bar saves it.
+    function test_adding_a_session_opens_its_page() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = shownList(page);
+        mouseClick(findChild(page, "addSession"));
+        compare(stubMenu.guards, 0);
+        compare(page.openedSession, "session-1");
+        compare(stubAdmin.sessions.sessionSection.sessionId, "session-1");
+        compare(page.section, stubAdmin.sessions.sessionSection);
+        tryCompare(list, "visible", false);
+        const sessionPage = findChild(page, "sessionPage");
+        verify(!!sessionPage, "Object exists");
+        tryCompare(sessionPage, "visible", true);
+        compare(findChild(sessionPage, "sessionName").text, "Neue Session");
+        compare(findChild(page, "saveBar").active, true);
     }
 
     function test_down_and_up_move_a_session() {
@@ -181,10 +199,21 @@ TestCase {
         compare(page.openedSession, "");
     }
 
-    function test_remove_drops_a_session_but_never_the_last() {
+    // The removal is saved at once, so it asks first.
+    function test_remove_asks_then_drops_a_session_but_never_the_last() {
         const page = createTemporaryObject(pageComponent, testCase);
         const list = shownList(page);
+        const dialog = findChild(page, "removeSessionDialog");
         mouseClick(cardChild(list, 0, "removeSession"));
+        tryVerify(() => dialog.opened);
+        compare(findChild(dialog, "removeSessionText").text, "Session „Einzelfoto“ wird mit allen ihren Einstellungen aus dem Event entfernt.");
+        compare(dialog.font.pixelSize, 20);
+        mouseClick(findChild(dialog, "removeSessionCancel"));
+        tryVerify(() => !dialog.visible);
+        compare(list.count, 2);
+        mouseClick(cardChild(list, 0, "removeSession"));
+        tryVerify(() => dialog.opened);
+        mouseClick(findChild(dialog, "removeSessionConfirm"));
         tryCompare(list, "count", 1);
         compare(stubAdmin.sessions.get(0).sessionId, "collage");
         compare(cardChild(list, 0, "removeSession").enabled, false);
@@ -234,9 +263,12 @@ TestCase {
         compare(page.claims, ["sessions"]);
         compare(page.scrolls, false);
         compare(page.section, stubAdmin.sessions.listSection);
-        compare(findChild(page, "saveBar").active, true);
+        // The list saves every change at once, so it shows no save bar.
+        compare(page.savesAtOnce, true);
+        compare(findChild(page, "saveBar").active, false);
         page.openSession("collage");
         compare(page.section, stubAdmin.sessions.sessionSection);
+        compare(findChild(page, "saveBar").active, true);
         compare(stubAdmin.sessions.sessionSection.sessionId, "collage");
         // The rail still marks every session's problem on the page.
         compare(page.claims, ["sessions"]);
@@ -299,5 +331,19 @@ TestCase {
         page.openSession("gone");
         compare(page.openedSession, "");
         compare(page.section, stubAdmin.sessions.listSection);
+    }
+
+    // A template being copied lands on the session's page, so its way back waits.
+    function test_the_way_back_rests_while_a_template_is_copied() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        shownList(page);
+        page.openSession("single");
+        const back = findChild(page, "backToSessions");
+        tryCompare(back, "visible", true);
+        compare(back.enabled, true);
+        stubAdmin.importing = true;
+        compare(back.enabled, false);
+        mouseClick(back);
+        compare(page.openedSession, "single");
     }
 }

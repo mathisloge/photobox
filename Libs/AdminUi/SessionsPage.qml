@@ -9,7 +9,7 @@ import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The sessions guests can start, as cards in their order. A card opens the session's own page.
-// The list saves which sessions there are and their order, a session's page saves that session.
+// A removal or a move is saved at once. A session's page saves that session, and a new one with it.
 AdminPage {
     id: page
 
@@ -25,11 +25,20 @@ AdminPage {
     // Leaves the list for a session's page, once the list lets the admin go.
     function openSession(id) {
         page.menu.guard(() => {
-            if (!page.hasSession(id))
-                return;
-            page.sessions.sessionSection.sessionId = id;
-            page.openedSession = id;
+            if (page.hasSession(id))
+                page.showSession(id);
         });
+    }
+
+    // A new session starts on its own page with the defaults. That page's save adds it to the event.
+    // The list saves everything at once, so nothing is left to ask about.
+    function addSession() {
+        page.showSession(page.sessions.add());
+    }
+
+    function showSession(id) {
+        page.sessions.sessionSection.sessionId = id;
+        page.openedSession = id;
     }
 
     // Goes back to the list, once the session's page lets the admin go.
@@ -67,6 +76,7 @@ AdminPage {
     shownClaims: page.shownPage ? page.shownPage.claims : page.claims
     scrolls: false
     section: page.openedSession === "" ? page.sessions.listSection : page.sessions.sessionSection
+    savesAtOnce: page.openedSession === ""
 
     Component.onCompleted: page.shownEvent = page.runningEvent
     onRunningEventChanged: {
@@ -102,7 +112,11 @@ AdminPage {
             onOpenAsked: page.openSession(card.sessionId)
             onMoveUpAsked: page.sessions.move(card.index, card.index - 1)
             onMoveDownAsked: page.sessions.move(card.index, card.index + 1)
-            onRemoveAsked: page.sessions.remove(card.index)
+            onRemoveAsked: {
+                removeDialog.row = card.index;
+                removeDialog.sessionName = card.name;
+                removeDialog.open();
+            }
         }
     }
 
@@ -110,7 +124,13 @@ AdminPage {
         objectName: "addSession"
         visible: page.openedSession === ""
         text: qsTr("Session hinzufügen")
-        onClicked: page.sessions.add()
+        onClicked: page.addSession()
+    }
+
+    RemoveSessionDialog {
+        id: removeDialog
+        objectName: "removeSessionDialog"
+        onConfirmed: row => page.sessions.remove(row)
     }
 
     // One page per session, of which only the opened one is built, so its editors get their row as the list's did.

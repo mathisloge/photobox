@@ -32,9 +32,11 @@ ColumnLayout {
     objectName: "sessionPage"
     spacing: 12
 
+    // A template being copied lands on this page, so the way back waits until it is in place.
     Button {
         objectName: "backToSessions"
         text: qsTr("Zurück zu den Sessions")
+        enabled: !sessionPage.admin.importing
         onClicked: sessionPage.sessionsPage.closeSession()
     }
 

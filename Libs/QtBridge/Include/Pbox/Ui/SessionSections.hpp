@@ -15,12 +15,12 @@ namespace Pbox::Ui
 class AdminSessionModel;
 
 /**
- * Which sessions the event has, and their order. A new one joins with its draft fields, the others keep their saved
- * ones.
+ * Which of the saved sessions the event keeps, and their order. Each keeps its saved fields.
  *
- * Its fields are "sessions" while the members or their order differ, and
- * "sessions[<row>]" for each new row. A session's own fields belong to its
- * page. Lives on the GUI thread.
+ * A removal or a move is saved at once, so the list holds no edits of its
+ * own. Its field is "sessions" while the members or their order differ. A
+ * new session and a session's own fields belong to that session's page.
+ * Lives on the GUI thread.
  */
 class SessionListSection : public AdminSection
 {
@@ -33,6 +33,14 @@ class SessionListSection : public AdminSection
      * @param parent The usual QObject parent.
      */
     SessionListSection(AdminSessionModel &draft, SectionHost &host, QObject *parent = nullptr);
+
+    /**
+     * Saves the members and their order now, after a removal or a move.
+     *
+     * A save that cannot start, such as while another change runs, puts the
+     * rows back as saved. Its reason stays shown with the section's problems.
+     */
+    void saveAtOnce();
 
   protected:
     QStringList differences(const SettingsSnapshot &saved) const override;
@@ -47,9 +55,10 @@ class SessionListSection : public AdminSection
  * The fields of one session, found by its id. Without an id it never counts as changed.
  *
  * Its fields are named by the session's saved row, such as
- * "sessions[0].name", because that is where its save puts the session. A
- * session that is not saved yet belongs to the list, so it never counts as
- * changed here either. Lives on the GUI thread.
+ * "sessions[0].name", because that is where its save puts the session. A new
+ * session that is not saved yet counts as changed as a whole, as
+ * "sessions[<row>]". Its save adds it to the end of the event's sessions, and
+ * a discard drops it. Lives on the GUI thread.
  */
 class SessionSection : public AdminSection
 {
@@ -76,6 +85,8 @@ class SessionSection : public AdminSection
     QStringList differences(const SettingsSnapshot &saved) const override;
     void save(const SettingsSnapshot &saved) override;
     void load(const SettingsSnapshot &saved) override;
+    /// Takes back the edits, or drops the session while it was never saved.
+    void revert(const SettingsSnapshot &saved) override;
 
   private:
     /// The label names the session as saved, so it holds still while the name is typed.

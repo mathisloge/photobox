@@ -790,6 +790,8 @@ TestCase {
         stubAdmin.sessions.sessionSection.changed = true;
         const back = findChild(page, "backToSessions");
         tryCompare(back, "visible", true);
+        // The save bar comes with the session's page and finds its place on the next frame.
+        waitForRendering(page);
         mouseClick(back);
         const dialog = leaveDialogOf(overlay);
         tryCompare(dialog, "opened", true);

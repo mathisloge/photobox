@@ -425,16 +425,14 @@ TEST_CASE("a session page saves only its session", "[admin][section][sessions]")
     REQUIRE_FALSE(section.changed());
 }
 
-TEST_CASE("the list saves the order and keeps the saved fields", "[admin][section][sessions]")
+TEST_CASE("a move saves the order at once and keeps the saved fields", "[admin][section][sessions]")
 {
     AdminRig f{twoSessions};
     auto &sessions = *f.admin.sessions();
-    sessions.move(1, 0);
-    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("B2"), AdminSessionModel::NameRole));
+    REQUIRE(sessions.setData(sessions.index(1), QStringLiteral("B2"), AdminSessionModel::NameRole));
     auto &list = *sessions.listSection();
     REQUIRE(list.label() == QStringLiteral("Sessions"));
-    REQUIRE(list.changedFields() == QStringList{QStringLiteral("sessions")});
-    list.apply();
+    sessions.move(1, 0);
     f.settle();
     const auto saved = f.rig.controller.snapshot().event.sessions;
     REQUIRE(saved.size() == 2);
@@ -449,22 +447,93 @@ TEST_CASE("the list saves the order and keeps the saved fields", "[admin][sectio
     REQUIRE(session.changedFields() == QStringList{QStringLiteral("sessions[0].name")});
 }
 
-TEST_CASE("a new session joins with its draft fields", "[admin][section][sessions]")
+TEST_CASE("a removal saves at once", "[admin][section][sessions]")
+{
+    AdminRig f{twoSessions};
+    auto &sessions = *f.admin.sessions();
+    sessions.remove(0);
+    f.settle();
+    const auto saved = f.rig.controller.snapshot().event.sessions;
+    REQUIRE(saved.size() == 1);
+    REQUIRE(saved[0].id == "b");
+    REQUIRE(sessions.rowCount() == 1);
+    REQUIRE_FALSE(sessions.listSection()->changed());
+}
+
+TEST_CASE("a move that cannot be saved now goes back and says why", "[admin][section][sessions]")
+{
+    AdminRig f{twoSessions};
+    auto &sessions = *f.admin.sessions();
+    f.admin.setPin(QStringLiteral("2468"));
+    REQUIRE(f.admin.busy());
+    sessions.move(1, 0);
+    REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::SessionIdRole).toString() == QStringLiteral("a"));
+    REQUIRE_FALSE(sessions.listSection()->changed());
+    REQUIRE(saysMessage(sessions.listSection()->problems(),
+                        QStringLiteral("another change is still being applied, try again once it is done")));
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.sessions[0].id == "a");
+}
+
+TEST_CASE("a new session is a draft on its own page until that page saves it", "[admin][section][sessions]")
 {
     AdminRig f;
     auto &sessions = *f.admin.sessions();
-    auto &list = *sessions.listSection();
-    REQUIRE_FALSE(list.changed());
-    sessions.add();
-    REQUIRE(list.changed());
-    REQUIRE(list.changedFields() == QStringList{QStringLiteral("sessions"), QStringLiteral("sessions[1]")});
-    list.apply();
+    const auto id = sessions.add();
+    REQUIRE(id == QStringLiteral("session-1"));
+    REQUIRE(sessions.rowCount() == 2);
+    REQUIRE(nameOf(sessions, 1) == "Neue Session");
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.sessions.size() == 1);
+    auto &section = *sessions.sessionSection();
+    section.setSessionId(id);
+    REQUIRE(section.label() == QStringLiteral("Session „Neue Session“"));
+    // Unsaved as a whole, so leaving its page asks.
+    REQUIRE(section.changed());
+    REQUIRE(section.changedFields() == QStringList{QStringLiteral("sessions[1]")});
+    REQUIRE(sessions.setData(sessions.index(1), QStringLiteral("Gruppe"), AdminSessionModel::NameRole));
+    REQUIRE(sessions.setData(sessions.index(1), 2, AdminSessionModel::PrintModeRole));
+    section.apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot().event.sessions;
     REQUIRE(saved.size() == 2);
     REQUIRE(saved[1].id == "session-1");
-    REQUIRE(saved[1].name == "Neue Session");
-    REQUIRE_FALSE(list.changed());
+    REQUIRE(saved[1].name == "Gruppe");
+    REQUIRE(saved[1].print == Pbox::PrintMode::Always);
+    REQUIRE_FALSE(section.changed());
+    REQUIRE_FALSE(sessions.listSection()->changed());
+    // Saved now, so it carries its saved name.
+    REQUIRE(section.label() == QStringLiteral("Session „Gruppe“"));
+}
+
+TEST_CASE("Verwerfen on a new session's page drops the session", "[admin][section][sessions]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    auto &section = *sessions.sessionSection();
+    section.setSessionId(sessions.add());
+    f.admin.setOpenSection(&section);
+    QSignalSpy allowed{&f.admin, &AdminViewModel::leaveAllowed};
+    REQUIRE_FALSE(f.admin.requestLeave());
+    f.admin.answerLeave(1);
+    REQUIRE(allowed.count() == 1);
+    REQUIRE(sessions.rowCount() == 1);
+    REQUIRE_FALSE(sessions.listSection()->changed());
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.sessions.size() == 1);
+}
+
+TEST_CASE("the lock drops a new session that was never saved", "[admin][section][sessions]")
+{
+    AdminRig f;
+    auto &sessions = *f.admin.sessions();
+    auto &section = *sessions.sessionSection();
+    section.setSessionId(sessions.add());
+    f.admin.setOpenSection(&section);
+    f.admin.lock();
+    REQUIRE(sessions.rowCount() == 1);
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().event.sessions.size() == 1);
 }
 
 TEST_CASE("a session section without an id is never changed", "[admin][section][sessions]")

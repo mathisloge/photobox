@@ -86,41 +86,44 @@ SessionListSection::SessionListSection(AdminSessionModel &draft, SectionHost &ho
     forgetRowProblemsOnMoves(*this, draft_);
 }
 
+void SessionListSection::saveAtOnce()
+{
+    LOG_TRACE_L1(logger_admin(), "The session list saves its rows at once");
+    apply();
+    if (saving())
+    {
+        return;
+    }
+    // The save could not start, so the rows show what is saved again, next to the reason.
+    LOG_TRACE_L1(logger_admin(), "The session list could not save, its rows go back as saved");
+    draft_.resetOrder(host().saved().event.sessions);
+}
+
 QStringList SessionListSection::differences(const SettingsSnapshot &saved) const
 {
-    const auto &drafted = draft_.sessions();
-    QStringList fields;
-    if (not std::ranges::equal(drafted, saved.event.sessions, {}, &SessionSettings::id, &SessionSettings::id))
+    // A new session is its own page's to save, so the list compares only the saved ones.
+    auto kept = draft_.sessions() |
+                std::views::filter([&saved](const SessionSettings &session) { return isSaved(saved, session.id); });
+    if (std::ranges::equal(kept, saved.event.sessions, {}, &SessionSettings::id, &SessionSettings::id))
     {
-        fields.append(QStringLiteral("sessions"));
+        return {};
     }
-    for (const auto &[row, session] : std::views::enumerate(drafted))
-    {
-        if (not isSaved(saved, session.id))
-        {
-            fields.append(QStringLiteral("sessions[%1]").arg(row));
-        }
-    }
-    return fields;
+    return {QStringLiteral("sessions")};
 }
 
 void SessionListSection::save(const SettingsSnapshot &saved)
 {
     auto event = saved.event;
     event.sessions.clear();
-    // A session that was saved before keeps its saved fields, because they are its own page's to change.
-    std::size_t added = 0;
+    // Each session keeps its saved fields, because they are its own page's to change. A new one waits for its page.
     for (const auto &session : draft_.sessions())
     {
-        const auto *before = savedSession(saved, session.id);
-        if (before == nullptr)
+        if (const auto *before = savedSession(saved, session.id); before != nullptr)
         {
-            ++added;
+            event.sessions.push_back(*before);
         }
-        event.sessions.push_back(before != nullptr ? *before : session);
     }
-    LOG_TRACE_L1(
-        logger_admin(), "The session list hands {} sessions to the menu, {} of them new", event.sessions.size(), added);
+    LOG_TRACE_L1(logger_admin(), "The session list hands {} sessions to the menu", event.sessions.size());
     host().saveEvent(*this, std::move(event));
 }
 
@@ -161,11 +164,16 @@ void SessionSection::setSessionId(const QString &id)
 
 QStringList SessionSection::differences(const SettingsSnapshot &saved) const
 {
-    const auto *before = savedSession(saved, session_id_);
     const int row = draft_.rowOf(session_id_);
-    if (session_id_.empty() or before == nullptr or row < 0)
+    if (session_id_.empty() or row < 0)
     {
         return {};
+    }
+    const auto *before = savedSession(saved, session_id_);
+    // A new session is unsaved as a whole.
+    if (before == nullptr)
+    {
+        return {QStringLiteral("sessions[%1]").arg(row)};
     }
     return sessionDifferences(savedRow(saved, session_id_), *before, draft_.sessions()[static_cast<std::size_t>(row)]);
 }
@@ -173,13 +181,25 @@ QStringList SessionSection::differences(const SettingsSnapshot &saved) const
 void SessionSection::save(const SettingsSnapshot &saved)
 {
     const int row = draft_.rowOf(session_id_);
-    if (row < 0 or not isSaved(saved, session_id_))
+    if (row < 0)
     {
         return;
     }
     auto event = saved.event;
+    const auto &session = draft_.sessions()[static_cast<std::size_t>(row)];
+    if (not isSaved(saved, session_id_))
+    {
+        // A new session joins the event with its fields in this one save.
+        LOG_TRACE_L1(logger_admin(),
+                     "The page of the new session '{}' adds it to the event at row {}",
+                     session_id_,
+                     event.sessions.size());
+        event.sessions.push_back(session);
+        host().saveEvent(*this, std::move(event));
+        return;
+    }
     const auto place = savedRow(saved, session_id_);
-    event.sessions[place] = draft_.sessions()[static_cast<std::size_t>(row)];
+    event.sessions[place] = session;
     LOG_TRACE_L1(logger_admin(), "The page of session '{}' hands it to the menu at row {}", session_id_, place);
     host().saveEvent(*this, std::move(event));
 }
@@ -192,6 +212,17 @@ void SessionSection::load(const SettingsSnapshot &saved)
     }
 }
 
+void SessionSection::revert(const SettingsSnapshot &saved)
+{
+    if (not session_id_.empty() and not isSaved(saved, session_id_))
+    {
+        LOG_TRACE_L1(logger_admin(), "The new session '{}' is dropped without being saved", session_id_);
+        draft_.removeDraft(draft_.rowOf(session_id_));
+        return;
+    }
+    load(saved);
+}
+
 void SessionSection::updateLabel()
 {
     if (session_id_.empty())
@@ -199,8 +230,18 @@ void SessionSection::updateLabel()
         setLabel(tr("Session"));
         return;
     }
+    // A new session has no saved name yet, so it shows the name it started with.
     const auto *session = savedSession(host().saved(), session_id_);
-    const auto name = session != nullptr ? QString::fromStdString(session->name) : QString::fromStdString(session_id_);
+    const int row = draft_.rowOf(session_id_);
+    QString name = QString::fromStdString(session_id_);
+    if (session != nullptr)
+    {
+        name = QString::fromStdString(session->name);
+    }
+    else if (row >= 0)
+    {
+        name = QString::fromStdString(draft_.sessions()[static_cast<std::size_t>(row)].name);
+    }
     setLabel(tr("Session „%1“").arg(name));
 }
 } // namespace Pbox::Ui
