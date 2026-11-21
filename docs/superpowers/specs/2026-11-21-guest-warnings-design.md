@@ -81,7 +81,7 @@ The core decides one thing per source, without knowing any kind: a source's warn
 
 ### CUPS printer
 
-`printerState()` (`Libs/Devices/Cups/Source/PrinterState.cpp`) already sorts IPP reasons into problem or not. It also tells "no paper" apart: a counted reason that starts with `media-empty` or `media-needed`. Any other counted reason, or a stopped printer, is a technical problem. If the printer cannot be reached at all, that counts as a technical problem too. With no paper and another reason at once, both warnings are raised.
+`printerState()` (`Libs/Devices/Cups/Source/PrinterState.cpp`) already sorts IPP reasons into problem or not. It also tells "no paper" apart: a counted reason that starts with `media-empty` or `media-needed`. Any other counted reason, or a printer that stopped without a counted reason, is a technical problem. A printer that stopped because it has no paper is only out of paper. If the printer cannot be reached at all, that counts as a technical problem too. With no paper and another reason at once, both warnings are raised.
 
 The printer's health check stays at its 10 s interval. A warning is raised only when two checks in a row agree, and cleared on the first check without the reason, so a reason that shows up once during a job does not flash a strip at guests.
 
@@ -131,4 +131,5 @@ These were not asked of the user. They are the designer's calls.
 - A source's warnings only show while the event uses that device, so an unplugged printer at an event without printing stays quiet.
 - Two agreeing printer checks before a warning shows, about 10–20 s in practice.
 - Failing saves outrank printer warnings, which outrank low space.
+- A printer stopped for lack of paper shows only "kein Papier", not the technical problem too, so one empty tray gives one warning.
 - The strip stays over the live view during the countdown, as it does today. That question stays in the RAW+JPEG hand tests.
