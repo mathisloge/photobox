@@ -4,6 +4,7 @@
 
 import QtQuick
 import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 import QtQuick.Dialogs
 
 // Picks a file with Qt's file dialog and hands it to the admin, which copies it into the box.
@@ -36,6 +37,8 @@ Button {
         objectName: "fileDialog"
         // The box has no native dialog, so the desktop shows the same Qt Quick one as the box does.
         options: FileDialog.DontUseNativeDialog
+        // Qt 6.12 shows a Qt Quick dialog in a window of its own. Inside the menu it stays over it.
+        popupType: QQC.Popup.Item
         // The folder the system mounts USB sticks in.
         currentFolder: button.admin.stickFolder
         nameFilters: button.nameFilters

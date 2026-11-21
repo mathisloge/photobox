@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 import Photobox.Admin
 
 TestCase {
@@ -140,5 +141,11 @@ TestCase {
         tryCompare(dialog, "visible", true);
         fields.visible = false;
         tryCompare(dialog, "visible", false);
+    }
+    // A dialog in a window of its own would open beside the menu, as a grey window named after the app.
+    function test_the_colour_dialog_opens_inside_the_menu() {
+        const fields = createTemporaryObject(fieldsComponent, testCase);
+        const dialog = findChild(findChild(fields, "paperColor"), "colorDialog");
+        compare(dialog.popupType, QQC.Popup.Item);
     }
 }

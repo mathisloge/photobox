@@ -133,6 +133,8 @@ TestCase {
         const dialog = findChild(page, "removeBuzzerDialog");
         tryVerify(() => dialog.opened);
         compare(findChild(dialog, "removeBuzzerText").text, "Session „Foto“ nutzt diesen Buzzer. Sie zeigt ihn danach als fehlend, bis er auf ihrer Seite ersetzt oder entfernt wird.");
+        // It lies outside the menu, so it brings the menu's font itself.
+        compare(dialog.font.pixelSize, 20);
         compare(stubAdmin.box.esphome.count, 3);
         mouseClick(findChild(dialog, "removeBuzzerConfirm"));
         tryCompare(stubAdmin.box.esphome, "count", 2);

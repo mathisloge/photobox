@@ -16,6 +16,8 @@ Dialog {
     // The text wraps on a small screen, so the buttons stay on it.
     width: Math.min(implicitWidth, (parent?.width ?? implicitWidth) - 32)
     modal: true
+    // It lies on the window's overlay, outside the menu that sets the size.
+    font.pixelSize: 20
     title: qsTr("Ziel entfernen")
     standardButtons: Dialog.Ok | Dialog.Cancel
 

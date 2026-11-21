@@ -5,6 +5,7 @@
 import QtQuick
 import QtTest
 import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 import Photobox.Admin
 
 TestCase {
@@ -71,6 +72,9 @@ TestCase {
         dialog.accepted();
         tryCompare(stubAdmin, "importedPlace", 1);
         compare(stubAdmin.importedFile, chosen);
+        // The test said accepted() itself, which leaves the dialog open over the next test's button.
+        dialog.close();
+        tryCompare(dialog, "visible", false);
     }
 
     // The dialog lies on the window's overlay, so it must not stay when the menu closes under it.
@@ -116,5 +120,10 @@ TestCase {
         tryCompare(failedSpy, "count", 1);
         compare(failedSpy.signalArguments[0][0], "kaputt");
         compare(button.copying, false);
+    }
+    // A dialog in a window of its own would open beside the menu, as a grey window named after the app.
+    function test_the_file_dialog_opens_inside_the_menu() {
+        const button = createTemporaryObject(buttonComponent, testCase);
+        compare(findChild(button, "fileDialog").popupType, QQC.Popup.Item);
     }
 }

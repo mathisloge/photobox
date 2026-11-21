@@ -4,6 +4,7 @@
 
 import QtQuick
 import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
@@ -55,6 +56,8 @@ RowLayout {
         objectName: "colorDialog"
         // The box has no native dialog, so the desktop shows the same Qt Quick one as the box does.
         options: ColorDialog.DontUseNativeDialog
+        // Qt 6.12 shows a Qt Quick dialog in a window of its own. Inside the menu it stays over it.
+        popupType: QQC.Popup.Item
         onAccepted: row.picked(dialog.selectedColor)
     }
 }

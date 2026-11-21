@@ -343,6 +343,8 @@ TestCase {
         const dialog = findChild(overlay, "confirmRemove");
         verify(!!dialog, "Object exists");
         tryCompare(dialog, "opened", true);
+        // It lies outside the menu, so it brings the menu's font itself.
+        compare(dialog.font.pixelSize, 20);
         // The buttons are laid out after the dialog opened, and a press before that misses them.
         const ok = dialog.standardButton(Dialog.Ok);
         tryVerify(() => ok.mapToItem(null, 0, 0).x >= dialog.x);
