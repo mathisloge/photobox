@@ -11,6 +11,7 @@
 #include <vector>
 #include <Pbox/Imaging/Image.hpp>
 #include "DeviceHealth.hpp"
+#include "GuestWarning.hpp"
 
 namespace Pbox
 {
@@ -148,6 +149,8 @@ struct GuestState
     DeviceHealth camera_health{DeviceHealth::Connecting};
     /// Set while the free space is below kLowSpaceBytes or photos are not saved, so guests can tell the staff.
     std::optional<SpaceWarning> space_warning{};
+    /// What the devices ask guests to tell the staff, most important first.
+    std::vector<GuestWarning> warnings{};
     std::uint64_t revision{0};
 };
 } // namespace Pbox

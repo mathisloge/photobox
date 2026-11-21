@@ -100,6 +100,29 @@ void TestPrinter::setHealth(DeviceHealth health)
     }
 }
 
+void TestPrinter::setWarningObserver(WarningObserver observer)
+{
+    warning_observer_ = std::move(observer);
+    if (warning_observer_)
+    {
+        warning_observer_(warnings_);
+    }
+}
+
+void TestPrinter::setWarnings(std::vector<GuestWarning> warnings)
+{
+    warnings_ = std::move(warnings);
+    if (warning_observer_)
+    {
+        warning_observer_(warnings_);
+    }
+}
+
+bool TestPrinter::hasWarningObserver() const
+{
+    return static_cast<bool>(warning_observer_);
+}
+
 ShutdownSender TestPrinter::shutdown()
 {
     return stdexec::just();

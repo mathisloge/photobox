@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <ranges>
+#include <string_view>
 #include <utility>
 #include <Pbox/Core/Describe.hpp>
 #include <Pbox/Core/Stops.hpp>
@@ -257,6 +259,7 @@ Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig conf
     });
     // Nothing else runs yet, so the services may be read here as on the core.
     followSpace();
+    followWarnings();
 }
 
 Photobox::~Photobox()
@@ -341,6 +344,8 @@ void Photobox::applyConfig(PhotoboxConfig config)
     config_ = std::move(config);
     state_.sessions = config_.sessions;
     state_.look = config_.look;
+    // Whether the printer's warnings show may have changed. The callers publish.
+    mergeWarnings();
 }
 
 void Photobox::addObserver(StateObserver observer)
@@ -407,8 +412,9 @@ stdexec::task<ServiceDevices> Photobox::detachWhenQuiet()
     }
     // The lights go first, so nothing is shown any more on devices that are about to stop.
     lights_.emplace(std::vector<BuzzerLink>{}, nullptr);
-    // The caller may stop the storage at once, so it must not call into the box any more.
+    // The caller may stop the devices at once, so they must not call into the box any more. Their last warnings stay.
     unfollowSpace();
+    unfollowWarnings();
     co_return std::exchange(services_, ServiceDevices{});
 }
 
@@ -417,13 +423,25 @@ void Photobox::attachDevices(ServiceDevices next)
     onCore([this, next = std::move(next)]() mutable {
         // Built first, so a failure leaves the box paused without devices instead of half set up.
         LightDriver lights{next.buzzers, next.camera_light};
-        // A storage that was never handed back must not reach the box once it is replaced.
+        // Devices that were never handed back must not reach the box once they are replaced.
         unfollowSpace();
+        unfollowWarnings();
         services_ = std::move(next);
+        // The last warnings stay until a new device reports. A place left without a device has nothing to warn about.
+        if (services_.printer == nullptr)
+        {
+            keepWarnings(WarningPlace::Printer, {});
+        }
+        if (services_.storage == nullptr)
+        {
+            keepWarnings(WarningPlace::Storage, {});
+        }
+        mergeWarnings();
         lights_.emplace(std::move(lights));
         state_.paused = false;
         publish();
         followSpace();
+        followWarnings();
     });
 }
 
@@ -722,10 +740,123 @@ void Photobox::unfollowSpace()
     }
 }
 
-void Photobox::unfollowSpaceOnCore()
+Photobox::PlaceWarnings &Photobox::warningsAt(WarningPlace place)
+{
+    return warnings_.at(std::to_underlying(place));
+}
+
+void Photobox::followWarnings()
+{
+    const auto follow = [this](WarningPlace place, WarningSource *source) {
+        const auto generation = ++warningsAt(place).generation;
+        if (source != nullptr)
+        {
+            // The set travels by value, and a hop sent before an unfollow may land after it.
+            // The generation tells it apart.
+            source->setWarningObserver([this, place, generation](std::vector<GuestWarning> warnings) {
+                onCore([this, place, generation, warnings = std::move(warnings)]() mutable {
+                    takeWarnings(place, generation, std::move(warnings));
+                });
+            });
+        }
+    };
+    follow(WarningPlace::Printer, services_.printer);
+    follow(WarningPlace::Storage, services_.storage);
+}
+
+void Photobox::unfollowWarnings()
+{
+    ++warningsAt(WarningPlace::Printer).generation;
+    ++warningsAt(WarningPlace::Storage).generation;
+    if (services_.printer != nullptr)
+    {
+        services_.printer->setWarningObserver({});
+    }
+    if (services_.storage != nullptr)
+    {
+        services_.storage->setWarningObserver({});
+    }
+}
+
+void Photobox::takeWarnings(WarningPlace place, std::uint64_t generation, std::vector<GuestWarning> warnings)
+{
+    if (generation != warningsAt(place).generation)
+    {
+        return;
+    }
+    keepWarnings(place, std::move(warnings));
+    if (mergeWarnings())
+    {
+        publish();
+    }
+}
+
+void Photobox::keepWarnings(WarningPlace place, std::vector<GuestWarning> warnings)
+{
+    auto &kept = warningsAt(place);
+    // An id that left is forgotten, so it counts as new when it comes back.
+    std::erase_if(kept.raised, [&warnings](const auto &entry) {
+        return std::ranges::none_of(warnings,
+                                    [&entry](const GuestWarning &warning) { return warning.id == entry.first; });
+    });
+    for (const auto &warning : warnings)
+    {
+        if (not kept.raised.contains(warning.id))
+        {
+            kept.raised.emplace(warning.id, next_raise_++);
+        }
+    }
+    kept.warnings = std::move(warnings);
+}
+
+bool Photobox::mergeWarnings()
+{
+    struct Raised
+    {
+        std::uint64_t order;
+        const GuestWarning *warning;
+    };
+    std::vector<Raised> raised;
+    const auto add = [&raised](const PlaceWarnings &from) {
+        for (const auto &warning : from.warnings)
+        {
+            raised.push_back({.order = from.raised.at(warning.id), .warning = &warning});
+        }
+    };
+    add(warningsAt(WarningPlace::Storage));
+    // Without a session that prints, the printer does not concern guests.
+    if (config_.prints)
+    {
+        add(warningsAt(WarningPlace::Printer));
+    }
+    std::ranges::sort(raised, [](const Raised &a, const Raised &b) {
+        if (a.warning->importance != b.warning->importance)
+        {
+            return a.warning->importance > b.warning->importance;
+        }
+        return a.order < b.order;
+    });
+    auto merged = raised | std::views::transform([](const Raised &r) { return *r.warning; }) |
+                  std::ranges::to<std::vector<GuestWarning>>();
+    if (merged == state_.warnings)
+    {
+        return false;
+    }
+    LOG_TRACE_L1(logger_photobox(),
+                 "Guests are now warned about [{}]",
+                 merged | std::views::transform(&GuestWarning::id) | std::views::join_with(std::string_view{", "}) |
+                     std::ranges::to<std::string>());
+    state_.warnings = std::move(merged);
+    return true;
+}
+
+void Photobox::unfollowDevicesOnCore()
 {
     // The scope was asked to stop already, and a plain hop would be stopped with it.
-    scope_.spawn(stdexec::unstoppable(stdexec::schedule(runtime_.core)) | stdexec::then([this] { unfollowSpace(); }) |
+    scope_.spawn(stdexec::unstoppable(stdexec::schedule(runtime_.core)) | stdexec::then([this] {
+                     unfollowSpace();
+                     unfollowWarnings();
+                 }) |
                  logErrors());
 }
 

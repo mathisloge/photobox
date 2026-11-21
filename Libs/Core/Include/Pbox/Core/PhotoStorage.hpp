@@ -15,6 +15,7 @@
 #include <exec/any_sender_of.hpp>
 #include <stdexec/execution.hpp>
 #include "DeviceSenders.hpp"
+#include "GuestWarning.hpp"
 
 namespace Pbox
 {
@@ -57,7 +58,7 @@ using KeepSender =
  * photo that cannot be written is reported by the storage itself, and the
  * image still comes back, so it can be printed.
  */
-class PhotoStorage
+class PhotoStorage : public WarningSource
 {
   public:
     PhotoStorage() = default;

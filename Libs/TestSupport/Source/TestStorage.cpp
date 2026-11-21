@@ -163,6 +163,29 @@ bool TestStorage::hasSpaceObserver() const
     return static_cast<bool>(space_observer_);
 }
 
+void TestStorage::setWarningObserver(WarningObserver observer)
+{
+    warning_observer_ = std::move(observer);
+    if (warning_observer_)
+    {
+        warning_observer_(warnings_);
+    }
+}
+
+void TestStorage::setWarnings(std::vector<GuestWarning> warnings)
+{
+    warnings_ = std::move(warnings);
+    if (warning_observer_)
+    {
+        warning_observer_(warnings_);
+    }
+}
+
+bool TestStorage::hasWarningObserver() const
+{
+    return static_cast<bool>(warning_observer_);
+}
+
 void TestStorage::failPart(std::string part)
 {
     fail_part_ = std::move(part);

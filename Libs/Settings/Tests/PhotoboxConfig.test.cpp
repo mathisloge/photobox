@@ -122,6 +122,17 @@ TEST_CASE("a session with printing off offers no prints", "[settings][config][pr
     Pbox::Testing::drive(manual.executor, photobox.shutdown());
 }
 
+TEST_CASE("the config says whether a session prints", "[settings][config][print]")
+{
+    const EventFolder folder;
+    Pbox::EventSettings event;
+    event.sessions = {{.id = "single", .name = "Einzelfoto", .print = Pbox::PrintMode::Off},
+                      {.id = "duo", .name = "Zu zweit", .print = Pbox::PrintMode::Off}};
+    REQUIRE_FALSE(Pbox::toPhotoboxConfig(event, folder.path, {320, 240}).config.prints);
+    event.sessions[1].print = Pbox::PrintMode::OnRequest;
+    REQUIRE(Pbox::toPhotoboxConfig(event, folder.path, {320, 240}).config.prints);
+}
+
 TEST_CASE("collage sessions get their template", "[settings][config][collage]")
 {
     const EventFolder folder;

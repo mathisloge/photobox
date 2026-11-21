@@ -25,6 +25,7 @@ target_sources(
                 Include/Pbox/Core/DeviceSenders.hpp
                 Include/Pbox/Core/Executor.hpp
                 Include/Pbox/Core/GuestState.hpp
+                Include/Pbox/Core/GuestWarning.hpp
                 Include/Pbox/Core/Lights.hpp
                 Include/Pbox/Core/Offload.hpp
                 Include/Pbox/Core/Photobox.hpp

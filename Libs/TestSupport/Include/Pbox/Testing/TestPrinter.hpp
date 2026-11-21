@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <deque>
 #include <exception>
+#include <vector>
 #include <Pbox/Core/Printer.hpp>
 
 namespace Pbox::Testing
@@ -36,6 +37,11 @@ class TestPrinter final : public Printer
     void setHealthObserver(HealthObserver observer) override;
     /// Reports a new health, as a printer that ran out of paper does.
     void setHealth(DeviceHealth health);
+    void setWarningObserver(WarningObserver observer) override;
+    /// What the printer warns about from now on. The warning observer hears of it at once.
+    void setWarnings(std::vector<GuestWarning> warnings);
+    /// Whether someone still listens to the warnings, so a test can see that the box let go of them.
+    bool hasWarningObserver() const;
     /// Nothing runs in the background, so there is nothing to wait for.
     ShutdownSender shutdown() override;
 
@@ -79,6 +85,8 @@ class TestPrinter final : public Printer
     std::deque<PendingJob *> pending_;
     HealthObserver health_observer_;
     DeviceHealth health_{DeviceHealth::Ok};
+    WarningObserver warning_observer_;
+    std::vector<GuestWarning> warnings_;
     bool refuse_next_job_{false};
     std::size_t received_jobs_{0};
 };

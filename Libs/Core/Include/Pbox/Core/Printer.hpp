@@ -11,6 +11,7 @@
 #include <stdexec/execution.hpp>
 #include "DeviceHealth.hpp"
 #include "DeviceSenders.hpp"
+#include "GuestWarning.hpp"
 
 namespace Pbox
 {
@@ -59,7 +60,7 @@ using PrintSender = ResultSender<>;
  * - print() may throw instead of returning a sender. The caller treats that
  *   like a failed job.
  */
-class Printer
+class Printer : public WarningSource
 {
   public:
     Printer() = default;
