@@ -37,11 +37,11 @@ class TestPrinter final : public Printer
     void setHealthObserver(HealthObserver observer) override;
     /// Reports a new health, as a printer that ran out of paper does.
     void setHealth(DeviceHealth health);
-    void setWarningObserver(WarningObserver observer) override;
-    /// What the printer warns about from now on. The warning observer hears of it at once.
+    WarningChannel useWarningChannel(WarningChannel channel) override;
+    /// What the printer warns about from now on. Its channel hears of it at once.
     void setWarnings(std::vector<GuestWarning> warnings);
-    /// Whether someone still listens to the warnings, so a test can see that the box let go of them.
-    bool hasWarningObserver() const;
+    /// Whether it holds a channel, so a test can see who was given one.
+    bool hasWarningChannel() const;
     /// Nothing runs in the background, so there is nothing to wait for.
     ShutdownSender shutdown() override;
 
@@ -85,7 +85,7 @@ class TestPrinter final : public Printer
     std::deque<PendingJob *> pending_;
     HealthObserver health_observer_;
     DeviceHealth health_{DeviceHealth::Ok};
-    WarningObserver warning_observer_;
+    WarningChannel warning_channel_;
     std::vector<GuestWarning> warnings_;
     bool refuse_next_job_{false};
     std::size_t received_jobs_{0};

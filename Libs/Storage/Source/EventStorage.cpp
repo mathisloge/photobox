@@ -573,14 +573,16 @@ void EventStorage::updateBacklog()
     const std::scoped_lock lock{backlog_mutex_};
     backlog_ = std::move(counts);
 }
-void EventStorage::setWarningObserver(WarningObserver observer)
+
+WarningChannel EventStorage::useWarningChannel(WarningChannel channel)
 {
     const std::scoped_lock lock{warning_mutex_};
-    warning_observer_ = std::move(observer);
-    if (warning_observer_)
+    // Without a measurement the storage knows nothing, so what the channel shows stays.
+    if (warnings_.has_value())
     {
-        warning_observer_(warnings_);
+        channel.publish(*warnings_);
     }
+    return std::exchange(warning_channel_, std::move(channel));
 }
 
 void EventStorage::updateWarnings(std::optional<std::uint64_t> measured)
@@ -604,20 +606,16 @@ void EventStorage::updateWarnings(std::optional<std::uint64_t> measured)
             {.id = "storage.low-space", .importance = WarningImportance::Notice, .text = std::move(text)});
     }
     const std::scoped_lock lock{warning_mutex_};
-    if (warnings == warnings_)
+    if (warnings_ == warnings)
     {
         return;
     }
     warnings_ = std::move(warnings);
-    LOG_TRACE_L1(logger_storage(), "The storage raises {} warnings", warnings_.size());
-    if (not warning_observer_)
-    {
-        return;
-    }
-    // A keep must still complete, so an observer that throws only costs the news.
+    LOG_TRACE_L1(logger_storage(), "The storage raises {} warnings", warnings_->size());
+    // A keep must still complete, so a delivery that throws only costs the news.
     try
     {
-        warning_observer_(warnings_);
+        warning_channel_.publish(*warnings_);
     }
     catch (...)
     {

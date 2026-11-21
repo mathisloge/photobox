@@ -18,6 +18,7 @@
 #include <Pbox/Core/DeviceSenders.hpp>
 #include <Pbox/Core/Photobox.hpp>
 #include <Pbox/Core/Runtime.hpp>
+#include <Pbox/Core/WarningBoard.hpp>
 #include <Pbox/Settings/PhotoboxConfig.hpp>
 #include <Pbox/Settings/SettingsProblem.hpp>
 #include <Pbox/Settings/SettingsStore.hpp>
@@ -166,6 +167,11 @@ class BoxController
     void warnUnknownTriggers(const PhotoboxConfig &config, const BuiltDevices &devices) const;
     void giveCameraItsValues();
     void publishSnapshot(std::vector<SettingsProblem> problems);
+    /// Takes the devices' channels back, so their last warnings stay while the devices change.
+    void takeWarningsBack();
+    /// Hands each device the channel it should hold, and takes it back where its warnings do not concern guests.
+    /// Running it again changes nothing, so it may follow every settings change.
+    void routeWarnings();
 
     BoxControllerOptions options_;
     // Only touched on the settings thread once the constructor is done.
@@ -176,10 +182,15 @@ class BoxController
     DeviceStatusBoard device_status_;
     BuiltDevices devices_;
     std::map<std::string, std::string> buzzer_sessions_;
+    // Whether a session of the saved event prints, so the printer's warnings concern guests.
+    bool prints_{false};
     // The targets a saved box removed, until the storage that holds their uploads has stopped.
     std::vector<std::string> forget_targets_;
     bool busy_{false};
     std::optional<Photobox> photobox_;
+    // Each holds its kind's channel only while no device does, such as while the devices change.
+    WarningChannel printer_warnings_;
+    WarningChannel storage_warnings_;
     mutable std::mutex snapshot_mutex_;
     SettingsSnapshot snapshot_;
     std::atomic_bool stopping_{false};

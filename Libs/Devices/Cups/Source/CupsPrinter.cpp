@@ -242,14 +242,11 @@ void CupsPrinter::setHealthObserver(HealthObserver observer)
     }
 }
 
-void CupsPrinter::setWarningObserver(WarningObserver observer)
+WarningChannel CupsPrinter::useWarningChannel(WarningChannel channel)
 {
     const std::scoped_lock lock{health_mutex_};
-    warning_observer_ = std::move(observer);
-    if (warning_observer_)
-    {
-        warning_observer_(shown_warnings_);
-    }
+    channel.publish(shown_warnings_);
+    return std::exchange(warning_channel_, std::move(channel));
 }
 
 ShutdownSender CupsPrinter::shutdown()
@@ -440,10 +437,7 @@ void CupsPrinter::report(PrinterState state)
                      "The printer '{}' shows {} warning(s) to guests",
                      withoutUserInfo(options_.destination),
                      shown_warnings_.size());
-        if (warning_observer_)
-        {
-            warning_observer_(shown_warnings_);
-        }
+        warning_channel_.publish(shown_warnings_);
     }
     if (state == health_)
     {

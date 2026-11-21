@@ -29,6 +29,31 @@ SettingsProblem busyProblem()
             .message = "another change is still being applied, try again once it is done"};
 }
 
+// The member holds a channel only while the device does not, so it takes the device's channel back first.
+void takeBack(WarningSource *device, WarningChannel &kept)
+{
+    if (device != nullptr and not kept.open())
+    {
+        kept = device->useWarningChannel({});
+    }
+}
+
+// Hands the device its channel while it should hold one. Otherwise the channel and its warnings go.
+void route(WarningSource *device, WarningChannel &kept, bool holds, Photobox &box)
+{
+    takeBack(device, kept);
+    if (device == nullptr or not holds)
+    {
+        kept = {};
+        return;
+    }
+    if (not kept.open())
+    {
+        kept = box.openWarningChannel();
+    }
+    // The same channel comes back with the same set, so guests see nothing change.
+    kept = device->useWarningChannel(std::move(kept));
+}
 } // namespace
 
 BoxController::BoxController(BoxControllerOptions options)
@@ -50,12 +75,14 @@ BoxController::BoxController(BoxControllerOptions options)
         warnUnknownTriggers(prepared.config, devices_);
         giveCameraItsValues();
         buzzer_sessions_ = prepared.config.buzzers;
+        prints_ = prepared.prints;
         device_status_.follow(devices_, store_.box());
         photobox_.emplace(options_.runtime,
                           PhotoboxDevices{.camera = options_.camera,
                                           .services = devices_.services(buzzer_sessions_),
                                           .wall_clock = options_.wall_clock},
                           std::move(prepared.config));
+        routeWarnings();
         // The camera's health is the box's to know, so its row follows the box.
         photobox_->addObserver(
             [this](const GuestState &state) { device_status_.setCameraHealth(state.camera_health); });
@@ -165,6 +192,9 @@ stdexec::task<BoxController::Outcome> BoxController::applyEventNow(EventSettings
     warnUnknownTriggers(prepared.config, devices_);
     auto buzzers = prepared.config.buzzers;
     photobox_->configure(std::move(prepared.config));
+    // The warnings follow the saved settings at once, even while a session still runs on the old ones.
+    prints_ = prepared.prints;
+    routeWarnings();
     // The lights follow each buzzer's session, so new triggers hand the same devices back with new links.
     if (buzzers != buzzer_sessions_)
     {
@@ -283,6 +313,7 @@ stdexec::task<BoxController::Outcome> BoxController::replaceDevices()
     }
     cutPresses(devices_);
     device_status_.forget();
+    takeWarningsBack();
     // Nobody may cut this short, because a device must never be dropped without its shutdown.
     co_await stdexec::unstoppable(shutDownDevices(std::exchange(devices_, BuiltDevices{})));
     // The old storage held the queue until now, and the new one reads it next.
@@ -307,6 +338,9 @@ stdexec::task<BoxController::Outcome> BoxController::replaceDevices()
         connectPresses(devices_);
         giveCameraItsValues();
         buzzer_sessions_ = std::move(buzzers);
+        prints_ = prepared.prints;
+        // The new devices take over the channels, and their first sets replace the old devices' last ones.
+        routeWarnings();
         publishSnapshot(prepared.problems);
         co_return std::move(prepared.problems);
     }
@@ -322,6 +356,7 @@ stdexec::task<BoxController::Outcome> BoxController::replaceDevices()
             photobox_->configure(std::move(prepared.config));
             // The lights then follow the new event's buzzers, and the camera gets its values.
             buzzer_sessions_ = std::move(buzzers);
+            prints_ = prepared.prints;
             giveCameraItsValues();
         }
         catch (...)
@@ -330,6 +365,8 @@ stdexec::task<BoxController::Outcome> BoxController::replaceDevices()
         }
         photobox_->attachDevices(devices_.services(buzzer_sessions_));
         connectPresses(devices_);
+        // A kind left without a device loses its warnings, and the others go on showing theirs.
+        routeWarnings();
         throw;
     }
 }
@@ -502,5 +539,18 @@ void BoxController::publishSnapshot(std::vector<SettingsProblem> problems)
                  .box_broken = store_.boxBroken(),
                  .event_broken = store_.eventBroken(),
                  .menu_pin = store_.menuPin()};
+}
+
+void BoxController::takeWarningsBack()
+{
+    takeBack(devices_.printer.get(), printer_warnings_);
+    takeBack(devices_.storage.get(), storage_warnings_);
+}
+
+void BoxController::routeWarnings()
+{
+    // The storage always concerns guests. The printer only does while a session prints.
+    route(devices_.storage.get(), storage_warnings_, true, *photobox_);
+    route(devices_.printer.get(), printer_warnings_, prints_, *photobox_);
 }
 } // namespace Pbox

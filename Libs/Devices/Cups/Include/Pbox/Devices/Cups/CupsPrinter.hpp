@@ -68,7 +68,7 @@ class CupsPrinter final : public Printer
      *
      * A warning shows once two checks in a row agree, and goes on the first check without it.
      */
-    void setWarningObserver(WarningObserver observer) override;
+    WarningChannel useWarningChannel(WarningChannel channel) override;
     ShutdownSender shutdown() override;
 
   private:
@@ -88,7 +88,8 @@ class CupsPrinter final : public Printer
     std::mutex health_mutex_;
     PrinterState health_;
     HealthObserver observer_;
-    WarningObserver warning_observer_;
+    // Published into only while health_mutex_ is held, so a channel taken back never hears a later set.
+    WarningChannel warning_channel_;
     // The last check's warnings, and the ones guests see, which only change after two checks agree.
     std::vector<GuestWarning> previous_warnings_;
     std::vector<GuestWarning> shown_warnings_;

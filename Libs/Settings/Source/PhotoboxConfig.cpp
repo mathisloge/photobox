@@ -69,7 +69,7 @@ PreparedEvent toPhotoboxConfig(const EventSettings &event, const std::filesystem
         }
         config.sessions.push_back({.id = session.id, .name = session.name, .color_rgb = session.color.rgb});
         // Only a session the box runs makes the printer matter to guests.
-        config.prints = config.prints or session.print != PrintMode::Off;
+        prepared.prints = prepared.prints or session.print != PrintMode::Off;
         for (const auto &buzzer : session.triggers)
         {
             config.buzzers.emplace(buzzer, session.id);

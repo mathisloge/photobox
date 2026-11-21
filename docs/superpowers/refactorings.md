@@ -19,3 +19,9 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **Where:** `Libs/Storage/Source/EventStorage.cpp`, `PendingKeep::run` and `spawnRawWrite`.
 - **What is wrong:** a keep hands its JPEG back before its RAW is written, but the storage thread is serial. A later keep, such as a collage's own keep, waits behind every RAW write still running. On a slow stick a collage can appear seconds late, and RAWs can wait in memory.
 - **Better:** let JPEG writes go ahead of waiting RAW writes, for example with a second queue on the same thread that is only served when no JPEG waits. The RAW still has to follow its own JPEG in the upload queue. Measure on the Pi's stick first.
+
+## Three tests record warning deliveries by hand
+
+- **Where:** `Libs/Core/Tests/WarningBoard.test.cpp` (`Recorder`), `Libs/Devices/Cups/Tests/CupsPrinter.test.cpp` and `Libs/Storage/Tests/EventStorage.test.cpp` (`Heard`).
+- **What is wrong:** each builds its own board with a delivery that records the channel and the set, with nearly the same helpers.
+- **Better:** one `WarningRecorder` in `Libs/TestSupport` that owns a board, records every delivery under a lock, and offers the newest set and the ids. Another warning device would then reuse it.

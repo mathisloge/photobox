@@ -1920,7 +1920,6 @@ TEST_CASE("a storage that changes after the box is gone reaches nothing", "[phot
     manual.executor.runReady();
     REQUIRE_FALSE(storage.hasSpaceObserver());
 }
-
 namespace
 {
 Pbox::GuestWarning warning(const std::string &id, Pbox::WarningImportance importance)
@@ -1928,30 +1927,10 @@ Pbox::GuestWarning warning(const std::string &id, Pbox::WarningImportance import
     return {.id = id, .importance = importance, .text = PBOX_WARNING_TEXT("Test", id)};
 }
 
-Pbox::PhotoboxConfig warningConfig(ProbeLog &log, bool prints)
-{
-    auto config = probeConfig(log, {"a", "b"});
-    config.prints = prints;
-    return config;
-}
-
-// What the devices warn about before the box is built, and whether a session prints.
-struct WarningStart
-{
-    std::vector<Pbox::GuestWarning> printer{};
-    std::vector<Pbox::GuestWarning> storage{};
-    bool prints{true};
-};
-
-// Two probe sessions, "a" and "b", on a printer and a storage that may warn before the box is built.
+// A box without devices, whose warnings come through channels the test holds.
 struct WarningBox
 {
-    explicit WarningBox(WarningStart start = {})
-        : photobox{manual.runtime(),
-                   {.camera = camera,
-                    .services = {.printer = &warned(printer, std::move(start.printer)),
-                                 .storage = &warned(storage, std::move(start.storage))}},
-                   warningConfig(log, start.prints)}
+    WarningBox()
     {
         photobox.addObserver([this](const Pbox::GuestState &state) { states.push_back(state); });
         manual.executor.runReady();
@@ -1962,34 +1941,7 @@ struct WarningBox
     WarningBox &operator=(WarningBox &&) = delete;
     ~WarningBox()
     {
-        shutDown();
-    }
-
-    template <class Device>
-    static Device &warned(Device &device, std::vector<Pbox::GuestWarning> warnings)
-    {
-        device.setWarnings(std::move(warnings));
-        return device;
-    }
-
-    void shutDown()
-    {
-        if (not std::exchange(shut_down, true))
-        {
-            Pbox::Testing::drive(manual.executor, photobox.shutdown());
-        }
-    }
-
-    void run(auto command)
-    {
-        command(photobox);
-        manual.executor.runReady();
-    }
-
-    bool sawIdleSince(std::size_t first_state) const
-    {
-        return std::ranges::any_of(states | std::views::drop(first_state),
-                                   [](const Pbox::GuestState &state) { return state.screen == GuestScreen::Idle; });
+        Pbox::Testing::drive(manual.executor, photobox.shutdown());
     }
 
     // The ids guests see now, in the order they see them.
@@ -2003,47 +1955,25 @@ struct WarningBox
         return shown;
     }
 
-    ProbeLog log;
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Testing::TestPrinter printer;
-    Pbox::Testing::TestStorage storage;
-    Pbox::Photobox photobox;
+    Pbox::Photobox photobox{manual.runtime(),
+                            {.camera = camera},
+                            Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
     std::vector<Pbox::GuestState> states;
-    bool shut_down{false};
 };
 
 using Pbox::WarningImportance;
 } // namespace
 
-TEST_CASE("a device that warns at start shows at once", "[photobox][warnings]")
-{
-    const WarningBox box{{.printer = {warning("p.paper", WarningImportance::Problem)},
-                          .storage = {warning("s.low", WarningImportance::Notice)}}};
-    REQUIRE(box.ids() == std::vector<std::string>{"p.paper", "s.low"});
-}
-
-TEST_CASE("settings that hide a printer warning do not flash Idle during a handover", "[photobox][warnings]")
-{
-    WarningBox box{{.printer = {warning("p.paper", WarningImportance::Problem)}}};
-    box.log.presenting = true;
-    box.run([](auto &photobox) { photobox.startSession("a"); });
-    REQUIRE(box.ids() == std::vector<std::string>{"p.paper"});
-    box.run([&box](auto &photobox) { photobox.configure(warningConfig(box.log, false)); });
-    const auto before = box.states.size();
-    box.run([](auto &photobox) { photobox.trigger("b"); });
-    REQUIRE(box.log.calls == std::vector<std::string>{"a:start", "a:makeWay", "b:start"});
-    REQUIRE(box.states.back().active_session == "b");
-    REQUIRE_FALSE(box.sawIdleSince(before));
-    REQUIRE(box.ids().empty());
-}
-
 TEST_CASE("device warnings reach guests in order", "[photobox][warnings]")
 {
     WarningBox box;
-    box.storage.setWarnings({warning("s.low", WarningImportance::Notice)});
-    box.printer.setWarnings({warning("p.paper", WarningImportance::Problem)});
-    box.storage.setWarnings({warning("s.fail", WarningImportance::Critical)});
+    auto printer = box.photobox.openWarningChannel();
+    auto storage = box.photobox.openWarningChannel();
+    storage.publish({warning("s.low", WarningImportance::Notice)});
+    printer.publish({warning("p.paper", WarningImportance::Problem)});
+    storage.publish({warning("s.fail", WarningImportance::Critical)});
     box.manual.executor.runReady();
     REQUIRE(box.ids() == std::vector<std::string>{"s.fail", "p.paper"});
 }
@@ -2051,8 +1981,10 @@ TEST_CASE("device warnings reach guests in order", "[photobox][warnings]")
 TEST_CASE("within one importance the first raised comes first", "[photobox][warnings]")
 {
     WarningBox box;
-    box.printer.setWarnings({warning("p.b", WarningImportance::Problem)});
-    box.storage.setWarnings({warning("s.a", WarningImportance::Problem)});
+    auto printer = box.photobox.openWarningChannel();
+    auto storage = box.photobox.openWarningChannel();
+    printer.publish({warning("p.b", WarningImportance::Problem)});
+    storage.publish({warning("s.a", WarningImportance::Problem)});
     box.manual.executor.runReady();
     REQUIRE(box.ids() == std::vector<std::string>{"p.b", "s.a"});
 }
@@ -2061,73 +1993,45 @@ TEST_CASE("an unchanged set publishes nothing", "[photobox][warnings]")
 {
     WarningBox box;
     const auto published = box.states.size();
-    box.printer.setWarnings({warning("p.paper", WarningImportance::Problem)});
+    auto printer = box.photobox.openWarningChannel();
+    printer.publish({warning("p.paper", WarningImportance::Problem)});
     box.manual.executor.runReady();
-    box.printer.setWarnings({warning("p.paper", WarningImportance::Problem)});
+    printer.publish({warning("p.paper", WarningImportance::Problem)});
     box.manual.executor.runReady();
     REQUIRE(box.states.size() == published + 1);
 }
 
-TEST_CASE("printer warnings follow whether a session prints", "[photobox][warnings]")
+TEST_CASE("a dropped channel takes its warnings off the screen", "[photobox][warnings]")
 {
-    WarningBox box{{.printer = {warning("p.paper", WarningImportance::Problem)},
-                    .storage = {warning("s.low", WarningImportance::Notice)},
-                    .prints = false}};
-    REQUIRE(box.ids() == std::vector<std::string>{"s.low"});
-    box.run([&box](auto &photobox) { photobox.configure(warningConfig(box.log, true)); });
-    REQUIRE(box.ids() == std::vector<std::string>{"p.paper", "s.low"});
-    box.run([&box](auto &photobox) { photobox.configure(warningConfig(box.log, false)); });
-    REQUIRE(box.ids() == std::vector<std::string>{"s.low"});
-}
-
-TEST_CASE("a source's last warnings stay while the devices change", "[photobox][warnings][swap]")
-{
-    // Declared first, because the box lets go of it while it shuts down.
-    Pbox::Testing::TestStorage second;
-    second.setWarnings({warning("s.new", WarningImportance::Notice)});
-    WarningBox box{{.printer = {warning("p.paper", WarningImportance::Problem)},
-                    .storage = {warning("s.low", WarningImportance::Notice)}}};
-    exec::async_scope scope;
-    std::optional<Pbox::ServiceDevices> old;
-    scope.spawn(box.photobox.detachDevices() |
-                stdexec::then([&old](Pbox::ServiceDevices previous) noexcept { old = std::move(previous); }) |
-                stdexec::upon_error([](std::exception_ptr) noexcept {}) | stdexec::upon_stopped([]() noexcept {}));
+    WarningBox box;
+    auto storage = box.photobox.openWarningChannel();
+    std::optional<Pbox::WarningChannel> printer{box.photobox.openWarningChannel()};
+    storage.publish({warning("s.low", WarningImportance::Notice)});
+    printer->publish({warning("p.paper", WarningImportance::Problem)});
     box.manual.executor.runReady();
-    REQUIRE(old.has_value());
-    // The old devices were let go of before they were handed back, so they reach the box no more.
-    REQUIRE_FALSE(box.printer.hasWarningObserver());
-    REQUIRE_FALSE(box.storage.hasWarningObserver());
-    REQUIRE(box.states.back().paused);
     REQUIRE(box.ids() == std::vector<std::string>{"p.paper", "s.low"});
-
-    // Without a printer its warning goes, and the new storage's first report replaces the old one's.
-    box.run([&second](auto &photobox) { photobox.attachDevices({.storage = &second}); });
-    REQUIRE(second.hasWarningObserver());
-    REQUIRE(box.ids() == std::vector<std::string>{"s.new"});
-    box.shutDown();
-    // The storage outlives the box, so the box lets go of it before it is gone.
-    REQUIRE_FALSE(second.hasWarningObserver());
-    stdexec::sync_wait(scope.on_empty());
+    printer.reset();
+    box.manual.executor.runReady();
+    REQUIRE(box.ids() == std::vector<std::string>{"s.low"});
 }
 
-TEST_CASE("a source that reports after the box is gone reaches nothing", "[photobox][warnings]")
+TEST_CASE("a channel used after the box is gone reaches nothing", "[photobox][warnings]")
 {
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
-    Pbox::Testing::TestPrinter printer;
-    Pbox::Testing::TestStorage storage;
+    std::optional<Pbox::WarningChannel> channel;
     {
         Pbox::Photobox photobox{
             manual.runtime(),
-            {.camera = camera, .services = {.printer = &printer, .storage = &storage}},
+            {.camera = camera},
             Pbox::Testing::withSingleSessions({.sessions = {{.id = "single", .name = "Einzelfoto"}}})};
+        channel = photobox.openWarningChannel();
+        channel->publish({warning("p.paper", WarningImportance::Problem)});
         manual.executor.runReady();
         Pbox::Testing::drive(manual.executor, photobox.shutdown());
     }
     // A call into the gone box would show up under the address sanitizer.
-    printer.setWarnings({warning("p.paper", WarningImportance::Problem)});
-    storage.setWarnings({warning("s.low", WarningImportance::Notice)});
+    channel->publish({warning("s.low", WarningImportance::Notice)});
+    channel.reset();
     manual.executor.runReady();
-    REQUIRE_FALSE(printer.hasWarningObserver());
-    REQUIRE_FALSE(storage.hasWarningObserver());
 }

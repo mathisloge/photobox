@@ -11,7 +11,7 @@
 #include <stdexec/execution.hpp>
 #include "DeviceHealth.hpp"
 #include "DeviceSenders.hpp"
-#include "GuestWarning.hpp"
+#include "WarningSource.hpp"
 
 namespace Pbox
 {

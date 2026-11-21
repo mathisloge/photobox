@@ -751,3 +751,108 @@ TEST_CASE("devices that cannot be built at the start end in an exception", "[box
                           }}),
                       std::runtime_error);
 }
+
+namespace
+{
+Pbox::GuestWarning warning(const std::string &id)
+{
+    return {.id = id, .importance = Pbox::WarningImportance::Problem, .text = PBOX_WARNING_TEXT("Test", id)};
+}
+
+std::vector<std::string> warningIds(const Pbox::GuestState &state)
+{
+    std::vector<std::string> ids;
+    for (const auto &shown : state.warnings)
+    {
+        ids.push_back(shown.id);
+    }
+    return ids;
+}
+
+bool warns(const Pbox::GuestState &state, std::string_view id)
+{
+    return std::ranges::contains(state.warnings, id, &Pbox::GuestWarning::id);
+}
+} // namespace
+
+TEST_CASE("the printer warns only while a session prints", "[box][warnings]")
+{
+    ControllerRig rig{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"current_event": "fest"})");
+        writeText(
+            root / "events" / "fest" / "event.json",
+            R"({"sessions": [{"id": "a", "name": "A", "print": "off"}, {"id": "b", "name": "B", "print": "off"}]})");
+    }};
+    const Screen screen{rig};
+    auto &printer = *rig.fakes.built.back().printer;
+    REQUIRE_FALSE(printer.hasWarningChannel());
+
+    auto event = rig.controller.snapshot().event;
+    event.sessions.back().print = Pbox::PrintMode::OnRequest;
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    REQUIRE(printer.hasWarningChannel());
+    printer.setWarnings({warning("cups.no-paper")});
+    rig.settle();
+    REQUIRE(warningIds(screen.last()) == std::vector<std::string>{"cups.no-paper"});
+
+    // The warning goes as soon as the settings are saved, without waiting for the printer.
+    event.sessions.back().print = Pbox::PrintMode::Off;
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    REQUIRE_FALSE(printer.hasWarningChannel());
+    REQUIRE(screen.last().warnings.empty());
+}
+
+TEST_CASE("an event edit keeps one channel per device", "[box][warnings]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    rig.fakes.built.back().printer->setWarnings({warning("cups.no-paper")});
+    rig.settle();
+    REQUIRE(warningIds(screen.last()) == std::vector<std::string>{"cups.no-paper"});
+    const auto before = screen.states.size();
+
+    auto event = rig.controller.snapshot().event;
+    event.countdown = 5s;
+    REQUIRE(rig.apply(rig.controller.applyEvent(event)).empty());
+    // The printer got its own channel back, so the warning never left nor showed twice.
+    for (const auto &state : screen.states | std::views::drop(before))
+    {
+        REQUIRE(warningIds(state) == std::vector<std::string>{"cups.no-paper"});
+    }
+    REQUIRE(rig.fakes.built.back().printer->hasWarningChannel());
+}
+
+TEST_CASE("warnings stay while the devices are replaced", "[box][warnings][swap]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    rig.fakes.built.back().storage->setWarnings({warning("old")});
+    rig.settle();
+    rig.fakes.storage_warnings = {warning("new")};
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+
+    const auto &states = screen.states;
+    const auto first_old = std::ranges::find_if(states, [](const auto &state) { return warns(state, "old"); });
+    const auto first_new = std::ranges::find_if(states, [](const auto &state) { return warns(state, "new"); });
+    REQUIRE(first_old != states.end());
+    REQUIRE(first_new != states.end());
+    REQUIRE(first_old < first_new);
+    REQUIRE(std::ranges::all_of(first_old, first_new, [](const auto &state) { return warns(state, "old"); }));
+    REQUIRE(warningIds(screen.last()) == std::vector<std::string>{"new"});
+    // The old storage gave its channel back before it stopped, so the new one took it over.
+    REQUIRE(rig.fakes.built.front().storage_shut_down);
+    REQUIRE_FALSE(rig.fakes.built.front().storage_held_channel_at_shutdown);
+}
+
+TEST_CASE("a printer that is gone takes its warnings along", "[box][warnings][swap]")
+{
+    ControllerRig rig;
+    const Screen screen{rig};
+    rig.fakes.built.back().printer->setWarnings({warning("cups.no-paper")});
+    rig.settle();
+    REQUIRE(warningIds(screen.last()) == std::vector<std::string>{"cups.no-paper"});
+    rig.fakes.with_printer = false;
+    REQUIRE(rig.apply(rig.controller.createEvent("Hochzeit", {})).empty());
+    REQUIRE(rig.fakes.built.back().printer == nullptr);
+    REQUIRE(screen.last().warnings.empty());
+}

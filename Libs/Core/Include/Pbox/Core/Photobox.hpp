@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -26,6 +25,7 @@
 #include "Printer.hpp"
 #include "Runtime.hpp"
 #include "Session.hpp"
+#include "WarningBoard.hpp"
 
 namespace Pbox
 {
@@ -50,8 +50,6 @@ struct PhotoboxConfig
     std::map<std::string, std::string> buzzers{};
     /// The Wi-Fi join code shown with a download, or empty without Wi-Fi.
     std::string wifi_join{};
-    /// Whether a session of the event prints, so the printer's warnings concern guests.
-    bool prints{false};
 };
 
 /// The devices that may change while the box runs, for example when the admin switches the event.
@@ -99,10 +97,9 @@ using PreviewObserver = std::move_only_function<void(Preview)>;
  * being kept, their pages and the lights run on them. Devices that
  * detachDevices() handed back may be shut down at once.
  *
- * The storage reports its free space into the box, and the printer and the
- * storage report their warnings. The box lets go of them on the core before
- * it hands them back and before its own scope empties, so a device that
- * outlives the box never calls into it.
+ * The storage reports its free space into the box. The box lets go of it on
+ * the core before it hands the storage back and before its own scope
+ * empties, so a storage that outlives the box never calls into it.
  */
 class Photobox
 {
@@ -179,6 +176,14 @@ class Photobox
     /// Every observer gets the current state right away and every change after it.
     void addObserver(StateObserver observer);
 
+    /**
+     * A channel whose warnings guests see, merged with every other channel's, most important first.
+     *
+     * The box does not know who holds it. Dropping it takes its warnings off
+     * the screen. Once the box shuts down, it does nothing. Safe from any thread.
+     */
+    WarningChannel openWarningChannel();
+
     /// Each preview reaches this observer before the state that refers to it.
     void setPreviewObserver(PreviewObserver observer);
 
@@ -192,26 +197,19 @@ class Photobox
     {
         stopping_ = true;
         scope_.request_stop();
+        // Closed before the wait, so no channel spawns into the scope afterwards.
+        warning_board_.close();
         // Spawned before the wait, so the scope only empties once the storage let go of the box.
-        unfollowDevicesOnCore();
+        unfollowSpaceOnCore();
         return scope_.on_empty() | stdexec::then([this]() noexcept { finishShutdown(); });
     }
 
   private:
     class SessionHost;
 
-    /// Where a warning comes from.
-    enum class WarningPlace : std::uint8_t
+    /// The set one channel published last.
+    struct ChannelWarnings
     {
-        Printer,
-        Storage,
-    };
-
-    /// The warnings one place reported last.
-    struct PlaceWarnings
-    {
-        /// Goes up on every follow and unfollow, so a report from an observer that was let go of is ignored.
-        std::uint64_t generation{0};
         std::vector<GuestWarning> warnings;
         /// When each id was first raised here, so the older one comes first within one importance.
         std::map<std::string, std::uint64_t> raised;
@@ -254,20 +252,13 @@ class Photobox
     void followSpace();
     /// Once this returns, the storage does not call into the box any more. On the core only.
     void unfollowSpace();
-    /// The observers only hop to the core, because they run on the devices' threads.
-    void followWarnings();
-    /// Once this returns, neither device calls into the box any more, and their reports on the way are ignored. On the
-    /// core only.
-    void unfollowWarnings();
-    /// Keeps the report unless it comes from an observer that was let go of, and publishes only on a change.
-    void takeWarnings(WarningPlace place, std::uint64_t generation, std::vector<GuestWarning> warnings);
-    /// Stores a place's set and remembers when each of its ids was first raised.
-    void keepWarnings(WarningPlace place, std::vector<GuestWarning> warnings);
+    /// Replaces a channel's set, or forgets the channel once it is gone, and publishes only on a change. On the core
+    /// only.
+    void takeWarnings(std::uint64_t channel, std::optional<std::vector<GuestWarning>> warnings);
     /// Puts the warnings guests should see into the state without publishing it. Returns whether they changed.
     bool mergeWarnings();
-    PlaceWarnings &warningsAt(WarningPlace place);
-    /// Runs unfollowSpace() and unfollowWarnings() on the core even after the scope was asked to stop.
-    void unfollowDevicesOnCore();
+    /// Runs unfollowSpace() on the core even after the scope was asked to stop.
+    void unfollowSpaceOnCore();
 
     Runtime runtime_;
     Camera &camera_;
@@ -280,8 +271,8 @@ class Photobox
     // Settings that arrived during a session. Only the newest one is kept.
     std::optional<PhotoboxConfig> pending_config_;
     GuestState state_;
-    // The printer's and the storage's last warnings. They stay while the devices change.
-    std::array<PlaceWarnings, 2> warnings_{};
+    // Each open channel's last set, by the channel's id.
+    std::map<std::uint64_t, ChannelWarnings> warnings_;
     // Counts up as warnings are raised, so they keep the order in which they came.
     std::uint64_t next_raise_{0};
     std::uint64_t next_capture_id_{1};
@@ -295,5 +286,7 @@ class Photobox
     PreviewObserver preview_observer_;
     std::atomic_bool shut_down_{false};
     exec::async_scope scope_;
+    // Its deliveries spawn into the scope, so it is destroyed first.
+    WarningBoard warning_board_;
 };
 } // namespace Pbox

@@ -39,11 +39,14 @@ target_sources(
                 Include/Pbox/Core/Session.hpp
                 Include/Pbox/Core/Stops.hpp
                 Include/Pbox/Core/StorageTarget.hpp
+                Include/Pbox/Core/WarningBoard.hpp
+                Include/Pbox/Core/WarningSource.hpp
     PRIVATE
         Source/AsioExecutor.cpp
         Source/Lights.cpp
         Source/Photobox.cpp
         Source/QrCode.cpp
+        Source/WarningBoard.cpp
 )
 target_link_libraries(
     PhotoboxCore
@@ -63,5 +66,6 @@ photobox_add_tests(
         Tests/QrCode.test.cpp
         Tests/Scheduler.test.cpp
         Tests/Stops.test.cpp
+        Tests/WarningBoard.test.cpp
     LIBS Photobox::Core Photobox::TestSupport
 )

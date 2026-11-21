@@ -19,6 +19,8 @@ struct PreparedEvent
     PhotoboxConfig config;
     /// Sessions named here are left out of the config. The other sessions still work.
     std::vector<SettingsProblem> problems;
+    /// Whether a session of the event prints, so the printer's warnings concern guests.
+    bool prints{false};
 };
 
 /**

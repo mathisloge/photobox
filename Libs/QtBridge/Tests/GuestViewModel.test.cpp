@@ -51,6 +51,8 @@ struct Fixture
 
     Fixture()
     {
+        // In the app the box layer decides who holds a channel. Here the storage holds one for the whole test.
+        storage.useWarningChannel(photobox.openWarningChannel());
         settle();
     }
 

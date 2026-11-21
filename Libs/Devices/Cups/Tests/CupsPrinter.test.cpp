@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -19,6 +20,7 @@
 #include <thread>
 #include <vector>
 #include <Pbox/Core/AsioExecutor.hpp>
+#include <Pbox/Core/WarningBoard.hpp>
 #include <Pbox/Devices/Cups/CupsPrinter.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -88,6 +90,44 @@ bool within(std::chrono::milliseconds limit, Condition condition)
     }
     return true;
 }
+
+// What a test board heard. The printer delivers from its own thread.
+struct Heard
+{
+    struct Delivered
+    {
+        std::uint64_t channel;
+        std::optional<std::vector<Pbox::GuestWarning>> warnings;
+    };
+
+    std::vector<Delivered> all() const
+    {
+        const std::scoped_lock lock{mutex};
+        return delivered;
+    }
+
+    // The ids of the newest set, or none once it was taken back.
+    std::vector<std::string> lastIds() const
+    {
+        const std::scoped_lock lock{mutex};
+        std::vector<std::string> ids;
+        if (not delivered.empty() and delivered.back().warnings.has_value())
+        {
+            for (const auto &warning : *delivered.back().warnings)
+            {
+                ids.push_back(warning.id);
+            }
+        }
+        return ids;
+    }
+
+    mutable std::mutex mutex;
+    std::vector<Delivered> delivered;
+    Pbox::WarningBoard board{[this](std::uint64_t channel, std::optional<std::vector<Pbox::GuestWarning>> warnings) {
+        const std::scoped_lock lock{mutex};
+        delivered.push_back({.channel = channel, .warnings = std::move(warnings)});
+    }};
+};
 } // namespace
 
 TEST_CASE("a job reaches the printer with its copies", "[cups][printer]")
@@ -129,31 +169,72 @@ TEST_CASE("health follows the printer", "[cups][printer]")
     REQUIRE(within(2s, [&] { return health == DeviceHealth::Error; }));
 }
 
-TEST_CASE("a printer that goes away warns guests", "[cups][printer]")
+TEST_CASE("a printer that goes away warns guests", "[cups][printer][warnings]")
 {
     std::optional<Pbox::Testing::IppEvePrinter> ipp{std::in_place};
     PrinterRig rig{{.destination = ipp->uri(), .health_interval = 100ms}};
     std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
-    std::mutex mutex;
-    std::vector<Pbox::GuestWarning> warnings;
     rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
-    rig.printer.setWarningObserver([&](std::vector<Pbox::GuestWarning> now) {
-        const std::scoped_lock lock{mutex};
-        warnings = std::move(now);
-    });
-    const auto ids = [&] {
-        const std::scoped_lock lock{mutex};
-        std::vector<std::string> result;
-        for (const auto &warning : warnings)
-        {
-            result.push_back(warning.id);
-        }
-        return result;
-    };
+    Heard heard;
+    rig.printer.useWarningChannel(heard.board.open());
     REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
-    REQUIRE(ids().empty());
+    REQUIRE(heard.lastIds().empty());
     ipp.reset();
-    REQUIRE(within(2s, [&] { return ids() == std::vector<std::string>{"cups.problem"}; }));
+    REQUIRE(within(2s, [&] { return heard.lastIds() == std::vector<std::string>{"cups.problem"}; }));
+}
+
+TEST_CASE("a new warning channel hears the set at once", "[cups][printer][warnings]")
+{
+    const Pbox::Testing::IppEvePrinter ipp;
+    PrinterRig rig{{.destination = ipp.uri(), .health_interval = 100ms}};
+    std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
+    rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
+    REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
+    Heard heard;
+    rig.printer.useWarningChannel(heard.board.open());
+    const auto delivered = heard.all();
+    REQUIRE(delivered.size() == 1);
+    REQUIRE(delivered.front().warnings == std::vector<Pbox::GuestWarning>{});
+}
+
+TEST_CASE("a closed channel hears nothing", "[cups][printer][warnings]")
+{
+    std::optional<Pbox::Testing::IppEvePrinter> ipp{std::in_place};
+    PrinterRig rig{{.destination = ipp->uri(), .health_interval = 100ms}};
+    std::atomic<DeviceHealth> health{DeviceHealth::Connecting};
+    rig.printer.setHealthObserver([&](DeviceHealth now) { health = now; });
+    Heard heard;
+    rig.printer.useWarningChannel(heard.board.open());
+    REQUIRE(within(2s, [&] { return health == DeviceHealth::Ok; }));
+    // Taken back and dropped at once, so the printer holds a closed channel now.
+    rig.printer.useWarningChannel({});
+    const auto before = heard.all().size();
+    ipp.reset();
+    REQUIRE(within(2s, [&] { return health == DeviceHealth::Error; }));
+    // A few more checks, more than the two a warning needs.
+    std::this_thread::sleep_for(500ms);
+    REQUIRE(heard.all().size() == before);
+}
+
+TEST_CASE("handing over a channel returns the old one", "[cups][printer][warnings]")
+{
+    std::optional<Pbox::Testing::IppEvePrinter> ipp{std::in_place};
+    PrinterRig rig{{.destination = ipp->uri(), .health_interval = 100ms}};
+    Heard heard;
+    REQUIRE_FALSE(rig.printer.useWarningChannel(heard.board.open()).open());
+    const auto first = heard.all().front().channel;
+    ipp.reset();
+    REQUIRE(within(2s, [&] { return heard.lastIds() == std::vector<std::string>{"cups.problem"}; }));
+    auto old = rig.printer.useWarningChannel(heard.board.open());
+    REQUIRE(old.open());
+    // The new channel heard the set at once.
+    const auto handed = heard.all().back();
+    REQUIRE(handed.channel != first);
+    REQUIRE(handed.warnings.has_value());
+    REQUIRE(handed.warnings->size() == 1);
+    old = Pbox::WarningChannel{};
+    REQUIRE(heard.all().back().channel == first);
+    REQUIRE_FALSE(heard.all().back().warnings.has_value());
 }
 
 // A queue name goes through the CUPS scheduler, so without one the printer is not set up.

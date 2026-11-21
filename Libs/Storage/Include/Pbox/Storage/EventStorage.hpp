@@ -109,9 +109,14 @@ class EventStorage final : public PhotoStorage
     /// The observer is called under the lock this takes, so it must only hand the news on and never block.
     void setSpaceObserver(SpaceObserver observer) override;
 
-    /// Raises storage.saves-failing, or else storage.low-space. The observer is called under a lock, so it must only
-    /// hand the news on and never block.
-    void setWarningObserver(WarningObserver observer) override;
+    /**
+     * Raises storage.saves-failing, or else storage.low-space.
+     *
+     * Before its first measurement it publishes nothing into a new channel, so
+     * a warning the channel shows stays until the storage knows better. It
+     * publishes under a lock, so a delivery must only hand the news on.
+     */
+    WarningChannel useWarningChannel(WarningChannel channel) override;
 
   private:
     friend struct Detail::PendingKeep;
@@ -149,7 +154,7 @@ class EventStorage final : public PhotoStorage
     void updateBacklog();
     /// Tells the space observer when the free space in steps of kFreeSpaceStep or savesFailing() changed.
     void measureSpace();
-    /// Replaces the warning set and tells the warning observer when it changed.
+    /// Replaces the warning set and publishes it when it changed.
     void updateWarnings(std::optional<std::uint64_t> measured);
     stdexec::task<void> watchSpace();
 
@@ -178,10 +183,12 @@ class EventStorage final : public PhotoStorage
     // The observer is called under this lock, so once a new observer is set the old one is not running any more.
     std::mutex space_observer_mutex_;
     SpaceObserver space_observer_;
-    // The set and its observer share this lock, so a new observer gets the set at once and never a stale one.
+    // The set and its channel share this lock, so a new channel gets the set at once and one taken back never hears a
+    // later set.
     std::mutex warning_mutex_;
-    std::vector<GuestWarning> warnings_;
-    WarningObserver warning_observer_;
+    // Nothing until the first measurement.
+    std::optional<std::vector<GuestWarning>> warnings_;
+    WarningChannel warning_channel_;
     exec::async_scope scope_;
 };
 } // namespace Pbox

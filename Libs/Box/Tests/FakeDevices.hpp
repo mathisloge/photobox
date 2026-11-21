@@ -34,15 +34,22 @@ namespace Pbox::Testing
 /// Hands out test devices instead of real ones, and remembers where each set was built.
 struct FakeDevices
 {
+    class RecordingStorage;
+
     struct Built
     {
         std::filesystem::path event_folder;
         std::string event_id;
         std::filesystem::path data_folder;
+        /// Null when the set was built without a printer.
         TestPrinter *printer{nullptr};
+        /// Only valid while this set is live, because a replaced set's storage is destroyed with it.
+        RecordingStorage *storage{nullptr};
         TestShare *share{nullptr};
         std::vector<TestBuzzer *> buzzers{};
         bool storage_shut_down{false};
+        /// Kept here, because the storage itself is gone once its set was replaced.
+        bool storage_held_channel_at_shutdown{false};
     };
 
     /// A storage that says when it was shut down, and whether another one ran on its folder at the same time.
@@ -57,6 +64,7 @@ struct FakeDevices
             {
                 fakes_.overlapped = true;
             }
+            inner_.setWarnings(fakes_.storage_warnings);
         }
         RecordingStorage(const RecordingStorage &) = delete;
         RecordingStorage &operator=(const RecordingStorage &) = delete;
@@ -80,6 +88,7 @@ struct FakeDevices
         ShutdownSender shutdown() override
         {
             built_.storage_shut_down = true;
+            built_.storage_held_channel_at_shutdown = inner_.hasWarningChannel();
             return inner_.shutdown();
         }
 
@@ -91,6 +100,22 @@ struct FakeDevices
         bool savesFailing() const override
         {
             return fakes_.saves_failing;
+        }
+
+        WarningChannel useWarningChannel(WarningChannel channel) override
+        {
+            return inner_.useWarningChannel(std::move(channel));
+        }
+
+        /// What the storage warns about from now on. Its channel hears of it at once.
+        void setWarnings(std::vector<GuestWarning> warnings)
+        {
+            inner_.setWarnings(std::move(warnings));
+        }
+
+        bool hasWarningChannel() const
+        {
+            return inner_.hasWarningChannel();
         }
 
       private:
@@ -108,12 +133,17 @@ struct FakeDevices
         auto &record = built.emplace_back(Built{
             .event_folder = context.event_folder, .event_id = context.event_id, .data_folder = context.data_folder});
         BuiltDevices devices;
-        auto printer = std::make_unique<TestPrinter>();
+        if (with_printer)
+        {
+            auto printer = std::make_unique<TestPrinter>();
+            record.printer = printer.get();
+            devices.printer = std::move(printer);
+        }
+        auto storage = std::make_unique<RecordingStorage>(*this, record);
+        record.storage = storage.get();
+        devices.storage = std::move(storage);
         auto share = std::make_unique<TestShare>();
-        record.printer = printer.get();
         record.share = share.get();
-        devices.printer = std::move(printer);
-        devices.storage = std::make_unique<RecordingStorage>(*this, record);
         devices.share = std::move(share);
         for (const auto &id : buzzer_ids)
         {
@@ -145,6 +175,10 @@ struct FakeDevices
     std::vector<PrinterQueue> queues;
     /// Makes the next sets of devices fail to build.
     bool build_fails{false};
+    /// Whether the next sets have a printer.
+    bool with_printer{true};
+    /// What the next sets' storages warn about from the start.
+    std::vector<GuestWarning> storage_warnings;
     /// Makes the printer list fail, as when CUPS breaks off.
     bool printers_fail{false};
     std::map<std::string, std::vector<PaperSize>> paper;

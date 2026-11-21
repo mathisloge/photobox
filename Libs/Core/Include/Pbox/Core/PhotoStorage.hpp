@@ -15,7 +15,7 @@
 #include <exec/any_sender_of.hpp>
 #include <stdexec/execution.hpp>
 #include "DeviceSenders.hpp"
-#include "GuestWarning.hpp"
+#include "WarningSource.hpp"
 
 namespace Pbox
 {

@@ -13,6 +13,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <Pbox/Core/WarningBoard.hpp>
 #include <Pbox/Storage/EventStorage.hpp>
 #include <Pbox/Testing/Drive.hpp>
 #include <Pbox/Testing/ManualExecutor.hpp>
@@ -67,11 +68,23 @@ Pbox::EventStorageOptions inFolder(const std::filesystem::path &event_folder, Pb
 // An event storage with the targets "a" and "b", run on a manual storage thread.
 struct Rig
 {
+    /// Whether the storage opens and measures before the test goes on, or only once the test runs its thread.
+    enum class Opening : std::uint8_t
+    {
+        Now,
+        Later,
+    };
+
     /// The folder and the event id are set here, so the options only carry what a test changes.
-    explicit Rig(const std::filesystem::path &event_folder, Pbox::EventStorageOptions options = {})
+    explicit Rig(const std::filesystem::path &event_folder,
+                 Pbox::EventStorageOptions options = {},
+                 Opening opening = Opening::Now)
         : storage{Pbox::ExecutorScheduler{thread}, inFolder(event_folder, std::move(options)), targets()}
     {
-        thread.runReady();
+        if (opening == Opening::Now)
+        {
+            thread.runReady();
+        }
     }
     Rig(const Rig &) = delete;
     Rig &operator=(const Rig &) = delete;
@@ -760,19 +773,46 @@ TEST_CASE("the default measures the folder's file system", "[storage][space]")
     REQUIRE_FALSE(options.measure_space(folder.event / "missing").has_value());
 }
 
+namespace
+{
+// What a test board heard. The storage delivers on the test's thread, because its thread is a manual one.
+struct Heard
+{
+    struct Delivered
+    {
+        std::uint64_t channel;
+        std::optional<std::vector<Pbox::GuestWarning>> warnings;
+    };
+
+    // The newest set. It fails the test when nothing was heard or the last word was a take-back.
+    const std::vector<Pbox::GuestWarning> &last() const
+    {
+        REQUIRE_FALSE(delivered.empty());
+        REQUIRE(delivered.back().warnings.has_value());
+        return *delivered.back().warnings;
+    }
+
+    std::vector<Delivered> delivered;
+    Pbox::WarningBoard board{[this](std::uint64_t channel, std::optional<std::vector<Pbox::GuestWarning>> warnings) {
+        delivered.push_back({.channel = channel, .warnings = std::move(warnings)});
+    }};
+};
+} // namespace
+
 TEST_CASE("low space raises a notice with the free space", "[storage][warnings]")
 {
     const Folder folder;
     FakeSpace space;
     space.bytes = 1'450'000'000;
     Rig rig{folder.event, space.options()};
-    std::vector<Pbox::GuestWarning> heard;
-    rig.storage.setWarningObserver([&heard](std::vector<Pbox::GuestWarning> set) { heard = std::move(set); });
-    REQUIRE(heard.size() == 1);
-    REQUIRE(heard.front().id == "storage.low-space");
-    REQUIRE(heard.front().importance == Pbox::WarningImportance::Notice);
-    REQUIRE(heard.front().text.context == "EventStorage");
-    REQUIRE(heard.front().text.values == std::vector<Pbox::WarningValue>{1.4});
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    const auto &heard_set = heard.last();
+    REQUIRE(heard_set.size() == 1);
+    REQUIRE(heard_set.front().id == "storage.low-space");
+    REQUIRE(heard_set.front().importance == Pbox::WarningImportance::Notice);
+    REQUIRE(heard_set.front().text.context == "EventStorage");
+    REQUIRE(heard_set.front().text.values == std::vector<Pbox::WarningValue>{1.4});
 }
 
 TEST_CASE("failing saves raise only their warning", "[storage][warnings]")
@@ -783,12 +823,12 @@ TEST_CASE("failing saves raise only their warning", "[storage][warnings]")
     FakeSpace space;
     space.bytes = 1'000'000'000;
     Rig rig{folder.event, space.options()};
-    std::vector<Pbox::GuestWarning> heard;
-    rig.storage.setWarningObserver([&heard](std::vector<Pbox::GuestWarning> set) { heard = std::move(set); });
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
     rig.keep("photo");
-    REQUIRE(heard.size() == 1);
-    REQUIRE(heard.front().id == "storage.saves-failing");
-    REQUIRE(heard.front().importance == Pbox::WarningImportance::Critical);
+    REQUIRE(heard.last().size() == 1);
+    REQUIRE(heard.last().front().id == "storage.saves-failing");
+    REQUIRE(heard.last().front().importance == Pbox::WarningImportance::Critical);
 }
 
 TEST_CASE("unknown space alone raises nothing", "[storage][warnings]")
@@ -797,11 +837,11 @@ TEST_CASE("unknown space alone raises nothing", "[storage][warnings]")
     FakeSpace space;
     space.bytes = std::nullopt;
     Rig rig{folder.event, space.options()};
-    std::vector<Pbox::GuestWarning> heard;
-    rig.storage.setWarningObserver([&heard](std::vector<Pbox::GuestWarning> set) { heard = std::move(set); });
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
     rig.keep("photo");
     REQUIRE_FALSE(rig.storage.savesFailing());
-    REQUIRE(heard.empty());
+    REQUIRE(heard.last().empty());
 }
 
 TEST_CASE("the set is told only when it changes", "[storage][warnings]")
@@ -810,34 +850,69 @@ TEST_CASE("the set is told only when it changes", "[storage][warnings]")
     FakeSpace space;
     space.bytes = 1'500'000'000;
     Rig rig{folder.event, space.options()};
-    int calls{0};
-    rig.storage.setWarningObserver([&calls](std::vector<Pbox::GuestWarning>) { ++calls; });
-    REQUIRE(calls == 1);
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    REQUIRE(heard.delivered.size() == 1);
     space.bytes = 1'500'000'123;
     rig.keep("photo");
-    REQUIRE(calls == 1);
+    REQUIRE(heard.delivered.size() == 1);
 }
 
-TEST_CASE("a new warning observer hears the set at once", "[storage][warnings]")
+TEST_CASE("a new warning channel hears the set at once", "[storage][warnings]")
 {
     const Folder folder;
     FakeSpace space;
     space.bytes = 1'500'000'000;
     Rig rig{folder.event, space.options()};
-    std::size_t size{0};
-    rig.storage.setWarningObserver([&size](std::vector<Pbox::GuestWarning> set) { size = set.size(); });
-    REQUIRE(size == 1);
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    REQUIRE(heard.delivered.size() == 1);
+    REQUIRE(heard.last().size() == 1);
 }
 
-TEST_CASE("a cleared warning observer is not called", "[storage][warnings]")
+TEST_CASE("a closed channel hears nothing", "[storage][warnings]")
 {
     const Folder folder;
     FakeSpace space;
     Rig rig{folder.event, space.options()};
-    int calls{0};
-    rig.storage.setWarningObserver([&calls](std::vector<Pbox::GuestWarning>) { ++calls; });
-    rig.storage.setWarningObserver({});
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    // Taken back and dropped at once, so the storage holds a closed channel now.
+    rig.storage.useWarningChannel({});
+    REQUIRE(heard.delivered.size() == 2);
     space.bytes = 1'000'000'000;
     rig.keep("photo");
-    REQUIRE(calls == 1);
+    REQUIRE(heard.delivered.size() == 2);
+}
+
+TEST_CASE("handing over a channel returns the old one", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    space.bytes = 1'500'000'000;
+    Rig rig{folder.event, space.options()};
+    Heard heard;
+    REQUIRE_FALSE(rig.storage.useWarningChannel(heard.board.open()).open());
+    const auto first = heard.delivered.back().channel;
+    auto old = rig.storage.useWarningChannel(heard.board.open());
+    REQUIRE(old.open());
+    REQUIRE(heard.delivered.back().channel != first);
+    REQUIRE(heard.last().size() == 1);
+    old = Pbox::WarningChannel{};
+    REQUIRE(heard.delivered.back().channel == first);
+    REQUIRE_FALSE(heard.delivered.back().warnings.has_value());
+}
+
+TEST_CASE("a storage that has not measured yet leaves the inherited warning", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options(), Rig::Opening::Later};
+    Heard heard;
+    rig.storage.useWarningChannel(heard.board.open());
+    REQUIRE(heard.delivered.empty());
+    // The first measurement finds enough space, so the channel is cleared.
+    rig.thread.runReady();
+    REQUIRE(heard.delivered.size() == 1);
+    REQUIRE(heard.last().empty());
 }

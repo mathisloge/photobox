@@ -100,27 +100,21 @@ void TestPrinter::setHealth(DeviceHealth health)
     }
 }
 
-void TestPrinter::setWarningObserver(WarningObserver observer)
+WarningChannel TestPrinter::useWarningChannel(WarningChannel channel)
 {
-    warning_observer_ = std::move(observer);
-    if (warning_observer_)
-    {
-        warning_observer_(warnings_);
-    }
+    channel.publish(warnings_);
+    return std::exchange(warning_channel_, std::move(channel));
 }
 
 void TestPrinter::setWarnings(std::vector<GuestWarning> warnings)
 {
     warnings_ = std::move(warnings);
-    if (warning_observer_)
-    {
-        warning_observer_(warnings_);
-    }
+    warning_channel_.publish(warnings_);
 }
 
-bool TestPrinter::hasWarningObserver() const
+bool TestPrinter::hasWarningChannel() const
 {
-    return static_cast<bool>(warning_observer_);
+    return warning_channel_.open();
 }
 
 ShutdownSender TestPrinter::shutdown()

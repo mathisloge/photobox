@@ -4,7 +4,6 @@
 
 #pragma once
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <variant>
@@ -51,31 +50,6 @@ struct GuestWarning
     WarningImportance importance{WarningImportance::Problem};
     WarningText text;
     bool operator==(const GuestWarning &) const = default;
-};
-
-/// Gets the source's whole current set. Called on any thread.
-using WarningObserver = std::move_only_function<void(std::vector<GuestWarning>)>;
-
-/// A device that may ask guests to tell the staff about something.
-class WarningSource
-{
-  public:
-    /**
-     * Called once right away with the current set, then on every change, from any thread.
-     *
-     * An empty observer stops the calls. Once this returns, the old observer is not called again. The default has
-     * nothing to tell.
-     */
-    virtual void setWarningObserver(WarningObserver observer)
-    {
-        if (observer)
-        {
-            observer({});
-        }
-    }
-
-  protected:
-    ~WarningSource() = default;
 };
 } // namespace Pbox
 

@@ -39,7 +39,7 @@ class TestStorage final : public PhotoStorage
     bool savesFailing() const override;
     std::optional<std::uint64_t> freeBytes() const override;
     void setSpaceObserver(SpaceObserver observer) override;
-    void setWarningObserver(WarningObserver observer) override;
+    WarningChannel useWarningChannel(WarningChannel channel) override;
 
     /// The next keep waits until release().
     void holdNext();
@@ -53,10 +53,10 @@ class TestStorage final : public PhotoStorage
     void setFreeBytes(std::optional<std::uint64_t> free_bytes);
     /// Whether someone still listens to the free space, so a test can see that the box let go of it.
     bool hasSpaceObserver() const;
-    /// What the storage warns about from now on. The warning observer hears of it at once.
+    /// What the storage warns about from now on. Its channel hears of it at once.
     void setWarnings(std::vector<GuestWarning> warnings);
-    /// Whether someone still listens to the warnings, so a test can see that the box let go of them.
-    bool hasWarningObserver() const;
+    /// Whether it holds a channel, so a test can see who was given one.
+    bool hasWarningChannel() const;
 
     std::vector<PhotoName> kept;
     std::vector<std::vector<std::byte>> bytes;
@@ -76,7 +76,7 @@ class TestStorage final : public PhotoStorage
     Detail::HeldKeep *held_{nullptr};
     std::optional<std::uint64_t> free_bytes_;
     SpaceObserver space_observer_;
-    WarningObserver warning_observer_;
+    WarningChannel warning_channel_;
     std::vector<GuestWarning> warnings_;
 };
 } // namespace Pbox::Testing
