@@ -27,6 +27,17 @@ TestCase {
         }
         property var fieldProblems: ({})
         property QtObject box: QtObject {
+            property QtObject networkSection: QtObject {
+                property string label: "WLAN & Download"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
             property bool wifiEnabled: false
             property string wifiSsid: ""
             property string wifiPassword: ""
@@ -57,6 +68,13 @@ TestCase {
         stubAdmin.box.wifiEnabled = false;
         stubAdmin.box.downloadAddress = "";
         stubAdmin.fieldProblems = {};
+    }
+
+    function test_the_page_brings_its_section() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        compare(page.section, stubAdmin.box.networkSection);
+        compare(page.deviceKinds, [5]);
+        compare(page.claims, ["wifi", "phone_download"]);
     }
 
     function test_the_switch_shows_the_wifi_fields() {

@@ -76,6 +76,45 @@ QtObject {
                 changed = false;
             }
         }
+        property QtObject storageSection: QtObject {
+            property string label: "Speicher"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
+        property QtObject networkSection: QtObject {
+            property string label: "WLAN & Download"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: true
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
+        property QtObject boxSection: QtObject {
+            property string label: "Box"
+            property bool changed: false
+            property bool busy: stub.busy
+            property bool waitsForGuests: false
+            property var changedFields: []
+            property var problems: []
+            property var fieldProblems: ({})
+            function apply() {}
+            function discard() {
+                changed = false;
+            }
+        }
         function refreshAddresses() {}
         function refreshPrinters() {}
         function choosePaper(media) {}

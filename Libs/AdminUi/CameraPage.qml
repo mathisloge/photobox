@@ -21,7 +21,7 @@ AdminPage {
     group: qsTr("Am Abend")
     deviceKinds: [0]
     // Keeping the photos still lives here, until the Box page takes it.
-    claims: ["camera", "keep_photos_on_camera"]
+    claims: ["camera"]
     scrolls: false
     // The settings may differ from last time, such as after the camera was swapped.
     onVisibleChanged: {
@@ -65,12 +65,6 @@ AdminPage {
                 objectName: "refreshCamera"
                 text: qsTr("Aktualisieren")
                 onClicked: page.camera.refresh()
-            }
-            Switch {
-                objectName: "keepPhotosOnCamera"
-                text: qsTr("Fotos auf der Kamera behalten")
-                checked: page.admin.box.keepPhotosOnCamera
-                onToggled: page.admin.box.keepPhotosOnCamera = checked
             }
             FieldProblem {
                 objectName: "keepingFails"

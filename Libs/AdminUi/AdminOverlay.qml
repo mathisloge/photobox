@@ -211,6 +211,11 @@ Popup {
                             admin: overlay.admin
                             menu: overlay
                         }
+                        BoxPage {
+                            objectName: "boxPage"
+                            admin: overlay.admin
+                            menu: overlay
+                        }
                     }
                     // A page without a section of its own still saves through the menu's one pair of buttons.
                     RowLayout {

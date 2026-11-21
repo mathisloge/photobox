@@ -16,6 +16,7 @@ AdminPage {
 
     title: qsTr("WLAN & Download")
     group: qsTr("Vorbereitung")
+    section: page.box.networkSection
     deviceKinds: [5]
     claims: ["wifi", "phone_download"]
     // Cables and networks change while the box runs, so the list is read whenever the page shows.
@@ -24,11 +25,20 @@ AdminPage {
             page.box.refreshAddresses();
     }
 
-    Switch {
-        objectName: "wifiEnabled"
-        text: qsTr("WLAN-Code zeigen")
-        checked: page.box.wifiEnabled
-        onToggled: page.box.wifiEnabled = checked
+    RowLayout {
+        spacing: 16
+
+        FieldLabel {
+            objectName: "wifiLabel"
+            text: qsTr("WLAN-Code zeigen")
+            changed: page.isChanged("wifi")
+        }
+        Switch {
+            objectName: "wifiEnabled"
+            checked: page.box.wifiEnabled
+            onToggled: page.box.wifiEnabled = checked
+            Accessible.name: qsTr("WLAN-Code zeigen")
+        }
     }
     ColumnLayout {
         objectName: "wifiFields"
@@ -36,8 +46,9 @@ AdminPage {
         visible: page.box.wifiEnabled
         spacing: 8
 
-        Label {
+        FieldLabel {
             text: qsTr("Name des WLANs")
+            changed: page.isChanged("wifi.ssid")
         }
         TextField {
             objectName: "wifiSsid"
@@ -49,8 +60,9 @@ AdminPage {
             Layout.fillWidth: true
             text: page.problem("wifi.ssid")
         }
-        Label {
+        FieldLabel {
             text: qsTr("Passwort, leer für ein offenes WLAN")
+            changed: page.isChanged("wifi.password")
         }
         // Guests see it in the join code anyway, so it is shown as typed.
         TextField {
@@ -69,11 +81,20 @@ AdminPage {
         Layout.fillWidth: true
     }
 
-    Switch {
-        objectName: "downloadEnabled"
-        text: qsTr("Download-Code zeigen")
-        checked: page.box.downloadEnabled
-        onToggled: page.box.downloadEnabled = checked
+    RowLayout {
+        spacing: 16
+
+        FieldLabel {
+            objectName: "downloadLabel"
+            text: qsTr("Download-Code zeigen")
+            changed: page.isChanged("phone_download")
+        }
+        Switch {
+            objectName: "downloadEnabled"
+            checked: page.box.downloadEnabled
+            onToggled: page.box.downloadEnabled = checked
+            Accessible.name: qsTr("Download-Code zeigen")
+        }
     }
     ColumnLayout {
         objectName: "downloadFields"
@@ -81,8 +102,9 @@ AdminPage {
         visible: page.box.downloadEnabled
         spacing: 8
 
-        Label {
+        FieldLabel {
             text: qsTr("Adresse, die die Handys öffnen")
+            changed: page.isChanged("phone_download.address")
         }
         TextField {
             objectName: "downloadAddress"
@@ -118,8 +140,9 @@ AdminPage {
             wrapMode: Text.Wrap
             text: qsTr("Keine Netzwerkadresse gefunden. Die Adresse lässt sich auch eintippen.")
         }
-        Label {
+        FieldLabel {
             text: qsTr("Port, auf dem die Box lauscht")
+            changed: page.isChanged("phone_download.port")
         }
         // A port is a number, not an amount, so it shows without the locale's thousands separator.
         SpinBox {

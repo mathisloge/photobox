@@ -16,6 +16,7 @@ AdminPage {
 
     title: qsTr("Speicher")
     group: qsTr("Am Abend")
+    section: page.admin.box.storageSection
     // The storage targets and the event's own folder.
     deviceKinds: [2, 6]
     claims: ["storage"]
@@ -47,6 +48,7 @@ AdminPage {
             delegate: StorageTargetRow {
                 Layout.fillWidth: true
                 admin: page.admin
+                changedFields: page.section.changedFields
                 onRemoveAsked: (row, saved) => {
                     // Only a saved target can have photos waiting.
                     if (saved) {

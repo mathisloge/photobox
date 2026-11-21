@@ -14,6 +14,7 @@ qt_add_qml_module(
         AdminOverlay.qml
         AdminPage.qml
         AdminRail.qml
+        BoxPage.qml
         BuzzerPicks.qml
         CameraPage.qml
         CameraSettingRow.qml

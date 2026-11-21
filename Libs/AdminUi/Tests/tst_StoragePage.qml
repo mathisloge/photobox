@@ -37,6 +37,17 @@ TestCase {
             property var errorKinds: []
         }
         property QtObject box: QtObject {
+            property QtObject storageSection: QtObject {
+                property string label: "Speicher"
+                property bool changed: false
+                property bool busy: false
+                property bool waitsForGuests: true
+                property var changedFields: []
+                property var problems: []
+                property var fieldProblems: ({})
+                function apply() {}
+                function discard() {}
+            }
             property ListModel storage: ListModel {
                 property int resent: -1
                 function add() {
@@ -76,6 +87,13 @@ TestCase {
         const child = findChild(list.itemAt(row), name);
         verify(!!child, "Object exists");
         return child;
+    }
+
+    function test_the_page_brings_its_section() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        compare(page.section, stubAdmin.box.storageSection);
+        compare(page.deviceKinds, [2, 6]);
+        compare(page.claims, ["storage"]);
     }
 
     function test_the_password_field_hides_what_it_holds() {

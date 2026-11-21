@@ -8,12 +8,14 @@
 #include <filesystem>
 #include <Pbox/Ui/AdminSection.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
+#include <Pbox/Ui/StorageTargetModel.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "AdminRig.hpp"
 
 using namespace std::chrono_literals;
 using Pbox::Testing::AdminRig;
 using Pbox::Ui::AdminSection;
+using Pbox::Ui::StorageTargetModel;
 
 namespace
 {
@@ -36,6 +38,17 @@ void editPrinter(AdminRig &f)
 {
     f.admin.box()->setPrinterEnabled(true);
     f.admin.box()->setPrinterDestination(QStringLiteral("selphy"));
+}
+
+// A new target with an address that validates.
+void addTarget(AdminRig &f, const QString &url)
+{
+    auto &storage = *f.admin.box()->storage();
+    storage.add();
+    const auto row = storage.index(storage.rowCount() - 1);
+    REQUIRE(storage.setData(row, url, StorageTargetModel::UrlRole));
+    REQUIRE(storage.setData(row, QStringLiteral("anna"), StorageTargetModel::UserRole));
+    REQUIRE(storage.setData(row, QStringLiteral("secret"), StorageTargetModel::PasswordRole));
 }
 } // namespace
 
@@ -153,4 +166,106 @@ TEST_CASE("the lock clears the last change's problems", "[admin][section]")
     REQUIRE(namesField(f.admin.problems(), QStringLiteral("admin_pin")));
     f.admin.lock();
     REQUIRE_FALSE(namesField(f.admin.problems(), QStringLiteral("admin_pin")));
+}
+
+TEST_CASE("a storage save writes only the targets", "[admin][section]")
+{
+    AdminRig f;
+    addTarget(f, QStringLiteral("https://cloud.example.org/dav"));
+    f.admin.box()->setWifiEnabled(true);
+    f.admin.box()->setWifiSsid(QStringLiteral("Edited"));
+    f.admin.box()->storageSection()->apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE(saved.box.storage.size() == 1);
+    REQUIRE_FALSE(saved.box.wifi.has_value());
+    REQUIRE(f.admin.box()->wifiEnabled());
+    REQUIRE(f.admin.box()->wifiSsid() == QStringLiteral("Edited"));
+    REQUIRE(f.admin.box()->networkSection()->changed());
+    REQUIRE_FALSE(f.admin.box()->storageSection()->changed());
+}
+
+TEST_CASE("a network save writes only Wi-Fi and the download", "[admin][section]")
+{
+    AdminRig f;
+    addTarget(f, QStringLiteral("https://cloud.example.org/dav"));
+    f.admin.box()->setWifiEnabled(true);
+    f.admin.box()->setWifiSsid(QStringLiteral("Photobox"));
+    f.admin.box()->setDownloadEnabled(true);
+    f.admin.box()->setDownloadAddress(QStringLiteral("http://192.168.4.1:8080"));
+    f.admin.box()->networkSection()->apply();
+    f.settle();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE(saved.box.wifi.has_value());
+    REQUIRE(saved.box.phone_download.has_value());
+    REQUIRE(saved.box.storage.empty());
+    REQUIRE(f.admin.box()->storage()->rowCount() == 1);
+    REQUIRE(f.admin.box()->storageSection()->changed());
+    REQUIRE_FALSE(f.admin.box()->networkSection()->changed());
+}
+
+TEST_CASE("the Box page saves keeping photos without rebuilding the devices", "[admin][section]")
+{
+    AdminRig f;
+    const auto built = f.rig.fakes.built.size();
+    f.admin.box()->setKeepPhotosOnCamera(true);
+    auto &section = *f.admin.box()->boxSection();
+    REQUIRE(section.changedFields().contains(QStringLiteral("keep_photos_on_camera")));
+    section.apply();
+    f.settle();
+    REQUIRE(f.rig.controller.snapshot().box.keep_photos_on_camera);
+    REQUIRE(f.rig.fakes.built.size() == built);
+    REQUIRE_FALSE(section.waitsForGuests());
+    REQUIRE_FALSE(section.changed());
+}
+
+TEST_CASE("a discard brings back the files' row problems", "[admin][section]")
+{
+    AdminRig f{[](const std::filesystem::path &root) {
+        Pbox::Testing::writeText(
+            root / "box.json",
+            R"({"storage": [{"id": "cloud", "webdav": {"url": "cloud.example.org", "user": "", "password": ""}}]})");
+    }};
+    const auto field = QStringLiteral("storage[0].webdav.url");
+    REQUIRE(namesField(f.admin.problems(), field));
+    // A box.json with mistakes runs on defaults, so there is no row to remove. A row added by hand shifts the rows too.
+    REQUIRE(f.admin.boxBroken());
+    f.admin.box()->storage()->add();
+    REQUIRE_FALSE(namesField(f.admin.problems(), field));
+    f.admin.box()->storageSection()->discard();
+    REQUIRE(namesField(f.admin.problems(), field));
+}
+
+TEST_CASE("a storage save's row problem goes when the rows shift", "[admin][section]")
+{
+    AdminRig f;
+    addTarget(f, QStringLiteral("https://cloud.example.org/dav"));
+    f.admin.box()->storage()->add();
+    auto &section = *f.admin.box()->storageSection();
+    section.apply();
+    f.settle();
+    REQUIRE(namesField(section.problems(), QStringLiteral("storage[1].webdav.url")));
+    f.admin.box()->storage()->remove(0);
+    REQUIRE(section.problems().isEmpty());
+}
+
+TEST_CASE("while one page's save waits, another page's save is refused", "[admin][section]")
+{
+    AdminRig f;
+    f.startGuestSession();
+    addTarget(f, QStringLiteral("https://cloud.example.org/dav"));
+    f.admin.box()->storageSection()->apply();
+    f.settle();
+    REQUIRE(f.admin.busy());
+    editPrinter(f);
+    auto &printer = *f.admin.box()->printerSection();
+    printer.apply();
+    REQUIRE(saysMessage(printer.problems(),
+                        QStringLiteral("another change is still being applied, try again once it is done")));
+    REQUIRE(printer.busy());
+    REQUIRE(f.admin.box()->storageSection()->busy());
+    f.finishGuestSession();
+    const auto saved = f.rig.controller.snapshot();
+    REQUIRE(saved.box.storage.size() == 1);
+    REQUIRE_FALSE(saved.box.printer.has_value());
 }

@@ -67,6 +67,12 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(QStringList buzzerIds READ buzzerIds NOTIFY buzzerIdsChanged FINAL)
     /// What the printer page saves and discards: printing on or off, the printer and its paper.
     Q_PROPERTY(Pbox::Ui::AdminSection *printerSection READ printerSection CONSTANT FINAL)
+    /// What the storage page saves and discards: the storage targets.
+    Q_PROPERTY(Pbox::Ui::AdminSection *storageSection READ storageSection CONSTANT FINAL)
+    /// What the Wi-Fi and download page saves and discards.
+    Q_PROPERTY(Pbox::Ui::AdminSection *networkSection READ networkSection CONSTANT FINAL)
+    /// What the Box page saves and discards: keeping the photos on the camera.
+    Q_PROPERTY(Pbox::Ui::AdminSection *boxSection READ boxSection CONSTANT FINAL)
 
   public:
     /**
@@ -109,6 +115,9 @@ class AdminBoxModel : public QObject
     StorageTargetModel *storage();
     QStringList buzzerIds() const;
     AdminSection *printerSection();
+    AdminSection *storageSection();
+    AdminSection *networkSection();
+    AdminSection *boxSection();
 
     /// Reads the box's addresses again, such as after a cable was plugged in.
     Q_INVOKABLE void refreshAddresses();
@@ -125,6 +134,12 @@ class AdminBoxModel : public QObject
     void reset(const BoxSettings &saved);
     /// Brings back the saved printer and leaves the rest of the draft alone.
     void resetPrinter(const BoxSettings &saved);
+    /// Brings back the saved storage targets and leaves the rest of the draft alone.
+    void resetStorage(const BoxSettings &saved);
+    /// Brings back the saved Wi-Fi and download and leaves the rest of the draft alone.
+    void resetNetwork(const BoxSettings &saved);
+    /// Brings back whether the camera keeps the photos and leaves the rest of the draft alone.
+    void resetKeepPhotos(const BoxSettings &saved);
     /// Whether anything but the PIN differs from what was saved. The PIN has its own way in.
     bool changed(const BoxSettings &saved) const;
     /// Takes the PIN that was just saved on its own, so the draft's other edits stay.
@@ -177,6 +192,9 @@ class AdminBoxModel : public QObject
     QString printer_problem_;
     // After the draft it reads.
     BoxPartSection printer_section_;
+    BoxPartSection storage_section_;
+    BoxPartSection network_section_;
+    BoxPartSection box_section_;
     // Last, so its flows end before anything they touch goes.
     GuiTasks tasks_;
 };

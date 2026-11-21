@@ -65,7 +65,7 @@ TestCase {
     }
 
     // The pages in the order the rail lists them.
-    readonly property var railOrder: ["statusPage", "cameraPage", "printerPage", "storagePage", "espHomePage", "eventPage", "sessionsPage", "wifiPage"]
+    readonly property var railOrder: ["statusPage", "cameraPage", "printerPage", "storagePage", "espHomePage", "eventPage", "sessionsPage", "wifiPage", "boxPage"]
 
     function openOverlay() {
         const overlay = createTemporaryObject(overlayComponent, testCase);
@@ -123,7 +123,7 @@ TestCase {
     // The idle lock must not fire while the admin taps buttons, so a press on a control counts as a touch.
     function test_a_press_on_a_button_counts_as_a_touch() {
         const overlay = openOverlay();
-        showPage(overlay, "storagePage");
+        showPage(overlay, "eventPage");
         const apply = findButton(overlay.contentItem, qsTr("Übernehmen"));
         verify(apply);
         mouseClick(apply);

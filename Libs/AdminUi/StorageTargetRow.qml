@@ -19,11 +19,17 @@ ColumnLayout {
     required property string password
     required property string caFile
     required property bool saved
+    // The page's section tells which fields hold an unsaved edit, by the row's place.
+    property var changedFields: []
     // Empty for a target that does not run, such as one that is new or could not be built.
     readonly property var waiting: row.admin.status.targetWaiting[row.targetId]
     property string copyProblem: ""
 
     signal removeAsked(int row, bool saved)
+
+    function isChanged(field) {
+        return row.changedFields.includes("storage[" + row.index + "]" + field);
+    }
 
     function problem(field) {
         return row.admin.fieldProblems["storage[" + row.index + "]" + field] ?? "";
@@ -31,25 +37,43 @@ ColumnLayout {
 
     RowLayout {
         // The upload queue names a target by its id, so a saved one keeps it.
-        TextField {
-            objectName: "targetId"
+        ColumnLayout {
             Layout.preferredWidth: 160
-            text: row.targetId
-            readOnly: row.saved
-            onTextEdited: row.model.targetId = text
-            // The model refuses an id that is empty or taken, so the field goes back to what it holds.
-            onEditingFinished: text = Qt.binding(() => row.targetId)
+            FieldLabel {
+                objectName: "idLabel"
+                text: qsTr("Name")
+                changed: row.isChanged(".id")
+            }
+            TextField {
+                objectName: "targetId"
+                Layout.fillWidth: true
+                text: row.targetId
+                readOnly: row.saved
+                onTextEdited: row.model.targetId = text
+                // The model refuses an id that is empty or taken, so the field goes back to what it holds.
+                onEditingFinished: text = Qt.binding(() => row.targetId)
+            }
         }
-        TextField {
-            objectName: "targetUrl"
+        ColumnLayout {
             Layout.fillWidth: true
-            placeholderText: "https://cloud.example.org/remote.php/dav/files/anna/Fotobox"
-            text: row.url
-            onTextEdited: row.model.url = text
+            FieldLabel {
+                objectName: "urlLabel"
+                text: qsTr("Adresse")
+                changed: row.isChanged(".webdav.url")
+            }
+            TextField {
+                objectName: "targetUrl"
+                Layout.fillWidth: true
+                placeholderText: "https://cloud.example.org/remote.php/dav/files/anna/Fotobox"
+                text: row.url
+                onTextEdited: row.model.url = text
+            }
         }
         Button {
             objectName: "removeTarget"
+            Layout.alignment: Qt.AlignBottom
             text: qsTr("Entfernen")
+            StyleVariation.variations: ["danger"]
             onClicked: row.removeAsked(row.index, row.saved)
         }
     }
@@ -64,21 +88,35 @@ ColumnLayout {
         text: row.problem(".webdav.url")
     }
     RowLayout {
-        TextField {
-            objectName: "targetUser"
+        ColumnLayout {
             Layout.fillWidth: true
-            placeholderText: qsTr("Benutzer")
-            text: row.user
-            onTextEdited: row.model.user = text
+            FieldLabel {
+                objectName: "userLabel"
+                text: qsTr("Benutzer")
+                changed: row.isChanged(".webdav.user")
+            }
+            TextField {
+                objectName: "targetUser"
+                Layout.fillWidth: true
+                text: row.user
+                onTextEdited: row.model.user = text
+            }
         }
-        TextField {
-            objectName: "targetPassword"
+        ColumnLayout {
             Layout.fillWidth: true
-            placeholderText: qsTr("Passwort")
-            echoMode: TextInput.Password
-            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-            text: row.password
-            onTextEdited: row.model.password = text
+            FieldLabel {
+                objectName: "passwordLabel"
+                text: qsTr("Passwort")
+                changed: row.isChanged(".webdav.password")
+            }
+            TextField {
+                objectName: "targetPassword"
+                Layout.fillWidth: true
+                echoMode: TextInput.Password
+                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                text: row.password
+                onTextEdited: row.model.password = text
+            }
         }
     }
     FieldProblem {
@@ -103,9 +141,10 @@ ColumnLayout {
             onCopyFailed: message => row.copyProblem = message
         }
         // The name comes from a file on a stick, so it is never read as markup.
-        Label {
+        FieldLabel {
             objectName: "certificate"
             Layout.fillWidth: true
+            changed: row.isChanged(".webdav.ca_file")
             text: row.caFile !== "" ? row.caFile : qsTr("Zertifikate des Systems")
             textFormat: Text.PlainText
             elide: Text.ElideMiddle

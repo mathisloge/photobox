@@ -49,6 +49,130 @@ BoxPart printerPart()
         .reset = &AdminBoxModel::resetPrinter,
     };
 }
+
+// The targets are told apart by their place, so a row's fields are named by it.
+BoxPart storagePart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy = [](const BoxSettings &draft, BoxSettings &into) { into.storage = draft.storage; },
+        .differences =
+            [](const BoxSettings &saved, const BoxSettings &draft) {
+                QStringList fields;
+                if (saved.storage.size() != draft.storage.size())
+                {
+                    fields.append(QStringLiteral("storage"));
+                }
+                const auto rows = std::min(saved.storage.size(), draft.storage.size());
+                for (std::size_t row = 0; row < rows; ++row)
+                {
+                    const auto &before = saved.storage[row];
+                    const auto &after = draft.storage[row];
+                    const auto name = [row](const char *field) {
+                        return QString::fromStdString(std::format("storage[{}]{}", row, field));
+                    };
+                    if (before.id != after.id)
+                    {
+                        fields.append(name(".id"));
+                    }
+                    if (before.webdav == after.webdav)
+                    {
+                        continue;
+                    }
+                    const auto old_dav = before.webdav.value_or(WebDavSettings{});
+                    const auto new_dav = after.webdav.value_or(WebDavSettings{});
+                    if (old_dav.url != new_dav.url)
+                    {
+                        fields.append(name(".webdav.url"));
+                    }
+                    if (old_dav.user != new_dav.user)
+                    {
+                        fields.append(name(".webdav.user"));
+                    }
+                    if (old_dav.password != new_dav.password)
+                    {
+                        fields.append(name(".webdav.password"));
+                    }
+                    if (old_dav.ca_file != new_dav.ca_file)
+                    {
+                        fields.append(name(".webdav.ca_file"));
+                    }
+                }
+                return fields;
+            },
+        .reset = &AdminBoxModel::resetStorage,
+    };
+}
+
+BoxPart networkPart()
+{
+    return {
+        .waits_for_guests = true,
+        .copy =
+            [](const BoxSettings &draft, BoxSettings &into) {
+                into.wifi = draft.wifi;
+                into.phone_download = draft.phone_download;
+            },
+        .differences =
+            [](const BoxSettings &saved, const BoxSettings &draft) {
+                QStringList fields;
+                if (saved.wifi.has_value() != draft.wifi.has_value())
+                {
+                    fields.append(QStringLiteral("wifi"));
+                }
+                if (draft.wifi.has_value())
+                {
+                    const auto before = saved.wifi.value_or(WifiSettings{});
+                    if (before.ssid != draft.wifi->ssid)
+                    {
+                        fields.append(QStringLiteral("wifi.ssid"));
+                    }
+                    if (before.password != draft.wifi->password)
+                    {
+                        fields.append(QStringLiteral("wifi.password"));
+                    }
+                }
+                if (saved.phone_download.has_value() != draft.phone_download.has_value())
+                {
+                    fields.append(QStringLiteral("phone_download"));
+                }
+                if (draft.phone_download.has_value())
+                {
+                    const auto before = saved.phone_download.value_or(PhoneDownloadSettings{});
+                    if (before.address != draft.phone_download->address)
+                    {
+                        fields.append(QStringLiteral("phone_download.address"));
+                    }
+                    if (before.port != draft.phone_download->port)
+                    {
+                        fields.append(QStringLiteral("phone_download.port"));
+                    }
+                }
+                return fields;
+            },
+        .reset = &AdminBoxModel::resetNetwork,
+    };
+}
+
+// The camera takes this setting alone, so a save does not rebuild the devices.
+BoxPart boxPart()
+{
+    return {
+        .waits_for_guests = false,
+        .copy = [](const BoxSettings &draft,
+                   BoxSettings &into) { into.keep_photos_on_camera = draft.keep_photos_on_camera; },
+        .differences =
+            [](const BoxSettings &saved, const BoxSettings &draft) {
+                QStringList fields;
+                if (saved.keep_photos_on_camera != draft.keep_photos_on_camera)
+                {
+                    fields.append(QStringLiteral("keep_photos_on_camera"));
+                }
+                return fields;
+            },
+        .reset = &AdminBoxModel::resetKeepPhotos,
+    };
+}
 } // namespace
 
 AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status, SectionHost &host, QObject *parent)
@@ -57,6 +181,9 @@ AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status,
     , esphome_{this}
     , storage_{status, this}
     , printer_section_{tr("Drucker"), printerPart(), *this, host, this}
+    , storage_section_{tr("Speicher"), storagePart(), *this, host, this}
+    , network_section_{tr("WLAN & Download"), networkPart(), *this, host, this}
+    , box_section_{tr("Box"), boxPart(), *this, host, this}
 {
     const auto edited = [this] {
         followBuzzers();
@@ -70,6 +197,13 @@ AdminBoxModel::AdminBoxModel(AdminRequests &requests, DeviceStatusBoard &status,
     connect(&storage_, &QAbstractItemModel::rowsInserted, this, target_edited);
     connect(&storage_, &QAbstractItemModel::rowsRemoved, this, target_edited);
     connect(&storage_, &QAbstractItemModel::dataChanged, this, target_edited);
+    // Problems point at rows by their place, so inserting or removing a row makes the save's problems wrong.
+    const auto forget_target_problems = [this] {
+        storage_section_.forgetProblemsWhere(
+            [](const SettingsProblem &problem) { return problem.field.starts_with("storage["); });
+    };
+    connect(&storage_, &QAbstractItemModel::rowsInserted, this, forget_target_problems);
+    connect(&storage_, &QAbstractItemModel::rowsRemoved, this, forget_target_problems);
 }
 
 bool AdminBoxModel::keepPhotosOnCamera() const
@@ -439,6 +573,21 @@ AdminSection *AdminBoxModel::printerSection()
     return &printer_section_;
 }
 
+AdminSection *AdminBoxModel::storageSection()
+{
+    return &storage_section_;
+}
+
+AdminSection *AdminBoxModel::networkSection()
+{
+    return &network_section_;
+}
+
+AdminSection *AdminBoxModel::boxSection()
+{
+    return &box_section_;
+}
+
 void AdminBoxModel::followBuzzers()
 {
     auto ids = esphome_.buzzerIds();
@@ -487,6 +636,27 @@ void AdminBoxModel::resetPrinter(const BoxSettings &saved)
     {
         refreshPaper();
     }
+}
+
+void AdminBoxModel::resetStorage(const BoxSettings &saved)
+{
+    storage_.setTargets(saved.storage);
+    Q_EMIT draftChanged();
+}
+
+void AdminBoxModel::resetNetwork(const BoxSettings &saved)
+{
+    wifi_enabled_ = saved.wifi.has_value();
+    wifi_ = saved.wifi.value_or(WifiSettings{});
+    download_enabled_ = saved.phone_download.has_value();
+    download_ = saved.phone_download.value_or(PhoneDownloadSettings{});
+    Q_EMIT draftChanged();
+}
+
+void AdminBoxModel::resetKeepPhotos(const BoxSettings &saved)
+{
+    draft_.keep_photos_on_camera = saved.keep_photos_on_camera;
+    Q_EMIT draftChanged();
 }
 
 bool AdminBoxModel::changed(const BoxSettings &saved) const

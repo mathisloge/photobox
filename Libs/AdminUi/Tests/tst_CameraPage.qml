@@ -215,18 +215,6 @@ TestCase {
         tryCompare(stubAdmin.camera, "focuses", 1);
     }
 
-    function test_the_keep_switch_edits_the_box() {
-        const page = createTemporaryObject(pageComponent, testCase);
-        const keep = findChild(page, "keepPhotosOnCamera");
-        verify(!!keep, "Object exists");
-        compare(keep.text, "Fotos auf der Kamera behalten");
-        compare(keep.checked, false);
-        mouseClick(keep);
-        compare(stubAdmin.box.keepPhotosOnCamera, true);
-        mouseClick(keep);
-        compare(stubAdmin.box.keepPhotosOnCamera, false);
-    }
-
     function test_the_note_shows_only_for_a_camera_that_cannot_keep() {
         const page = createTemporaryObject(pageComponent, testCase);
         const note = findChild(page, "keepingFails");

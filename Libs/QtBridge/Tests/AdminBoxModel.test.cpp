@@ -433,7 +433,8 @@ TEST_CASE("keeping photos on the camera is a box edit", "[admin][box]")
     box.setKeepPhotosOnCamera(true);
     REQUIRE(box.draft().keep_photos_on_camera);
     REQUIRE(box.changed(saved));
-    box.reset(saved);
+    REQUIRE(box.boxSection()->changed());
+    box.boxSection()->discard();
     REQUIRE_FALSE(box.keepPhotosOnCamera());
     REQUIRE_FALSE(box.changed(saved));
 }
