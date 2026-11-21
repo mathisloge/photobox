@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 
 // Asks before a storage target goes, because what still waits for it is not sent any more, in any event.
 Dialog {
     // The row to remove once the admin agrees.
     property int row: -1
 
-    parent: Overlay.overlay
+    parent: QQC.Overlay.overlay
     anchors.centerIn: parent
     // The text wraps on a small screen, so the buttons stay on it.
     width: Math.min(implicitWidth, (parent?.width ?? implicitWidth) - 32)

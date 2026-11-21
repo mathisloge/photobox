@@ -5,7 +5,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 import QtQuick.Layouts
 
 // Asks for a new PIN twice, because a typo would lock the admin out of a box without a keyboard.
@@ -51,7 +52,7 @@ Popup {
         close();
     }
 
-    parent: Overlay.overlay
+    parent: QQC.Overlay.overlay
     anchors.centerIn: parent
     modal: true
     padding: 24
@@ -86,7 +87,7 @@ Popup {
                 objectName: "newPinError"
                 Layout.alignment: Qt.AlignHCenter
                 text: popup.errorText
-                color: "red"
+                StyleVariation.variations: ["danger"]
             }
             Button {
                 Layout.alignment: Qt.AlignHCenter

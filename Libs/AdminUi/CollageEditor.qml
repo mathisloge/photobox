@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // Makes a session a collage: its template, which slots it fills in which order, and a look at the result.

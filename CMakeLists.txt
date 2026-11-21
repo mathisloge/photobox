@@ -73,6 +73,7 @@ find_package(
         QuickDialogs2
         LinguistTools
         Multimedia
+        LabsStyleKit
 )
 # Opts into every Qt CMake policy up to 6.12, among them the /qt/qml resource
 # prefix and target names in the QML module dependency keywords.

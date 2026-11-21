@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The pad that opens the menu. Each message has a fixed place, so the keys never move under a finger.
@@ -56,7 +56,7 @@ ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
         visible: !lock.repairNeeded
         text: lock.wrongPin && lock.lockedSeconds === 0 ? qsTr("Falsche PIN") : ""
-        color: "red"
+        StyleVariation.variations: ["danger"]
     }
     Button {
         Layout.alignment: Qt.AlignHCenter

@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Controls
 import QtTest
+import Qt.labs.StyleKit
 import Photobox.Admin
 
 TestCase {
     id: testCase
+    StyleKit.style: PhotoboxStyle {}
     name: "StoragePage"
     when: windowShown
     visible: true
@@ -235,6 +236,10 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase, { width: data.width });
         const remove = rowChild(page, 0, "removeTarget");
         waitForItemPolished(page);
-        tryVerify(() => Math.abs(remove.mapToItem(page, remove.width, 0).x - page.width) < 1);
+        // The scroll bar keeps its room at the right edge.
+        tryVerify(() => {
+            const right = remove.mapToItem(page, remove.width, 0).x;
+            return right <= page.width && page.width - right < 24;
+        });
     }
 }

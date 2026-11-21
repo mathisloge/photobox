@@ -4,10 +4,12 @@
 
 import QtQuick
 import QtTest
+import Qt.labs.StyleKit
 import Photobox.Admin
 
 TestCase {
     id: testCase
+    StyleKit.style: PhotoboxStyle {}
     name: "ThemeFields"
     when: windowShown
     visible: true

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Dialogs
 
 // Picks a file with Qt's file dialog and hands it to the admin, which copies it into the box.

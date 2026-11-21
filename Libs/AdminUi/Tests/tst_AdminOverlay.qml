@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Controls
 import QtTest
+import Qt.labs.StyleKit
 import Photobox.Admin
 
 TestCase {
     id: testCase
+    StyleKit.style: PhotoboxStyle {}
     name: "AdminOverlay"
     when: windowShown
     visible: true

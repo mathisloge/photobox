@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // Digits for the admin PIN. The digits typed show as dots, never as numbers.
@@ -16,6 +16,9 @@ Item {
     property int lockedSeconds: 0
     property string typed: ""
     readonly property int maxDigits: 8
+    readonly property int keyWidth: 96
+    readonly property int keyHeight: 72
+    readonly property int keyFont: 28
 
     signal entered(string pin)
 
@@ -63,6 +66,9 @@ Item {
                     required property string modelData
                     objectName: "key" + modelData
                     text: modelData
+                    implicitWidth: pad.keyWidth
+                    implicitHeight: pad.keyHeight
+                    font.pixelSize: pad.keyFont
                     onClicked: pad.type(modelData)
                 }
             }
@@ -70,18 +76,27 @@ Item {
             Button {
                 objectName: "keyDelete"
                 text: qsTr("Löschen")
+                implicitWidth: pad.keyWidth
+                implicitHeight: pad.keyHeight
+                font.pixelSize: pad.keyFont
                 onClicked: pad.typed = pad.typed.slice(0, -1)
             }
 
             Button {
                 objectName: "key0"
                 text: "0"
+                implicitWidth: pad.keyWidth
+                implicitHeight: pad.keyHeight
+                font.pixelSize: pad.keyFont
                 onClicked: pad.type("0")
             }
 
             Button {
                 objectName: "keyOk"
                 text: qsTr("OK")
+                implicitWidth: pad.keyWidth
+                implicitHeight: pad.keyHeight
+                font.pixelSize: pad.keyFont
                 onClicked: {
                     pad.entered(pad.typed);
                     pad.typed = "";

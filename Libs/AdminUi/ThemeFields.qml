@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // How the event looks to guests: its colours and the font of its name.

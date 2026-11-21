@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 
 // Which buzzers start a session, from the box's and any the session names that the box does not know.
 Flow {

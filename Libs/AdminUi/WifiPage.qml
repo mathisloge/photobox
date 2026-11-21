@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The Wi-Fi guests join, and the address their phones open the photos at.
@@ -21,6 +21,8 @@ ScrollView {
         return page.fieldProblems[field] ?? "";
     }
 
+    // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
+    implicitWidth: 0
     contentWidth: availableWidth
     // Cables and networks change while the box runs, so the list is read whenever the page shows.
     onVisibleChanged: {

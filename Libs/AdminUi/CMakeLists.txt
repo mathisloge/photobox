@@ -6,7 +6,7 @@ qt_add_library(PhotoboxAdminUi STATIC)
 add_library(Photobox::AdminUi ALIAS PhotoboxAdminUi)
 photobox_library(PhotoboxAdminUi QT)
 
-# Standard controls with no styling of their own, as the spec asks for the admin.
+# The menu has the box's own look, which StyleKit applies to every file that imports its controls.
 qt_add_qml_module(
     PhotoboxAdminUi
     URI Photobox.Admin
@@ -22,6 +22,7 @@ qt_add_qml_module(
         FilePickButton.qml
         LockScreen.qml
         NewPinPopup.qml
+        PhotoboxStyle.qml
         PinPad.qml
         PrinterPage.qml
         ProblemList.qml
@@ -41,7 +42,12 @@ add_library(Photobox::AdminUiPlugin ALIAS PhotoboxAdminUiplugin)
 # QuickDialogs2 brings the file dialog the device pages open, Multimedia the camera page's live view.
 target_link_libraries(
     PhotoboxAdminUi
-    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 Qt6::Multimedia
+    PRIVATE
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickDialogs2
+        Qt6::Multimedia
+        Qt6::LabsStyleKit
 )
 
 if(BUILD_TESTING)

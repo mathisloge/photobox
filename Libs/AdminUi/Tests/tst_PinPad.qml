@@ -4,10 +4,12 @@
 
 import QtQuick
 import QtTest
+import Qt.labs.StyleKit
 import Photobox.Admin
 
 TestCase {
     id: testCase
+    StyleKit.style: PhotoboxStyle {}
     name: "PinPad"
     when: windowShown
     visible: true
@@ -22,6 +24,15 @@ TestCase {
     Component {
         id: spyComponent
         SignalSpy {}
+    }
+
+    function test_the_keys_are_big_enough() {
+        const pad = createTemporaryObject(padComponent, testCase);
+        for (const name of ["key0", "key1", "key2", "key3", "key4", "key5", "key6", "key7", "key8", "key9", "keyDelete", "keyOk"]) {
+            const key = findChild(pad, name);
+            verify(key.width >= 96, `${name} is ${key.width} wide`);
+            verify(key.height >= 72, `${name} is ${key.height} high`);
+        }
     }
 
     function test_typing_shows_dots_and_ok_emits_the_pin() {

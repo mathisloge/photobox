@@ -1,0 +1,180 @@
+// SPDX-FileCopyrightText: 2026 Mathis Logemann <mathis.opensource@tuta.io>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import Qt.labs.StyleKit
+
+// The box's paper look with finger-sized controls, shared by every page of the admin menu.
+Style {
+    id: style
+
+    property color paper: "#F2E9DC"
+    property color ink: "#2B1D17"
+    property color accent: "#C2185B"
+    // Red dots, devices in Error and the "danger" variation.
+    property color alarm: "#C62828"
+
+    readonly property real touch: 56
+    readonly property color sheet: Qt.lighter(paper, 1.06)
+    readonly property color line: Qt.alpha(ink, 0.25)
+
+    themeName: "Light"
+
+    control {
+        spacing: 12
+        padding: 12
+        background {
+            radius: 14
+            height: style.touch
+            border.width: 2
+        }
+        indicator {
+            width: 32
+            height: 32
+            radius: 8
+            border.width: 2
+        }
+        handle {
+            width: 32
+            height: 32
+            radius: 16
+            border.width: 2
+        }
+    }
+
+    // A Label is not a control, so it takes none of the controls' padding.
+    label {
+        padding: 0
+    }
+
+    button {
+        background.width: 160
+        pressed.background.scale: 0.96
+    }
+
+    spinBox {
+        background.width: 220
+        indicator.width: style.touch
+        indicator.foreground.width: 18
+        indicator.foreground.height: 18
+    }
+
+    comboBox {
+        background.width: 320
+        indicator.width: style.touch
+    }
+
+    textField {
+        background.width: 320
+    }
+
+    checkBox {
+        indicator {
+            width: 40
+            height: 40
+        }
+    }
+
+    switchControl {
+        indicator {
+            width: 72
+            height: 40
+            radius: 20
+            foreground.radius: 20
+        }
+        handle {
+            width: 34
+            height: 34
+            radius: 17
+        }
+    }
+
+    slider {
+        indicator.height: 12
+        indicator.radius: 6
+        handle {
+            width: 40
+            height: 40
+            radius: 20
+        }
+    }
+
+    // A scroll view is no control, so it keeps no room around its content.
+    scrollView {
+        padding: 0
+    }
+
+    // The control sizes would make the scroll bars as big as a button, and they take room from the page.
+    scrollBar {
+        padding: 0
+        background {
+            width: 16
+            height: 16
+            border.width: 0
+            radius: 0
+        }
+        indicator {
+            width: 16
+            height: 16
+            border.width: 0
+            radius: 0
+        }
+    }
+
+    itemDelegate {
+        background {
+            radius: 12
+            height: 52
+            border.width: 0
+        }
+    }
+
+    light: Theme {
+        applicationWindow.background.color: style.paper
+        pane.background.color: style.paper
+        pane.background.border.width: 0
+        pane.background.radius: 0
+        control {
+            text.color: style.ink
+            background.color: style.sheet
+            background.border.color: style.line
+            indicator.color: style.sheet
+            indicator.border.color: style.line
+            indicator.foreground.color: style.accent
+            handle.color: style.sheet
+            handle.border.color: style.line
+            hovered.background.color: Qt.darker(style.sheet, 1.04)
+            disabled.text.color: Qt.alpha(style.ink, 0.4)
+        }
+        button {
+            pressed.background.color: Qt.darker(style.sheet, 1.1)
+        }
+        switchControl {
+            checked.indicator.foreground.color: style.accent
+        }
+        slider {
+            indicator.color: style.line
+            indicator.foreground.color: style.accent
+        }
+        StyleVariation {
+            name: "primary"
+            button.background.color: style.accent
+            button.background.border.color: style.accent
+            button.text.color: "white"
+            button.hovered.background.color: Qt.darker(style.accent, 1.1)
+        }
+        StyleVariation {
+            name: "danger"
+            button.background.border.color: style.alarm
+            button.text.color: style.alarm
+            label.text.color: style.alarm
+        }
+        itemDelegate {
+            background.color: "transparent"
+            text.color: style.ink
+            checked.background.color: Qt.alpha(style.accent, 0.14)
+            checked.text.color: style.accent
+        }
+    }
+}

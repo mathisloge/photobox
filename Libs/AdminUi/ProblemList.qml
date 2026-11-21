@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // Every problem, also those of fields no page shows, so a refused Apply always says why.
@@ -26,6 +26,8 @@ ScrollView {
     }
 
     visible: list.problems.length > 0
+    // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
+    implicitWidth: 0
     contentWidth: availableWidth
 
     ColumnLayout {
@@ -41,7 +43,7 @@ ScrollView {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: list.describe(modelData)
-                color: "red"
+                StyleVariation.variations: ["danger"]
             }
         }
     }

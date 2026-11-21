@@ -5,7 +5,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
+import QtQuick.Controls as QQC
 import QtQuick.Layouts
 
 // The admin menu over the whole guest screen. Locked until the PIN is typed.
@@ -20,7 +21,7 @@ Popup {
     // How long the locked PIN pad waits for a press before it gives the screen back to the guests.
     property int lockedTimeout: 60000
 
-    parent: Overlay.overlay
+    parent: QQC.Overlay.overlay
     x: 0
     y: 0
     width: parent ? parent.width : 1280
@@ -28,6 +29,9 @@ Popup {
     modal: true
     closePolicy: Popup.NoAutoClose
     padding: 24
+    // The box's look applies application-wide, but only to files that import StyleKit's controls.
+    StyleKit.style: PhotoboxStyle {}
+    font.pixelSize: 20
 
     // A fresh box has no PIN yet, so the menu opens at once and asks for one. A box.json that cannot be read
     // never opens it this way, because its PIN is unknown.
@@ -90,12 +94,12 @@ Popup {
                 Label {
                     visible: overlay.admin.boxBroken
                     text: qsTr("box.json konnte nicht gelesen werden")
-                    color: "red"
+                    StyleVariation.variations: ["danger"]
                 }
                 Label {
                     visible: overlay.admin.eventBroken
                     text: qsTr("Die Datei dieses Events konnte nicht gelesen werden")
-                    color: "red"
+                    StyleVariation.variations: ["danger"]
                 }
                 CheckBox {
                     objectName: "replaceBroken"

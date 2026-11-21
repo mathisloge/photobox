@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 import QtMultimedia
 
@@ -72,6 +72,8 @@ RowLayout {
             id: scroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
+            implicitWidth: 0
             contentWidth: availableWidth
 
             ColumnLayout {

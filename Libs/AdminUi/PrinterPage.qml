@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The printer the box prints to, chosen from the CUPS queues, and the paper it prints on.
@@ -30,6 +30,8 @@ ScrollView {
         return entry ? entry[textRole] : otherwise;
     }
 
+    // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
+    implicitWidth: 0
     contentWidth: availableWidth
     // Printers come and go while the box runs, so the lists are read whenever the page shows.
     onVisibleChanged: {
@@ -120,7 +122,7 @@ ScrollView {
                 visible: text !== ""
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                color: "red"
+                StyleVariation.variations: ["danger"]
                 text: page.box.printerProblem
             }
         }

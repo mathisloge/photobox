@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The event's name, date and timings, and switching to another event or a new one.
@@ -35,6 +35,8 @@ ScrollView {
         return event.date === "" ? event.name : qsTr("%1 (%2)", "event name and date").arg(event.name).arg(event.date);
     }
 
+    // A page takes the width it is given. Its implicit width would loop with the scroll bar's room.
+    implicitWidth: 0
     contentWidth: availableWidth
 
     ColumnLayout {

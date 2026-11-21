@@ -5,7 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import Qt.labs.StyleKit
 import QtQuick.Layouts
 
 // The sessions guests can start, each with its name, colour and print settings.
@@ -90,6 +90,7 @@ ColumnLayout {
             }
             RowLayout {
                 ComboBox {
+                    Layout.preferredWidth: 200
                     model: [qsTr("Kein Druck"), qsTr("Auf Wunsch"), qsTr("Immer")]
                     currentIndex: row.printMode
                     onActivated: index => row.model.printMode = index
@@ -98,6 +99,7 @@ ColumnLayout {
                     text: qsTr("Höchstens")
                 }
                 SpinBox {
+                    Layout.preferredWidth: 180
                     from: 1
                     to: 10
                     value: row.maxCopies
@@ -112,12 +114,14 @@ ColumnLayout {
                 }
                 Button {
                     objectName: "moveUp"
+                    Layout.preferredWidth: 56
                     text: qsTr("↑", "move the session up")
                     enabled: row.index > 0
                     onClicked: page.admin.sessions.move(row.index, row.index - 1)
                 }
                 Button {
                     objectName: "moveDown"
+                    Layout.preferredWidth: 56
                     text: qsTr("↓", "move the session down")
                     enabled: row.index < list.count - 1
                     onClicked: page.admin.sessions.move(row.index, row.index + 1)

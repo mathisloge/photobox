@@ -4,10 +4,12 @@
 
 import QtQuick
 import QtTest
+import Qt.labs.StyleKit
 import Photobox.Admin
 
 TestCase {
     id: testCase
+    StyleKit.style: PhotoboxStyle {}
     name: "SessionsPage"
     when: windowShown
     visible: true
