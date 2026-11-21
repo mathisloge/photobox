@@ -15,6 +15,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <Pbox/Core/GuestWarning.hpp>
 #include <Pbox/Core/PhotoStorage.hpp>
 #include <Pbox/Core/Scheduler.hpp>
 #include <Pbox/Core/StorageTarget.hpp>
@@ -108,6 +109,10 @@ class EventStorage final : public PhotoStorage
     /// The observer is called under the lock this takes, so it must only hand the news on and never block.
     void setSpaceObserver(SpaceObserver observer) override;
 
+    /// Raises storage.saves-failing, or else storage.low-space. The observer is called under a lock, so it must only
+    /// hand the news on and never block.
+    void setWarningObserver(WarningObserver observer) override;
+
   private:
     friend struct Detail::PendingKeep;
 
@@ -144,6 +149,8 @@ class EventStorage final : public PhotoStorage
     void updateBacklog();
     /// Tells the space observer when the free space in steps of kFreeSpaceStep or savesFailing() changed.
     void measureSpace();
+    /// Replaces the warning set and tells the warning observer when it changed.
+    void updateWarnings(std::optional<std::uint64_t> measured);
     stdexec::task<void> watchSpace();
 
     /// What the space observer last heard of.
@@ -171,6 +178,10 @@ class EventStorage final : public PhotoStorage
     // The observer is called under this lock, so once a new observer is set the old one is not running any more.
     std::mutex space_observer_mutex_;
     SpaceObserver space_observer_;
+    // The set and its observer share this lock, so a new observer gets the set at once and never a stale one.
+    std::mutex warning_mutex_;
+    std::vector<GuestWarning> warnings_;
+    WarningObserver warning_observer_;
     exec::async_scope scope_;
 };
 } // namespace Pbox

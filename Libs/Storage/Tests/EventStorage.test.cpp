@@ -759,3 +759,85 @@ TEST_CASE("the default measures the folder's file system", "[storage][space]")
     REQUIRE(options.measure_space(folder.event).has_value());
     REQUIRE_FALSE(options.measure_space(folder.event / "missing").has_value());
 }
+
+TEST_CASE("low space raises a notice with the free space", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    space.bytes = 1'450'000'000;
+    Rig rig{folder.event, space.options()};
+    std::vector<Pbox::GuestWarning> heard;
+    rig.storage.setWarningObserver([&heard](std::vector<Pbox::GuestWarning> set) { heard = std::move(set); });
+    REQUIRE(heard.size() == 1);
+    REQUIRE(heard.front().id == "storage.low-space");
+    REQUIRE(heard.front().importance == Pbox::WarningImportance::Notice);
+    REQUIRE(heard.front().text.context == "EventStorage");
+    REQUIRE(heard.front().text.values == std::vector<Pbox::WarningValue>{1.4});
+}
+
+TEST_CASE("failing saves raise only their warning", "[storage][warnings]")
+{
+    const Folder folder;
+    std::filesystem::create_directories(folder.event);
+    std::ofstream{folder.event / "photos"} << "not a folder";
+    FakeSpace space;
+    space.bytes = 1'000'000'000;
+    Rig rig{folder.event, space.options()};
+    std::vector<Pbox::GuestWarning> heard;
+    rig.storage.setWarningObserver([&heard](std::vector<Pbox::GuestWarning> set) { heard = std::move(set); });
+    rig.keep("photo");
+    REQUIRE(heard.size() == 1);
+    REQUIRE(heard.front().id == "storage.saves-failing");
+    REQUIRE(heard.front().importance == Pbox::WarningImportance::Critical);
+}
+
+TEST_CASE("unknown space alone raises nothing", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    space.bytes = std::nullopt;
+    Rig rig{folder.event, space.options()};
+    std::vector<Pbox::GuestWarning> heard;
+    rig.storage.setWarningObserver([&heard](std::vector<Pbox::GuestWarning> set) { heard = std::move(set); });
+    rig.keep("photo");
+    REQUIRE_FALSE(rig.storage.savesFailing());
+    REQUIRE(heard.empty());
+}
+
+TEST_CASE("the set is told only when it changes", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    space.bytes = 1'500'000'000;
+    Rig rig{folder.event, space.options()};
+    int calls{0};
+    rig.storage.setWarningObserver([&calls](std::vector<Pbox::GuestWarning>) { ++calls; });
+    REQUIRE(calls == 1);
+    space.bytes = 1'500'000'123;
+    rig.keep("photo");
+    REQUIRE(calls == 1);
+}
+
+TEST_CASE("a new warning observer hears the set at once", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    space.bytes = 1'500'000'000;
+    Rig rig{folder.event, space.options()};
+    std::size_t size{0};
+    rig.storage.setWarningObserver([&size](std::vector<Pbox::GuestWarning> set) { size = set.size(); });
+    REQUIRE(size == 1);
+}
+
+TEST_CASE("a cleared warning observer is not called", "[storage][warnings]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    int calls{0};
+    rig.storage.setWarningObserver([&calls](std::vector<Pbox::GuestWarning>) { ++calls; });
+    rig.storage.setWarningObserver({});
+    space.bytes = 1'000'000'000;
+    rig.keep("photo");
+    REQUIRE(calls == 1);
+}

@@ -573,6 +573,58 @@ void EventStorage::updateBacklog()
     const std::scoped_lock lock{backlog_mutex_};
     backlog_ = std::move(counts);
 }
+void EventStorage::setWarningObserver(WarningObserver observer)
+{
+    const std::scoped_lock lock{warning_mutex_};
+    warning_observer_ = std::move(observer);
+    if (warning_observer_)
+    {
+        warning_observer_(warnings_);
+    }
+}
+
+void EventStorage::updateWarnings(std::optional<std::uint64_t> measured)
+{
+    std::vector<GuestWarning> warnings;
+    if (saves_failing_)
+    {
+        warnings.push_back(
+            {.id = "storage.saves-failing",
+             .importance = WarningImportance::Critical,
+             .text = PBOX_WARNING_TEXT("EventStorage",
+                                       "Fotos werden nicht mehr gespeichert. Bitte sagt dem Personal Bescheid.")});
+    }
+    else if (measured.has_value() and *measured < kLowSpaceBytes)
+    {
+        const auto steps = *measured / kFreeSpaceStep;
+        auto text =
+            PBOX_WARNING_TEXT("EventStorage", "Speicher fast voll: noch %1 GB frei. Bitte sagt dem Personal Bescheid.");
+        text.values.emplace_back(static_cast<double>(steps * kFreeSpaceStep) / 1e9);
+        warnings.push_back(
+            {.id = "storage.low-space", .importance = WarningImportance::Notice, .text = std::move(text)});
+    }
+    const std::scoped_lock lock{warning_mutex_};
+    if (warnings == warnings_)
+    {
+        return;
+    }
+    warnings_ = std::move(warnings);
+    LOG_TRACE_L1(logger_storage(), "The storage raises {} warnings", warnings_.size());
+    if (not warning_observer_)
+    {
+        return;
+    }
+    // A keep must still complete, so an observer that throws only costs the news.
+    try
+    {
+        warning_observer_(warnings_);
+    }
+    catch (...)
+    {
+        LOG_ERROR(logger_storage(), "The warnings could not be told: {}", describe(std::current_exception()));
+    }
+}
+
 void EventStorage::measureSpace()
 {
     std::optional<std::uint64_t> measured;
@@ -605,6 +657,7 @@ void EventStorage::measureSpace()
     {
         LOG_INFO(logger_storage(), "The event's photos have enough space again");
     }
+    updateWarnings(measured);
     const SpaceReport report{.free_steps =
                                  measured.transform([](std::uint64_t bytes) { return bytes / kFreeSpaceStep; }),
                              .saves_failing = saves_failing_};
