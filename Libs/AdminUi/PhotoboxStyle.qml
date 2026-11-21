@@ -213,25 +213,27 @@ Style {
             indicator.color: style.line
             indicator.foreground.color: style.accent
         }
+        // The variations name the control group, not the button's. A Button made by a delegate or a loader
+        // reads its variations before it knows it is a button, and then only the control group reaches it.
+        // Only buttons carry "primary". A label or a check box with "danger" has no background to show the border.
         StyleVariation {
             name: "primary"
-            button.background.color: style.accent
-            button.background.border.color: style.accent
-            button.text.color: "white"
-            button.hovered.background.color: Qt.darker(style.accent, 1.1)
+            control.background.color: style.accent
+            control.background.border.color: style.accent
+            control.text.color: "white"
+            control.hovered.background.color: Qt.darker(style.accent, 1.1)
+            control.pressed.background.color: Qt.darker(style.accent, 1.2)
             // A main action that cannot be taken now fades, so it never looks ready.
-            button.disabled.background.color: Qt.alpha(style.accent, 0.35)
-            button.disabled.background.border.color: Qt.alpha(style.accent, 0.35)
-            button.disabled.text.color: Qt.alpha("white", 0.8)
+            control.disabled.background.color: Qt.alpha(style.accent, 0.35)
+            control.disabled.background.border.color: Qt.alpha(style.accent, 0.35)
+            control.disabled.text.color: Qt.alpha("white", 0.8)
         }
         StyleVariation {
             name: "danger"
-            button.background.border.color: style.alarm
-            button.text.color: style.alarm
-            button.disabled.background.border.color: Qt.alpha(style.alarm, 0.4)
-            button.disabled.text.color: Qt.alpha(style.alarm, 0.4)
-            label.text.color: style.alarm
-            checkBox.text.color: style.alarm
+            control.background.border.color: style.alarm
+            control.text.color: style.alarm
+            control.disabled.background.border.color: Qt.alpha(style.alarm, 0.4)
+            control.disabled.text.color: Qt.alpha(style.alarm, 0.4)
             checkBox.indicator.border.color: style.alarm
         }
         CustomControl {

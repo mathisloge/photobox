@@ -95,6 +95,22 @@ TestCase {
         }
     }
 
+    // Delegates and loaded items are made after the style, as the save bar's and the session cards' buttons are.
+    Row {
+        y: 560
+        spacing: 8
+
+        Repeater {
+            id: madeLater
+            model: ["primary", "danger"]
+            delegate: Button {
+                required property string modelData
+                text: modelData
+                StyleVariation.variations: [modelData]
+            }
+        }
+    }
+
     StyleReader {
         id: spinBoxStyle
         controlType: StyleReader.SpinBox
@@ -154,7 +170,7 @@ TestCase {
 
     // A main action or a removal that cannot be taken now must look so.
     function test_a_disabled_primary_or_danger_button_looks_disabled() {
-        waitForRendering(dangerOff);
+        tryVerify(() => dangerOff.width > 0);
         // One grab of the whole test, because a button's own grab is taken at its place in its parent.
         const shot = grabImage(testCase);
         // The border, and for primary the background, sit on the button's left edge.
@@ -167,5 +183,18 @@ TestCase {
             const sameFill = Qt.colorEqual(colourAt(enabled, 10), colourAt(disabled, 10));
             verify(!(sameEdge && sameFill), `${variation} looks the same when disabled`);
         }
+    }
+
+    // A button made by a delegate or a loader looks like one written into the page.
+    function test_a_button_made_later_takes_its_variation() {
+        tryVerify(() => madeLater.count === 2 && madeLater.itemAt(1).width > 0);
+        const shot = grabImage(testCase);
+        const colourAt = (button, x) => {
+            const point = button.mapToItem(testCase, x, button.height / 2);
+            return shot.pixel(point.x, point.y);
+        };
+        verify(Qt.colorEqual(colourAt(madeLater.itemAt(0), 10), colourAt(primaryOn, 10)), "primary fill");
+        verify(Qt.colorEqual(colourAt(madeLater.itemAt(1), 1), colourAt(dangerOn, 1)), "danger border");
+        verify(Qt.colorEqual(madeLater.itemAt(1).contentItem.color, dangerOn.contentItem.color), "danger text");
     }
 }
