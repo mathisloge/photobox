@@ -33,9 +33,13 @@ void savePickedBuzzer(AdminRig &f)
     auto &esphome = *f.admin.box()->esphome();
     esphome.add(0);
     REQUIRE(esphome.setData(esphome.index(0), QStringLiteral("http://buzzer.local"), EspHomeModel::UrlRole));
+    f.admin.box()->buzzerSection()->apply();
+    f.settle();
     auto &sessions = *f.admin.sessions();
     REQUIRE(sessions.setData(sessions.index(0), QStringList{idOf(esphome, 0)}, AdminSessionModel::TriggersRole));
-    f.admin.apply();
+    auto &session = *sessions.sessionSection();
+    session.setSessionId(QStringLiteral("single"));
+    session.apply();
     f.settle();
 }
 } // namespace
@@ -78,7 +82,7 @@ TEST_CASE("a removed id is free again after the next apply", "[admin][esphome]")
     savePickedBuzzer(f);
     auto &esphome = *f.admin.box()->esphome();
     esphome.remove(0);
-    f.admin.apply();
+    f.admin.box()->buzzerSection()->apply();
     f.settle();
     esphome.add(0);
     REQUIRE(idOf(esphome, 0) == QStringLiteral("buzzer-1"));
@@ -142,6 +146,8 @@ TEST_CASE("devices apply with the next Apply and keep their ids from then on", "
 {
     AdminRig f;
     savePickedBuzzer(f);
+    REQUIRE(f.admin.box()->buzzerSection()->fieldProblems().isEmpty());
+    REQUIRE(f.admin.sessions()->sessionSection()->fieldProblems().isEmpty());
     REQUIRE(f.admin.fieldProblems().isEmpty());
     const auto saved = f.rig.controller.snapshot();
     REQUIRE(saved.box.esphome.size() == 1);
@@ -178,27 +184,35 @@ TEST_CASE("a device's problem goes with its row", "[admin][esphome]")
     AdminRig f;
     auto &esphome = *f.admin.box()->esphome();
     esphome.add(0);
-    f.admin.apply();
+    auto &section = *f.admin.box()->buzzerSection();
+    section.apply();
     f.settle();
-    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("esphome[0].url")).isEmpty());
+    REQUIRE(section.fieldProblems().contains(QStringLiteral("esphome[0].url")));
     esphome.remove(0);
-    REQUIRE(f.admin.problemFor(QStringLiteral("esphome[0].url")).isEmpty());
+    REQUIRE_FALSE(section.fieldProblems().contains(QStringLiteral("esphome[0].url")));
 }
 
 TEST_CASE("a trigger's problem goes when the session's buzzers change", "[admin][esphome]")
 {
-    AdminRig f;
+    // The first session already starts with the buzzer, so the second one's page asks for it twice.
+    AdminRig f{[](const std::filesystem::path &root) {
+        Pbox::Testing::writeText(root / "box.json", R"({"current_event": "fest"})");
+        Pbox::Testing::writeText(root / "events" / "fest" / "event.json",
+                                 R"({"name": "Fest", "sessions": [{"id": "a", "name": "A", "triggers": ["buzzer-1"]},)"
+                                 R"( {"id": "b", "name": "B"}]})");
+    }};
     auto &sessions = *f.admin.sessions();
-    sessions.add();
-    const QStringList both{QStringLiteral("buzzer-1")};
-    REQUIRE(sessions.setData(sessions.index(0), both, AdminSessionModel::TriggersRole));
-    REQUIRE(sessions.setData(sessions.index(1), both, AdminSessionModel::TriggersRole));
-    f.admin.apply();
+    REQUIRE(
+        sessions.setData(sessions.index(1), QStringList{QStringLiteral("buzzer-1")}, AdminSessionModel::TriggersRole));
+    auto &section = *sessions.sessionSection();
+    section.setSessionId(QStringLiteral("b"));
+    f.admin.setOpenSection(&section);
+    section.apply();
     f.settle();
     const auto field = QStringLiteral("sessions[1].triggers[0]");
-    REQUIRE_FALSE(f.admin.problemFor(field).isEmpty());
+    REQUIRE(section.fieldProblems().contains(field));
     REQUIRE(sessions.setData(sessions.index(1), QStringList{}, AdminSessionModel::TriggersRole));
-    REQUIRE(f.admin.problemFor(field).isEmpty());
+    REQUIRE_FALSE(section.fieldProblems().contains(field));
 }
 
 // The page writes a JavaScript list through the delegate's model object, which is not what the C++ tests hand over.

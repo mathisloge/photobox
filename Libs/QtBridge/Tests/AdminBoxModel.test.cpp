@@ -2,14 +2,31 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <Pbox/Ui/AdminBoxModel.hpp>
+#include <Pbox/Ui/AdminSection.hpp>
 #include <Pbox/Ui/AdminViewModel.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "AdminRig.hpp"
 
 using namespace std::chrono_literals;
 using Pbox::Testing::AdminRig;
+
+namespace
+{
+// The sections of the pages that edit box.json, without the PIN, which has its own way in.
+std::array<Pbox::Ui::AdminSection *, 5> boxSections(Pbox::Ui::AdminBoxModel &box)
+{
+    return {box.printerSection(), box.storageSection(), box.buzzerSection(), box.networkSection(), box.boxSection()};
+}
+
+bool anyBoxSectionChanged(Pbox::Ui::AdminBoxModel &box)
+{
+    return std::ranges::any_of(boxSections(box), &Pbox::Ui::AdminSection::changed);
+}
+} // namespace
 
 TEST_CASE("Wi-Fi edits apply with the next Apply", "[admin][box]")
 {
@@ -18,7 +35,7 @@ TEST_CASE("Wi-Fi edits apply with the next Apply", "[admin][box]")
     box.setWifiEnabled(true);
     box.setWifiSsid(QStringLiteral("Photobox"));
     box.setWifiPassword(QStringLiteral("geheim12"));
-    f.admin.apply();
+    box.networkSection()->apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot().box;
     REQUIRE(saved.wifi.has_value());
@@ -32,58 +49,10 @@ TEST_CASE("an event change alone rebuilds no device", "[admin][box]")
 {
     AdminRig f;
     f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
+    f.admin.eventFields()->timingSection()->apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
     REQUIRE(f.rig.fakes.built.size() == 1);
-}
-
-TEST_CASE("a box change that is refused leaves the event unsaved", "[admin][box]")
-{
-    AdminRig f;
-    auto &box = *f.admin.box();
-    box.setDownloadEnabled(true);
-    box.setDownloadPort(80);
-    box.setDownloadAddress(QStringLiteral("ftp://x"));
-    f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
-    f.settle();
-    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("phone_download.address")).isEmpty());
-    REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
-    // Both drafts stay, so the admin can fix the address and apply again.
-    REQUIRE(f.admin.eventFields()->countdown() == 5);
-    REQUIRE(box.downloadAddress() == QStringLiteral("ftp://x"));
-}
-
-TEST_CASE("a saved box keeps the event's edits when the event is refused", "[admin][box]")
-{
-    AdminRig f;
-    auto &box = *f.admin.box();
-    box.setWifiEnabled(true);
-    box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.eventFields()->setCountdown(99);
-    f.admin.apply();
-    f.settle();
-    REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
-    REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
-    // The event's draft stays for fixing, next to its problem.
-    REQUIRE(f.admin.eventFields()->countdown() == 99);
-    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
-    REQUIRE_FALSE(box.changed(f.rig.controller.snapshot().box));
-}
-
-TEST_CASE("a box change and an event change apply together", "[admin][box]")
-{
-    AdminRig f;
-    auto &box = *f.admin.box();
-    box.setWifiEnabled(true);
-    box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
-    f.settle();
-    REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
-    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
-    REQUIRE_FALSE(f.admin.busy());
 }
 
 TEST_CASE("a new PIN keeps unsaved Wi-Fi edits", "[admin][box]")
@@ -92,7 +61,7 @@ TEST_CASE("a new PIN keeps unsaved Wi-Fi edits", "[admin][box]")
     auto &box = *f.admin.box();
     box.setWifiEnabled(true);
     box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
     REQUIRE(f.admin.pinSet());
     REQUIRE(box.wifiSsid() == QStringLiteral("Photobox"));
@@ -103,9 +72,10 @@ TEST_CASE("a new PIN keeps unsaved Wi-Fi edits", "[admin][box]")
 TEST_CASE("the PIN alone is no box change", "[admin][box]")
 {
     AdminRig f;
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
-    REQUIRE_FALSE(f.admin.box()->changed(f.rig.controller.snapshot().box));
+    REQUIRE(f.admin.pinSet());
+    REQUIRE_FALSE(anyBoxSectionChanged(*f.admin.box()));
 }
 
 TEST_CASE("discard resets the box draft", "[admin][box]")
@@ -114,9 +84,23 @@ TEST_CASE("discard resets the box draft", "[admin][box]")
     auto &box = *f.admin.box();
     box.setWifiEnabled(true);
     box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.discard();
+    box.setPrinterEnabled(true);
+    box.setPrinterDestination(QStringLiteral("selphy"));
+    box.storage()->add();
+    box.esphome()->add(0);
+    box.setKeepPhotosOnCamera(true);
+    REQUIRE(std::ranges::all_of(boxSections(box), &Pbox::Ui::AdminSection::changed));
+    for (auto *section : boxSections(box))
+    {
+        section->discard();
+    }
     REQUIRE_FALSE(box.wifiEnabled());
     REQUIRE(box.wifiSsid().isEmpty());
+    REQUIRE_FALSE(box.printerEnabled());
+    REQUIRE(box.storage()->rowCount() == 0);
+    REQUIRE(box.esphome()->rowCount() == 0);
+    REQUIRE_FALSE(box.keepPhotosOnCamera());
+    REQUIRE_FALSE(anyBoxSectionChanged(box));
 }
 
 TEST_CASE("a switched off block keeps its fields", "[admin][box]")
@@ -175,7 +159,7 @@ TEST_CASE("choosing a paper writes its options", "[admin][box][printer]")
     REQUIRE(box.paperSizes().at(1).toMap().value(QStringLiteral("borderless")).toBool());
     box.choosePaper(QStringLiteral("jpn_hagaki_100x148mm"));
     REQUIRE(box.paperSize() == QStringLiteral("jpn_hagaki_100x148mm"));
-    f.admin.apply();
+    box.printerSection()->apply();
     f.settle();
     const auto saved = f.rig.controller.snapshot().box.printer;
     REQUIRE(saved.has_value());
@@ -285,70 +269,26 @@ TEST_CASE("a discard reads the saved printer's sizes again", "[admin][box][print
     auto &box = *f.admin.box();
     box.setPrinterEnabled(true);
     box.setPrinterDestination(QStringLiteral("selphy"));
-    f.admin.apply();
+    box.printerSection()->apply();
     f.settle();
     box.refreshPrinters();
     box.setPrinterDestination(QStringLiteral("zebra"));
     f.settle();
-    f.admin.discard();
+    box.printerSection()->discard();
     f.settle();
     REQUIRE(box.printerDestination() == QStringLiteral("selphy"));
     REQUIRE(box.paperSizes().size() == 2);
 }
 
-TEST_CASE("a saved box with an old problem in the event still applies the new event", "[admin][box]")
-{
-    AdminRig f;
-    // The saved event names a template that cannot be read, which every save of the box reports again.
-    auto &sessions = *f.admin.sessions();
-    using Role = Pbox::Ui::AdminSessionModel::Role;
-    REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("templates/gone.svg"), Role::TemplateRole));
-    REQUIRE(sessions.setData(sessions.index(0), QStringList{QStringLiteral("a")}, Role::SlotsRole));
-    f.admin.apply();
-    f.settle();
-    REQUIRE_FALSE(f.admin.problems().isEmpty());
-    REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage.has_value());
-    REQUIRE(sessions.setData(sessions.index(0), QString{}, Role::TemplateRole));
-    f.admin.box()->setWifiEnabled(true);
-    f.admin.box()->setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.apply();
-    f.settle();
-    const auto saved = f.rig.controller.snapshot();
-    REQUIRE(saved.box.wifi.has_value());
-    REQUIRE_FALSE(saved.event.sessions.front().collage.has_value());
-    REQUIRE(f.admin.problems().isEmpty());
-}
-
-TEST_CASE("another event keeps what was typed for the box", "[admin][box]")
-{
-    AdminRig f;
-    auto &box = *f.admin.box();
-    box.setWifiEnabled(true);
-    box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
-    f.settle();
-    const auto moved = f.rig.controller.snapshot();
-    REQUIRE_FALSE(moved.box.wifi.has_value());
-    REQUIRE(box.wifiEnabled());
-    REQUIRE(box.wifiSsid() == QStringLiteral("Photobox"));
-    // Applying now saves it, and the box stays on the new event.
-    f.admin.apply();
-    f.settle();
-    const auto saved = f.rig.controller.snapshot();
-    REQUIRE(saved.box.wifi.has_value());
-    REQUIRE(saved.event_id == moved.event_id);
-    REQUIRE(saved.box.current_event == moved.box.current_event);
-}
-
 TEST_CASE("another event with no box edit rebuilds nothing more", "[admin][box]")
 {
     AdminRig f;
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
     f.settle();
     const auto built = f.rig.fakes.built.size();
-    REQUIRE_FALSE(f.admin.box()->changed(f.rig.controller.snapshot().box));
+    REQUIRE_FALSE(anyBoxSectionChanged(*f.admin.box()));
     f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
+    f.admin.eventFields()->timingSection()->apply();
     f.settle();
     REQUIRE(f.rig.fakes.built.size() == built);
 }
@@ -361,10 +301,12 @@ TEST_CASE("a broken box.json goes with the tick, even without an edit", "[admin]
     }};
     REQUIRE(f.admin.unlock(QStringLiteral("2468")));
     REQUIRE(f.admin.boxBroken());
-    f.admin.apply(false);
+    auto &printer = *f.admin.box()->printerSection();
+    printer.apply();
     f.settle();
     REQUIRE(f.admin.boxBroken());
-    f.admin.apply(true);
+    f.admin.setReplaceBroken(true);
+    printer.apply();
     f.settle();
     REQUIRE_FALSE(f.admin.boxBroken());
     // The menu must still open with the PIN it had.
@@ -389,39 +331,19 @@ TEST_CASE("the download address follows its port", "[admin][box]")
     REQUIRE(box.downloadAddress() == QStringLiteral("http://192.168.4.1:80"));
 }
 
-TEST_CASE("a box that could not be saved stops the event too", "[admin][box]")
-{
-    AdminRig f;
-    // The folder stays, so the event's file cannot be made anew, which the box needs before it can name it.
-    std::filesystem::remove(f.rig.dir.path() / "events" / f.rig.controller.snapshot().event_id / "event.json");
-    auto &box = *f.admin.box();
-    box.setWifiEnabled(true);
-    box.setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
-    f.settle();
-    const auto saved = f.rig.controller.snapshot();
-    REQUIRE_FALSE(saved.box.wifi.has_value());
-    REQUIRE(saved.event.countdown == std::chrono::seconds{3});
-    // Both drafts stay and the admin is told.
-    REQUIRE_FALSE(f.admin.problems().isEmpty());
-    REQUIRE(box.wifiSsid() == QStringLiteral("Photobox"));
-    REQUIRE(f.admin.eventFields()->countdown() == 5);
-}
-
-TEST_CASE("the tick replaces a broken event together with a box edit", "[admin][box]")
+TEST_CASE("the tick replaces a broken event with an Ablauf save", "[admin][box]")
 {
     AdminRig f{[](const std::filesystem::path &root) {
         Pbox::Testing::writeText(root / "box.json", R"({"current_event": "fest"})");
         Pbox::Testing::writeText(root / "events" / "fest" / "event.json", "{");
     }};
     REQUIRE(f.admin.eventBroken());
-    f.admin.box()->setWifiEnabled(true);
-    f.admin.box()->setWifiSsid(QStringLiteral("Photobox"));
-    f.admin.apply(true);
+    f.admin.eventFields()->setCountdown(5);
+    f.admin.setReplaceBroken(true);
+    f.admin.eventFields()->timingSection()->apply();
     f.settle();
     REQUIRE_FALSE(f.admin.eventBroken());
-    REQUIRE(f.rig.controller.snapshot().box.wifi.has_value());
+    REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
 }
 
 TEST_CASE("keeping photos on the camera is a box edit", "[admin][box]")
@@ -431,10 +353,9 @@ TEST_CASE("keeping photos on the camera is a box edit", "[admin][box]")
     const auto saved = f.rig.controller.snapshot().box;
     REQUIRE_FALSE(box.keepPhotosOnCamera());
     box.setKeepPhotosOnCamera(true);
-    REQUIRE(box.draft().keep_photos_on_camera);
-    REQUIRE(box.changed(saved));
+    REQUIRE(box.draft().keep_photos_on_camera != saved.keep_photos_on_camera);
     REQUIRE(box.boxSection()->changed());
     box.boxSection()->discard();
     REQUIRE_FALSE(box.keepPhotosOnCamera());
-    REQUIRE_FALSE(box.changed(saved));
+    REQUIRE_FALSE(box.boxSection()->changed());
 }

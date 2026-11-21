@@ -98,6 +98,15 @@ TestCase {
         compare(label.changed, true);
     }
 
+    // A separator would get a control's box from the style and look like an empty field.
+    function test_the_parts_are_divided_by_a_thin_line() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const divider = findChild(page, "divider");
+        verify(!!divider, "Object exists");
+        tryVerify(() => divider.width > 0);
+        verify(divider.height <= 2, "the line is " + divider.height + " high");
+    }
+
     function test_change_pin_asks_for_a_new_one() {
         const page = createTemporaryObject(pageComponent, testCase);
         const button = findChild(page, "changePin");

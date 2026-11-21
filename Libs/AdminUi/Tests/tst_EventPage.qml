@@ -52,10 +52,10 @@ TestCase {
         property string currentEvent: "a"
         property string switchedTo: ""
         property var createdWith: null
-        function switchEvent(id, replace) {
+        function switchEvent(id) {
             switchedTo = id;
         }
-        function createEvent(name, date, replace) {
+        function createEvent(name, date) {
             createdWith = { name: name, date: date };
         }
         function touch() {

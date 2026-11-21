@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Qt.labs.StyleKit
 import Photobox.Admin
@@ -82,6 +83,14 @@ TestCase {
         stubAdmin.events = [];
         stubAdmin.currentEvent = "";
         stubAdmin.switchedTo = "";
+        stubAdmin.camera.settings = [];
+        stubAdmin.box.esphome.clear();
+        stubAdmin.box.buzzerIds = [];
+        stubAdmin.box.printerEnabled = false;
+        stubAdmin.box.wifiEnabled = false;
+        stubAdmin.box.downloadEnabled = false;
+        stubAdmin.status.clear();
+        stubAdmin.guestWarnings = [];
     }
 
     // The pages in the order the rail lists them.
@@ -787,5 +796,115 @@ TestCase {
         answer(dialog, "leaveDiscard");
         compare(page.openedSession, "");
         compare(stubAdmin.openSection, stubAdmin.sessions.listSection);
+    }
+
+    // What a finger cannot hit reliably, each named with where it shows.
+    function smallControls(root, where) {
+        const small = [];
+        const say = (item, what) => small.push("%1: %2 \"%3\" %4".arg(where).arg(item.objectName || String(item)).arg(item.text ?? "").arg(what));
+        const visit = item => {
+            if (!item.visible)
+                return;
+            if ((item instanceof T.Button || item instanceof T.TextField || item instanceof T.ComboBox || item instanceof T.SpinBox) && item.height < 56)
+                say(item, "is %1 high".arg(item.height));
+            if (item instanceof T.SpinBox && item.up.indicator && item.up.indicator.width < 56)
+                say(item, "has buttons %1 wide".arg(item.up.indicator.width));
+            if ((item instanceof T.Switch || item instanceof T.CheckBox) && item.indicator && item.indicator.height < 40)
+                say(item, "has an indicator %1 high".arg(item.indicator.height));
+            if (item instanceof T.Slider && item.handle && item.handle.height < 40)
+                say(item, "has a handle %1 high".arg(item.handle.height));
+            if (item.objectName === "swatch" && (item.width < 56 || item.height < 56))
+                say(item, "is %1 × %2".arg(item.width).arg(item.height));
+            for (let i = 0; i < item.children.length; ++i)
+                visit(item.children[i]);
+        };
+        visit(root);
+        return small;
+    }
+
+    // The items are laid out after they show, so the walk waits a little for sizes that are still coming.
+    function expectBigEnough(root, where) {
+        let small = smallControls(root, where);
+        for (let tries = 0; tries < 20 && small.length > 0; ++tries) {
+            wait(50);
+            small = smallControls(root, where);
+        }
+        verify(small.length === 0, small.join("; "));
+    }
+
+    // A popup's header, content and footer all lie in the item that holds its content.
+    function popupRoot(popup) {
+        return popup.contentItem.parent;
+    }
+
+    // Every control on every page, in the dialogs and the lists that open over the menu, is big enough to tap.
+    function test_every_control_is_big_enough() {
+        stubAdmin.camera.settings = [
+            { id: "iso", label: "ISO", kind: 0, value: "100", choices: ["100", "200"], readOnly: false },
+            { id: "flash", label: "Blitz", kind: 1, value: "0", choices: [], readOnly: false },
+            { id: "zoom", label: "Zoom", kind: 2, value: "2", choices: ["1", "2", "3"], readOnly: false },
+            { id: "owner", label: "Besitzer", kind: 3, value: "Anna", choices: [], readOnly: false },
+            { id: "autofocus", label: "Autofokus", kind: 4, value: "", choices: [], readOnly: false }
+        ];
+        stubAdmin.box.printerEnabled = true;
+        stubAdmin.box.wifiEnabled = true;
+        stubAdmin.box.downloadEnabled = true;
+        stubAdmin.box.storage.append({ targetId: "cloud", url: "https://a/dav", user: "anna", password: "x", caFile: "", saved: true });
+        stubAdmin.box.esphome.append({ deviceId: "buzzer-1", kind: 0, url: "http://a.local", saved: true });
+        stubAdmin.box.esphome.append({ deviceId: "licht", kind: 1, url: "http://b.local", saved: true });
+        stubAdmin.box.buzzerIds = ["buzzer-1"];
+        stubAdmin.status.append({ name: "camera", kind: 0, health: 0, detail: "" });
+        stubAdmin.events = [{ id: "a", name: "Fest", date: "" }, { id: "b", name: "Hochzeit", date: "2026-11-14" }];
+        stubAdmin.currentEvent = "a";
+        stubAdmin.sessions.append({ sessionId: "single", name: "Einzelfoto", color: "#c2185b", printMode: 1, maxCopies: 3,
+                                    isCollage: true, templateFile: "templates/a.svg", triggers: [], slots: ["a"],
+                                    availableSlots: ["a", "b"], captureMode: 0 });
+        const overlay = openOverlay();
+
+        for (const name of railOrder)
+            expectBigEnough(overlay.contentItem, showPage(overlay, name).objectName);
+        const rail = findChild(overlay.contentItem, "rail");
+        const entries = collect(rail, child => child instanceof T.ItemDelegate);
+        compare(entries.length, railOrder.length);
+        for (const entry of entries)
+            compare(entry.height, 52, entry.objectName);
+
+        const sessions = showPage(overlay, "sessionsPage");
+        const list = findChild(sessions, "sessionList");
+        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(0).width > 0);
+        mouseClick(list.itemAtIndex(0));
+        compare(sessions.openedSession, "single");
+        expectBigEnough(sessions, "the session page");
+        mouseClick(findChild(sessions, "backToSessions"));
+        compare(sessions.openedSession, "");
+
+        const eventPage = showPage(overlay, "eventPage");
+        mouseClick(findChild(eventPage, "otherEvent"));
+        const eventList = findChild(eventPage, "eventList");
+        tryCompare(eventList, "opened", true);
+        expectBigEnough(popupRoot(eventList), "the event list");
+        eventList.close();
+        tryCompare(eventList, "visible", false);
+
+        changePrinter(overlay);
+        mouseClick(railEntry(overlay, "cameraPage"));
+        const dialog = leaveDialogOf(overlay);
+        tryCompare(dialog, "opened", true);
+        expectBigEnough(popupRoot(dialog), "the leave dialog");
+        answer(dialog, "leaveBack");
+        tryCompare(dialog, "visible", false);
+
+        overlay.askNewPin();
+        const pin = findChild(overlay, "newPinPopup");
+        tryCompare(pin, "opened", true);
+        expectBigEnough(popupRoot(pin), "the new PIN pad");
+        pin.close();
+        tryCompare(pin, "visible", false);
+
+        // The banners show their tick and their button only while they are needed.
+        stubAdmin.boxBroken = true;
+        stubAdmin.pinSet = false;
+        tryCompare(topBarChild(overlay, "pinBanner"), "visible", true);
+        expectBigEnough(findChild(overlay.contentItem, "topBar"), "the top bar with both banners");
     }
 }

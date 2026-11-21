@@ -20,8 +20,7 @@ namespace Pbox::Ui
  *
  * Nothing here is saved until a section saves it. The list section saves
  * which sessions there are and their order, the session section saves one
- * session's fields. AdminViewModel::apply() still takes all of it. Lives on
- * the GUI thread.
+ * session's fields. Lives on the GUI thread.
  */
 class AdminSessionModel : public QAbstractListModel
 {

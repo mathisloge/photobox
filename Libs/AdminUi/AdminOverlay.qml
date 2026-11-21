@@ -160,101 +160,68 @@ Popup {
                     current: overlay.currentPage
                     onChosen: index => overlay.show(index)
                 }
-                ColumnLayout {
+                // In the rail's order. Each page says where it belongs and what it answers for.
+                StackLayout {
+                    id: stack
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 0
+                    currentIndex: overlay.currentPage
 
-                    // In the rail's order. Each page says where it belongs and what it answers for.
-                    StackLayout {
-                        id: stack
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        currentIndex: overlay.currentPage
-
-                        StatusPage {
-                            objectName: "statusPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        CameraPage {
-                            objectName: "cameraPage"
-                            admin: overlay.admin
-                            menu: overlay
-                            liveView: overlay.liveView
-                        }
-                        PrinterPage {
-                            objectName: "printerPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        StoragePage {
-                            objectName: "storagePage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        EspHomePage {
-                            objectName: "espHomePage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        EventPage {
-                            objectName: "eventPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        SessionsPage {
-                            objectName: "sessionsPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        TimingPage {
-                            objectName: "timingPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        LookPage {
-                            objectName: "lookPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        WifiPage {
-                            objectName: "wifiPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
-                        BoxPage {
-                            objectName: "boxPage"
-                            admin: overlay.admin
-                            menu: overlay
-                        }
+                    StatusPage {
+                        objectName: "statusPage"
+                        admin: overlay.admin
+                        menu: overlay
                     }
-                    // A page without a section of its own still saves through the menu's one pair of buttons.
-                    RowLayout {
-                        id: menuButtons
-
-                        readonly property var shown: stack.children[stack.currentIndex]
-
-                        Layout.alignment: Qt.AlignRight
-                        Layout.margins: 16
-                        visible: (menuButtons.shown?.editing ?? false) && !menuButtons.shown.section
-                        spacing: 12
-
-                        BusyIndicator {
-                            running: overlay.admin.busy
-                            visible: running
-                        }
-                        Button {
-                            text: qsTr("Verwerfen")
-                            enabled: !overlay.admin.busy
-                            onClicked: overlay.admin.discard()
-                        }
-                        Button {
-                            text: qsTr("Übernehmen")
-                            enabled: !overlay.admin.busy
-                            StyleVariation.variations: ["primary"]
-                            onClicked: overlay.admin.apply(overlay.admin.replaceBroken)
-                        }
+                    CameraPage {
+                        objectName: "cameraPage"
+                        admin: overlay.admin
+                        menu: overlay
+                        liveView: overlay.liveView
+                    }
+                    PrinterPage {
+                        objectName: "printerPage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    StoragePage {
+                        objectName: "storagePage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    EspHomePage {
+                        objectName: "espHomePage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    EventPage {
+                        objectName: "eventPage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    SessionsPage {
+                        objectName: "sessionsPage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    TimingPage {
+                        objectName: "timingPage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    LookPage {
+                        objectName: "lookPage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    WifiPage {
+                        objectName: "wifiPage"
+                        admin: overlay.admin
+                        menu: overlay
+                    }
+                    BoxPage {
+                        objectName: "boxPage"
+                        admin: overlay.admin
+                        menu: overlay
                     }
                 }
             }
@@ -288,7 +255,7 @@ Popup {
     NewPinPopup {
         id: newPinPopup
         objectName: "newPinPopup"
-        onChosen: pin => overlay.admin.setPin(pin, overlay.admin.replaceBroken)
+        onChosen: pin => overlay.admin.setPin(pin)
         onTouched: overlay.admin.touch()
     }
 }

@@ -29,6 +29,8 @@ Dialog {
     width: Math.min(implicitWidth, (parent?.width ?? implicitWidth) - 32)
     modal: true
     closePolicy: Popup.NoAutoClose
+    // It lies on the window's overlay, outside the menu that sets the size.
+    font.pixelSize: 20
 
     ColumnLayout {
         anchors.fill: parent

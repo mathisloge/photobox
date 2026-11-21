@@ -24,9 +24,8 @@ namespace Pbox::Ui
  * A copy of the box layer for the admin's device pages to edit.
  *
  * Nothing here is saved. A page's section saves its own part of draft(),
- * AdminViewModel::apply() still hands the whole draft to the controller, and
- * reset() brings back what was saved. A switched off Wi-Fi
- * or download keeps its fields, so switching it on again brings them back.
+ * and reset() brings back what was saved. A switched off Wi-Fi or download
+ * keeps its fields, so switching it on again brings them back.
  * The printer lists come from the box and arrive later. Lives on the
  * GUI thread. The controller must be shut down before this model is
  * destroyed, because the lists it still waits for complete then.
@@ -69,9 +68,9 @@ class AdminBoxModel : public QObject
     Q_PROPERTY(Pbox::Ui::AdminSection *printerSection READ printerSection CONSTANT FINAL)
     /// What the storage page saves and discards: the storage targets.
     Q_PROPERTY(Pbox::Ui::AdminSection *storageSection READ storageSection CONSTANT FINAL)
-    /// What the Wi-Fi and download page saves and discards.
     /// What the buzzer page saves and discards: the ESPHome devices. The sessions' picks are not part of it.
     Q_PROPERTY(Pbox::Ui::AdminSection *buzzerSection READ buzzerSection CONSTANT FINAL)
+    /// What the Wi-Fi and download page saves and discards.
     Q_PROPERTY(Pbox::Ui::AdminSection *networkSection READ networkSection CONSTANT FINAL)
     /// What the Box page saves and discards: keeping the photos on the camera.
     Q_PROPERTY(Pbox::Ui::AdminSection *boxSection READ boxSection CONSTANT FINAL)
@@ -145,12 +144,8 @@ class AdminBoxModel : public QObject
     void resetNetwork(const BoxSettings &saved);
     /// Brings back whether the camera keeps the photos and leaves the rest of the draft alone.
     void resetKeepPhotos(const BoxSettings &saved);
-    /// Whether anything but the PIN differs from what was saved. The PIN has its own way in.
-    bool changed(const BoxSettings &saved) const;
     /// Takes the PIN that was just saved on its own, so the draft's other edits stay.
     void adoptSavedPin(const std::string &pin);
-    /// Takes the event the box now names and its PIN, so the draft's other edits stay and are not seen as a change.
-    void adoptSavedEvent(const BoxSettings &saved);
 
   Q_SIGNALS:
     void draftChanged();

@@ -40,7 +40,7 @@ AdminPage {
         text: page.problem("keep_photos_on_camera")
     }
 
-    MenuSeparator {
+    Divider {
         Layout.fillWidth: true
     }
 

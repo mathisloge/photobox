@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pbox/Ui/AdminSection.hpp"
+#include <algorithm>
 #include <utility>
 #include <Pbox/Logging/Logger.hpp>
 #include "ProblemMaps.hpp"
@@ -116,6 +117,18 @@ void AdminSection::saveFinished(std::vector<SettingsProblem> problems, bool save
         load(host_.saved());
         Q_EMIT reloaded();
     }
+}
+
+void AdminSection::saveRefused(const SettingsProblem &note)
+{
+    LOG_TRACE_L1(logger_admin(), "{} could not start its save: {}", label_.toStdString(), note.message);
+    if (std::ranges::contains(problems_, note))
+    {
+        return;
+    }
+    auto shown = problems_;
+    shown.push_back(note);
+    setProblems(std::move(shown));
 }
 
 bool AdminSection::saving() const noexcept

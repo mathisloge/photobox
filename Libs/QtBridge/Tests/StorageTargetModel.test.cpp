@@ -27,7 +27,7 @@ void saveTarget(AdminRig &f)
     REQUIRE(storage.setData(storage.index(0), QStringLiteral("https://nas/dav"), StorageTargetModel::UrlRole));
     REQUIRE(storage.setData(storage.index(0), QStringLiteral("box"), StorageTargetModel::UserRole));
     REQUIRE(storage.setData(storage.index(0), QStringLiteral("geheim"), StorageTargetModel::PasswordRole));
-    f.admin.apply();
+    f.admin.box()->storageSection()->apply();
     f.settle();
 }
 } // namespace
@@ -36,6 +36,7 @@ TEST_CASE("targets apply with the next Apply and keep their ids from then on", "
 {
     AdminRig f;
     saveTarget(f);
+    REQUIRE(f.admin.box()->storageSection()->fieldProblems().isEmpty());
     REQUIRE(f.admin.fieldProblems().isEmpty());
     const auto saved = f.rig.controller.snapshot().box;
     REQUIRE(saved.storage.size() == 1);
@@ -102,12 +103,13 @@ TEST_CASE("a target's problem goes with its row", "[admin][storage]")
     AdminRig f;
     auto &storage = *f.admin.box()->storage();
     storage.add();
-    f.admin.apply();
+    auto &section = *f.admin.box()->storageSection();
+    section.apply();
     f.settle();
     const auto field = QStringLiteral("storage[0].webdav.url");
-    REQUIRE_FALSE(f.admin.problemFor(field).isEmpty());
+    REQUIRE(section.fieldProblems().contains(field));
     storage.remove(0);
-    REQUIRE(f.admin.problemFor(field).isEmpty());
+    REQUIRE_FALSE(section.fieldProblems().contains(field));
 }
 
 TEST_CASE("the password never shows as the row's text or in a problem", "[admin][storage]")
@@ -118,9 +120,9 @@ TEST_CASE("the password never shows as the row's text or in a problem", "[admin]
     REQUIRE(storage.setData(storage.index(0), QStringLiteral("ftp://anna:geheim@nas"), StorageTargetModel::UrlRole));
     REQUIRE(storage.setData(storage.index(0), QStringLiteral("geheim"), StorageTargetModel::PasswordRole));
     REQUIRE_FALSE(storage.data(storage.index(0), Qt::DisplayRole).toString().contains(QStringLiteral("geheim")));
-    f.admin.apply();
+    f.admin.box()->storageSection()->apply();
     f.settle();
-    const auto problems = f.admin.fieldProblems();
+    const auto problems = f.admin.box()->storageSection()->fieldProblems();
     REQUIRE_FALSE(problems.isEmpty());
     for (const auto &problem : problems)
     {

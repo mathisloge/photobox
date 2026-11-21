@@ -45,12 +45,6 @@ bool samePin(const std::string &typed, const std::string &expected)
     return difference == 0;
 }
 
-// A problem in box.json means the box was not saved.
-bool refused(const std::vector<SettingsProblem> &problems)
-{
-    return std::ranges::any_of(problems, [](const SettingsProblem &problem) { return problem.file == kBoxFile; });
-}
-
 SettingsProblem busyProblem()
 {
     return {.file = {},
@@ -371,46 +365,6 @@ void AdminViewModel::lock()
     }
 }
 
-void AdminViewModel::apply(bool replace_broken)
-{
-    touch();
-    // A date that does not parse would be saved as the old one, so nothing is applied while it stands.
-    if (event_.dateProblem().has_value())
-    {
-        return;
-    }
-    auto event = event_.draft();
-    event.sessions = sessions_.sessions();
-    const auto broken = brokenFile(replace_broken);
-    // A broken box.json the admin allows to replace is written even without an edit.
-    if (not box_.changed(saved_.box) and not(replace_broken and saved_.box_broken))
-    {
-        run(Change::Event, applied(controller_.applyEvent(std::move(event), broken)));
-        return;
-    }
-    auto box = box_.draft();
-    // The PIN has its own way in, so the box keeps the one it has.
-    box.admin_pin = saved_.box.admin_pin;
-    // A broken event the admin allows to replace is written even without an edit.
-    const bool event_changed = event != saved_.event or (replace_broken and saved_.event_broken);
-    run(Change::BoxThenEvent,
-        applyBoxThenEvent(std::move(box), event_changed ? std::optional{std::move(event)} : std::nullopt, broken));
-}
-
-void AdminViewModel::discard()
-{
-    touch();
-    // The camera's answer would bring the value back into the draft, so the page waits for it.
-    if (camera_.writing())
-    {
-        return;
-    }
-    problems_.clear();
-    // The camera took the values at once, so it needs them back as well.
-    camera_.restore(saved_.event.camera);
-    reload();
-}
-
 CollageEditorModel *AdminViewModel::collage()
 {
     return &collage_;
@@ -421,13 +375,13 @@ CameraPageModel *AdminViewModel::camera()
     return &camera_;
 }
 
-void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
+void AdminViewModel::switchEvent(const QString &id)
 {
     touch();
-    run(Change::OtherEvent, applied(controller_.switchEvent(id.toStdString(), brokenFile(replace_broken))));
+    run(Change::OtherEvent, applied(controller_.switchEvent(id.toStdString(), brokenFile(replace_broken_))));
 }
 
-void AdminViewModel::createEvent(const QString &name, const QString &date, bool replace_broken)
+void AdminViewModel::createEvent(const QString &name, const QString &date)
 {
     touch();
     // Each try starts clean, so a field that was fixed loses its old mistake.
@@ -444,15 +398,15 @@ void AdminViewModel::createEvent(const QString &name, const QString &date, bool 
             return;
         }
     }
-    run(Change::OtherEvent, created(controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken))));
+    run(Change::OtherEvent, created(controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken_))));
 }
 
-void AdminViewModel::setPin(const QString &pin, bool replace_broken)
+void AdminViewModel::setPin(const QString &pin)
 {
     touch();
     auto box = saved_.box;
     box.admin_pin = pin.toStdString();
-    run(Change::Box, applied(controller_.applyBox(std::move(box), brokenFile(replace_broken))));
+    run(Change::Box, applied(controller_.applyBox(std::move(box), brokenFile(replace_broken_))));
 }
 
 void AdminViewModel::importFile(const QUrl &file, int place)
@@ -727,7 +681,7 @@ void AdminViewModel::runSave(AdminSection &section, GuiTask<std::vector<Settings
     // One change at a time, and a value still on its way to the camera would be missing from what is saved.
     if (busy())
     {
-        section.saveFinished({busyProblem()}, false);
+        section.saveRefused(busyProblem());
         return;
     }
     // The menu's last change is over, and the section shows its own save's problems.
@@ -828,7 +782,7 @@ void AdminViewModel::forgetProblemsWhere(const std::function<bool(const Settings
     }
 }
 
-void AdminViewModel::reload(BoxDraft box_draft)
+void AdminViewModel::reload()
 {
     // What the camera was given until now is saved or taken back.
     camera_.forgetChanges();
@@ -843,14 +797,7 @@ void AdminViewModel::reload(BoxDraft box_draft)
     }
     event_.reset(saved_.event);
     sessions_.setSessions(saved_.event.sessions);
-    if (box_draft == BoxDraft::Reset)
-    {
-        box_.reset(saved_.box);
-    }
-    else
-    {
-        box_.adoptSavedEvent(saved_.box);
-    }
+    box_.reset(saved_.box);
     Q_EMIT settingsChanged();
     problemsUpdated();
 }
@@ -945,20 +892,6 @@ GuiTask<std::vector<SettingsProblem>> AdminViewModel::created(ApplySender sender
     co_return problems;
 }
 
-GuiTask<std::vector<SettingsProblem>> AdminViewModel::applyBoxThenEvent(BoxSettings box,
-                                                                        std::optional<EventSettings> event,
-                                                                        BrokenFile broken)
-{
-    auto problems = co_await tasks_.answer(controller_.applyBox(std::move(box), broken));
-    // A refused box stops here, so the event is not applied on top of it. A saved box also reports what is wrong
-    // with the saved event, which this new event may just be fixing.
-    if (refused(problems) or not event.has_value())
-    {
-        co_return problems;
-    }
-    co_return co_await tasks_.answer(controller_.applyEvent(std::move(*event), broken));
-}
-
 void AdminViewModel::finished(Change change, std::vector<SettingsProblem> problems)
 {
     setBusy(false);
@@ -972,24 +905,16 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
     // Taken before the reload, so the problems are built once for the whole change.
     const bool problems_changed = problems != problems_;
     problems_ = std::move(problems);
-    // A box that was saved with an event that was refused keeps the event's edits, so they can be fixed.
-    const bool event_saved = snapshot.event != saved_.event or snapshot.event_id != saved_.event_id or
-                             snapshot.event_broken != saved_.event_broken;
-    const bool keeps_event_draft = change == Change::Box or (change == Change::BoxThenEvent and not event_saved);
-    if (saved and not keeps_event_draft)
+    if (saved and change == Change::OtherEvent)
     {
         // Another event may not name what the admin only tried on the camera, so it would stay there for good.
-        if (change == Change::OtherEvent)
-        {
-            camera_.restore(snapshot.event.camera);
-        }
-        // The box does not belong to an event, so what was typed for it stays when the event changes.
-        const bool keeps_box_draft = change == Change::OtherEvent and box_.changed(saved_.box);
-        reload(keeps_box_draft ? BoxDraft::Keep : BoxDraft::Reset);
+        camera_.restore(snapshot.event.camera);
+        // The menu asked about the open page's edits before the switch, so every draft starts from what is saved.
+        reload();
     }
     else if (saved)
     {
-        // Only the box layer changed, so the event's unsaved edits stay. So do the event's problems as they
+        // Only the PIN changed, so the pages' unsaved edits stay. So do the event's problems as they
         // were, because a row problem dropped after a move would otherwise come back at the wrong row.
         const auto box_file = [](const SettingsProblem &problem) { return problem.file == kBoxFile; };
         auto event_problems = std::move(saved_.problems);
@@ -997,8 +922,7 @@ void AdminViewModel::finished(Change change, std::vector<SettingsProblem> proble
         // A broken box.json that was replaced holds only defaults now, so the device pages start from them.
         const bool replaced = saved_.box_broken and not snapshot.box_broken;
         saved_ = snapshot;
-        // The box draft was saved as a whole then, so it starts from the saved box again.
-        if (replaced or change == Change::BoxThenEvent)
+        if (replaced)
         {
             box_.reset(saved_.box);
         }

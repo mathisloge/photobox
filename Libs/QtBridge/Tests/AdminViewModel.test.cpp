@@ -30,6 +30,18 @@ using Pbox::Testing::AdminRig;
 using Pbox::Testing::withPin;
 using Pbox::Testing::writeText;
 
+namespace
+{
+// The page of the rig's one session, as the Sessions page opens it.
+Pbox::Ui::AdminSection &openSession(AdminRig &f)
+{
+    auto &section = *f.admin.sessions()->sessionSection();
+    section.setSessionId(QStringLiteral("single"));
+    f.admin.setOpenSection(&section);
+    return section;
+}
+} // namespace
+
 TEST_CASE("the right PIN opens the admin", "[admin]")
 {
     AdminRig f{withPin};
@@ -84,9 +96,10 @@ TEST_CASE("problems come back to their fields", "[admin]")
 {
     AdminRig f;
     REQUIRE(f.admin.sessions()->setData(f.admin.sessions()->index(0), QString{}, AdminSessionModel::NameRole));
-    f.admin.apply();
+    auto &section = openSession(f);
+    section.apply();
     f.settle();
-    REQUIRE(f.admin.problemFor(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
+    REQUIRE(section.fieldProblems().value(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
     REQUIRE(f.rig.controller.snapshot().event.sessions.front().name == "Einzelfoto");
     // The edit stays, so the admin can fix it.
     REQUIRE(f.admin.sessions()->data(f.admin.sessions()->index(0), AdminSessionModel::NameRole).toString().isEmpty());
@@ -100,7 +113,9 @@ TEST_CASE("discard brings back the saved values", "[admin]")
     f.admin.sessions()->add();
     f.admin.eventFields()->setDate(QStringLiteral("2026-13-01"));
     REQUIRE_FALSE(f.admin.problems().isEmpty());
-    f.admin.discard();
+    f.admin.eventFields()->timingSection()->discard();
+    f.admin.eventFields()->detailsSection()->discard();
+    f.admin.sessions()->listSection()->discard();
     REQUIRE(f.admin.eventFields()->countdown() == 3);
     REQUIRE(f.admin.eventFields()->name() == QStringLiteral("Mein Event"));
     REQUIRE(f.admin.sessions()->rowCount() == 1);
@@ -114,11 +129,15 @@ TEST_CASE("every problem comes back to its field", "[admin]")
     auto &sessions = *f.admin.sessions();
     REQUIRE(sessions.setData(sessions.index(0), QString{}, AdminSessionModel::NameRole));
     const auto saved = f.rig.controller.snapshot().event.sessions;
-    f.admin.apply();
+    auto &timing = *f.admin.eventFields()->timingSection();
+    timing.apply();
+    f.settle();
+    auto &session = openSession(f);
+    session.apply();
     f.settle();
     // Each field shows its own problem, and nothing was saved.
-    REQUIRE(f.admin.problemFor(QStringLiteral("countdown")) == QStringLiteral("must be at most 60 seconds"));
-    REQUIRE(f.admin.problemFor(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
+    REQUIRE(timing.fieldProblems().value(QStringLiteral("countdown")) == QStringLiteral("must be at most 60 seconds"));
+    REQUIRE(session.fieldProblems().value(QStringLiteral("sessions[0].name")) == QStringLiteral("must not be empty"));
     REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
     REQUIRE(f.rig.controller.snapshot().event.sessions == saved);
 }
@@ -141,7 +160,7 @@ TEST_CASE("a new PIN keeps the event's unsaved edits", "[admin]")
 {
     AdminRig f;
     f.admin.eventFields()->setCountdown(7);
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
     REQUIRE(f.admin.pinSet());
     REQUIRE(f.admin.eventFields()->countdown() == 7);
@@ -151,15 +170,17 @@ TEST_CASE("a second change is refused while the first waits", "[admin]")
 {
     AdminRig f;
     f.startGuestSession();
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
     f.settle();
     REQUIRE(f.admin.busy());
-    f.admin.apply();
+    f.admin.eventFields()->setCountdown(5);
+    auto &timing = *f.admin.eventFields()->timingSection();
+    timing.apply();
     f.settle();
     // The first change is still running, and the admin says so.
     REQUIRE(f.admin.busy());
-    REQUIRE(f.admin.problems().size() == 1);
-    REQUIRE(f.admin.problems().front().toMap().value(QStringLiteral("message")).toString() ==
+    REQUIRE(timing.problems().size() == 1);
+    REQUIRE(timing.problems().front().toMap().value(QStringLiteral("message")).toString() ==
             QStringLiteral("another change is still being applied, try again once it is done"));
 }
 
@@ -167,9 +188,9 @@ TEST_CASE("a new event clears a date that does not parse", "[admin]")
 {
     AdminRig f;
     f.admin.eventFields()->setDate(QStringLiteral("2026-13-01"));
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026-13-40"), false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026-13-40"));
     REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
     f.settle();
     REQUIRE(f.admin.newEventProblem().isEmpty());
     REQUIRE(f.admin.problemFor(QStringLiteral("date")).isEmpty());
@@ -206,7 +227,7 @@ TEST_CASE("a date in another form is not taken", "[admin]")
 TEST_CASE("a new event takes its date only in the form shown", "[admin]")
 {
     AdminRig f;
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026/11/14"), false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QStringLiteral("2026/11/14"));
     f.settle();
     REQUIRE(f.admin.currentEvent() != QStringLiteral("hochzeit"));
     REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
@@ -217,7 +238,7 @@ TEST_CASE("a new event's wrong date shows at its own field", "[admin]")
     AdminRig f;
     const auto before = f.rig.controller.snapshot();
     QSignalSpy changed{&f.admin, &AdminViewModel::newEventProblemChanged};
-    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"), false);
+    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"));
     f.settle();
     REQUIRE(f.admin.newEventProblem() == QStringLiteral("must be a date like 2026-11-14"));
     REQUIRE(changed.count() == 1);
@@ -239,14 +260,14 @@ TEST_CASE("another event takes the new event's problem away", "[admin]")
 {
     AdminRig f;
     const auto first = f.admin.currentEvent();
-    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"), false);
+    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"));
     REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
     REQUIRE(f.admin.newEventProblem().isEmpty());
     f.settle();
-    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"), false);
+    f.admin.createEvent(QStringLiteral("X"), QStringLiteral("2026-13-40"));
     REQUIRE_FALSE(f.admin.newEventProblem().isEmpty());
-    f.admin.switchEvent(first, false);
+    f.admin.switchEvent(first);
     f.settle();
     REQUIRE(f.admin.currentEvent() == first);
     REQUIRE(f.admin.newEventProblem().isEmpty());
@@ -266,9 +287,10 @@ TEST_CASE("each field's problem can be looked up by its name", "[admin]")
 {
     AdminRig f;
     f.admin.eventFields()->setCountdown(99);
-    f.admin.apply();
+    auto &timing = *f.admin.eventFields()->timingSection();
+    timing.apply();
     f.settle();
-    const auto by_field = f.admin.fieldProblems();
+    const auto by_field = timing.fieldProblems();
     REQUIRE(by_field.value(QStringLiteral("countdown")).toString() == QStringLiteral("must be at most 60 seconds"));
     REQUIRE_FALSE(by_field.contains(QString{}));
 }
@@ -277,9 +299,10 @@ TEST_CASE("a row's problem is found by its row and the date comes first", "[admi
 {
     AdminRig f;
     REQUIRE(f.admin.sessions()->setData(f.admin.sessions()->index(0), QString{}, AdminSessionModel::NameRole));
-    f.admin.apply();
+    auto &section = openSession(f);
+    section.apply();
     f.settle();
-    REQUIRE(f.admin.fieldProblems().value(QStringLiteral("sessions[0].name")).toString() ==
+    REQUIRE(section.fieldProblems().value(QStringLiteral("sessions[0].name")).toString() ==
             QStringLiteral("must not be empty"));
     f.admin.eventFields()->setDate(QStringLiteral("2026-1"));
     REQUIRE(f.admin.problems().front().toMap().value(QStringLiteral("field")).toString() == QStringLiteral("date"));
@@ -291,14 +314,15 @@ TEST_CASE("a refused change keeps the problems already shown", "[admin]")
     // The session starts first, because the lock for its start takes the last change's problems.
     f.startGuestSession();
     f.admin.eventFields()->setCountdown(99);
-    f.admin.apply();
+    auto &timing = *f.admin.eventFields()->timingSection();
+    timing.apply();
     f.settle();
-    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    REQUIRE(timing.fieldProblems().contains(QStringLiteral("countdown")));
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
     f.settle();
-    f.admin.apply();
-    REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("countdown")).isEmpty());
-    REQUIRE(f.admin.problems().size() == 2);
+    timing.apply();
+    REQUIRE(timing.fieldProblems().contains(QStringLiteral("countdown")));
+    REQUIRE(timing.problems().size() == 2);
 }
 
 TEST_CASE("a new PIN brings back no row problem a move dropped", "[admin]")
@@ -311,7 +335,7 @@ TEST_CASE("a new PIN brings back no row problem a move dropped", "[admin]")
     REQUIRE_FALSE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
     f.admin.sessions()->add();
     REQUIRE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
     REQUIRE(f.admin.pinSet());
     REQUIRE(f.admin.problemFor(QStringLiteral("sessions[1].id")).isEmpty());
@@ -339,7 +363,7 @@ TEST_CASE("a locked menu changes nothing", "[admin]")
 {
     AdminRig f;
     f.admin.lock();
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
     REQUIRE_FALSE(f.admin.busy());
     REQUIRE_FALSE(f.admin.pinSet());
@@ -373,12 +397,14 @@ TEST_CASE("a broken event file is replaced only on purpose", "[admin]")
     }};
     REQUIRE(f.admin.eventBroken());
     f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
+    auto &timing = *f.admin.eventFields()->timingSection();
+    timing.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 3s);
     REQUIRE(f.admin.eventBroken());
     f.admin.eventFields()->setCountdown(5);
-    f.admin.apply(true);
+    f.admin.setReplaceBroken(true);
+    timing.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
     REQUIRE_FALSE(f.admin.eventBroken());
@@ -391,9 +417,46 @@ TEST_CASE("replacing a broken event without edits takes the banner away", "[admi
         writeText(root / "events" / "mein-event" / "event.json", R"({"countdown": "x"})");
     }};
     REQUIRE(f.admin.eventBroken());
-    f.admin.apply(true);
+    f.admin.setReplaceBroken(true);
+    f.admin.eventFields()->timingSection()->apply();
     f.settle();
     REQUIRE_FALSE(f.admin.eventBroken());
+}
+
+// The menu holds the tick, so another event and a new PIN read it there, as every page's save does.
+TEST_CASE("another event and a new PIN go over a broken box.json only with the tick", "[admin]")
+{
+    AdminRig f{[](const fs::path &root) {
+        writeText(root / "box.json", R"({"admin_pin": "2468", "phone_download": {"address": "ftp://x"}})");
+    }};
+    REQUIRE(f.admin.unlock(QStringLiteral("2468")));
+    REQUIRE(f.admin.boxBroken());
+    const auto first = f.admin.currentEvent();
+
+    SECTION("another event")
+    {
+        f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
+        f.settle();
+        REQUIRE(f.admin.currentEvent() == first);
+        REQUIRE(f.admin.boxBroken());
+        f.admin.setReplaceBroken(true);
+        f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
+        f.settle();
+        REQUIRE(f.admin.currentEvent() != first);
+        REQUIRE_FALSE(f.admin.boxBroken());
+    }
+
+    SECTION("a new PIN")
+    {
+        f.admin.setPin(QStringLiteral("1357"));
+        f.settle();
+        REQUIRE(f.admin.boxBroken());
+        f.admin.setReplaceBroken(true);
+        f.admin.setPin(QStringLiteral("1357"));
+        f.settle();
+        REQUIRE_FALSE(f.admin.boxBroken());
+        REQUIRE(f.rig.controller.snapshot().box.admin_pin == "1357");
+    }
 }
 
 TEST_CASE("a picked template is copied into the event", "[admin][files]")
@@ -468,11 +531,12 @@ TEST_CASE("a broken file stays shown after a change and a discard", "[admin]")
     };
     REQUIRE(names_the_file());
     f.admin.eventFields()->setCountdown(5);
-    f.admin.apply();
+    auto &timing = *f.admin.eventFields()->timingSection();
+    timing.apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.countdown == 5s);
     REQUIRE(names_the_file());
-    f.admin.discard();
+    timing.discard();
     REQUIRE(names_the_file());
 }
 
@@ -496,7 +560,7 @@ TEST_CASE("the PIN never reaches the log", "[admin]")
     AdminRig f{withPin};
     REQUIRE_FALSE(f.admin.unlock(QStringLiteral("1111")));
     REQUIRE(f.admin.unlock(QStringLiteral("2468")));
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
     Pbox::createLogger("admin-test")->flush_log();
     // Only the PINs on their own count, because a timestamp or a thread id may hold the same digits.
@@ -520,8 +584,9 @@ TEST_CASE("sessions can be added, moved and removed", "[admin]")
             QStringLiteral("session-2"));
     sessions.move(2, 0);
     sessions.remove(1);
-    f.admin.apply();
+    sessions.listSection()->apply();
     f.settle();
+    REQUIRE(sessions.listSection()->problems().isEmpty());
     REQUIRE(f.admin.problems().isEmpty());
     const auto saved = f.rig.controller.snapshot().event.sessions;
     REQUIRE(saved.size() == 2);
@@ -617,7 +682,7 @@ TEST_CASE("the top bar names the saved event", "[admin]")
     REQUIRE(f.admin.eventName() == QStringLiteral("Mein Event"));
     f.admin.eventFields()->setName(QStringLiteral("Neu"));
     REQUIRE(f.admin.eventName() == QStringLiteral("Mein Event"));
-    f.admin.apply();
+    f.admin.eventFields()->detailsSection()->apply();
     f.settle();
     REQUIRE(f.admin.eventName() == QStringLiteral("Neu"));
 }
@@ -639,7 +704,7 @@ TEST_CASE("the tick to replace a broken file goes with the lock", "[admin]")
 TEST_CASE("a new PIN takes effect at once", "[admin]")
 {
     AdminRig f;
-    f.admin.setPin(QStringLiteral("1357"), false);
+    f.admin.setPin(QStringLiteral("1357"));
     f.settle();
     REQUIRE(f.admin.pinSet());
     f.admin.lock();
@@ -654,7 +719,7 @@ TEST_CASE("the guest view model shows the pause", "[admin]")
     Pbox::Ui::GuestViewModel guest{f.rig.controller.photobox(), previews};
     f.settle();
     f.startGuestSession();
-    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{}, false);
+    f.admin.createEvent(QStringLiteral("Hochzeit"), QString{});
     f.settle();
     REQUIRE(guest.paused());
     REQUIRE(f.admin.waitingForGuests());
@@ -733,8 +798,10 @@ TEST_CASE("picking a template makes the session a collage with all its slots", "
             QStringLiteral("templates/a.svg"));
     REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == all);
     REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole) == all);
-    f.admin.apply();
+    auto &section = openSession(f);
+    section.apply();
     f.settle();
+    REQUIRE(section.fieldProblems().isEmpty());
     REQUIRE(f.admin.fieldProblems().isEmpty());
     const auto saved = f.rig.controller.snapshot().event.sessions.front();
     REQUIRE(saved.collage.has_value());
@@ -752,7 +819,7 @@ TEST_CASE("a slot can be left out and the order changed", "[admin][collage]")
     REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole) == chosen);
     // The one left out stays on offer.
     REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).size() == 3);
-    f.admin.apply();
+    openSession(f).apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage->slots == std::vector<std::string>{"c", "a"});
 }
@@ -767,7 +834,7 @@ TEST_CASE("the capture mode belongs to a collage", "[admin][collage]")
     REQUIRE(sessions.setData(sessions.index(0), 1, AdminSessionModel::CaptureModeRole));
     REQUIRE(sessions.data(sessions.index(0), AdminSessionModel::CaptureModeRole).toInt() == 1);
     REQUIRE_FALSE(sessions.setData(sessions.index(0), 7, AdminSessionModel::CaptureModeRole));
-    f.admin.apply();
+    openSession(f).apply();
     f.settle();
     REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage->capture == Pbox::CaptureMode::Manual);
 }
@@ -781,7 +848,7 @@ TEST_CASE("no template ends the collage", "[admin][collage]")
     REQUIRE_FALSE(sessions.data(sessions.index(0), AdminSessionModel::IsCollageRole).toBool());
     REQUIRE(listOf(sessions, AdminSessionModel::SlotsRole).isEmpty());
     REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).isEmpty());
-    f.admin.apply();
+    openSession(f).apply();
     f.settle();
     REQUIRE_FALSE(f.rig.controller.snapshot().event.sessions.front().collage.has_value());
 }
@@ -793,10 +860,11 @@ TEST_CASE("a saved collage reads its slots again and keeps the chosen ones", "[a
     auto &sessions = *f.admin.sessions();
     const QStringList chosen{QStringLiteral("b")};
     REQUIRE(sessions.setData(sessions.index(0), chosen, AdminSessionModel::SlotsRole));
-    f.admin.apply();
+    openSession(f).apply();
     f.settle();
-    // The list on offer is not saved.
-    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).isEmpty());
+    REQUIRE(f.rig.controller.snapshot().event.sessions.front().collage->slots == std::vector<std::string>{"b"});
+    // The template stayed the same, so the list on offer still holds.
+    REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).size() == 3);
     f.admin.collage()->readTemplateSlots(0);
     f.settle();
     REQUIRE(listOf(sessions, AdminSessionModel::AvailableSlotsRole).size() == 3);
@@ -1250,7 +1318,7 @@ TEST_CASE("a new PIN being saved does not open the way out", "[admin][leave]")
     AdminRig f;
     openPrinter(f);
     editPrinter(f);
-    f.admin.setPin(QStringLiteral("2468"), false);
+    f.admin.setPin(QStringLiteral("2468"));
     REQUIRE(f.admin.busy());
     REQUIRE_FALSE(f.admin.requestLeave());
 }

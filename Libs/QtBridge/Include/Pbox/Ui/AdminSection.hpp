@@ -128,6 +128,12 @@ class AdminSection : public QObject
     Q_INVOKABLE void discard();
     /// The host's answer to this section's save. A save that changed the file reads the part again.
     void saveFinished(std::vector<SettingsProblem> problems, bool saved);
+    /**
+     * The host could not start the save, such as while another change runs.
+     *
+     * The note joins the problems shown, so what the last save refused stays next to its fields.
+     */
+    void saveRefused(const SettingsProblem &note);
     /// True while this section's own save runs. The host sets it around the save.
     bool saving() const noexcept;
     void setSaving(bool saving);

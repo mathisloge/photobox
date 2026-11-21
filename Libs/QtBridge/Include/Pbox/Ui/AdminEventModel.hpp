@@ -22,9 +22,8 @@ namespace Pbox::Ui
  * A copy of the event's own fields for the admin to edit.
  *
  * Nothing here is saved. Each of its three sections saves its own part of
- * draft(): the name and date, the timings, and the look. AdminViewModel::apply()
- * still takes the whole draft together with the sessions, and reset() brings
- * back what was saved. Durations are whole seconds. Lives on the GUI thread.
+ * draft(): the name and date, the timings, and the look. reset() brings back
+ * what was saved. Durations are whole seconds. Lives on the GUI thread.
  */
 class AdminEventModel : public QObject
 {

@@ -28,14 +28,14 @@ Popup {
     }
 
     function switchTo(id) {
-        popup.menu.guard(() => popup.admin.switchEvent(id, popup.admin.replaceBroken));
+        popup.menu.guard(() => popup.admin.switchEvent(id));
     }
 
     // The fields are read now, so the event is created as it was typed when the admin tapped.
     function create() {
         const name = newName.text;
         const date = newDate.text;
-        popup.menu.guard(() => popup.admin.createEvent(name, date, popup.admin.replaceBroken));
+        popup.menu.guard(() => popup.admin.createEvent(name, date));
     }
 
     parent: QQC.Overlay.overlay

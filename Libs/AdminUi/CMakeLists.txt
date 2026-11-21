@@ -20,6 +20,7 @@ qt_add_qml_module(
         CameraPage.qml
         CameraSettingRow.qml
         CollageEditor.qml
+        Divider.qml
         EspHomePage.qml
         EventListPopup.qml
         EventPage.qml

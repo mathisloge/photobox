@@ -4,7 +4,7 @@
 
 import QtQuick
 
-// Stands in for the admin view model in the menu's tests. It counts the touches, the applies and the status reads,
+// Stands in for the admin view model in the menu's tests. It counts the touches, the Ablauf saves and the status reads,
 // and keeps the answers to the leave dialog.
 QtObject {
     id: stub
@@ -271,10 +271,6 @@ QtObject {
     function touch() {
         touches += 1;
     }
-    function apply(replace) {
-        applies += 1;
-        appliedWith = replace;
-    }
     function lock() {
         unlocked = false;
         replaceBroken = false;
@@ -286,25 +282,24 @@ QtObject {
     function problemFor(field) {
         return "";
     }
-    function discard() {}
     function refreshLog() {
         logReads += 1;
     }
     function refreshStatus() {
         statusReads += 1;
     }
-    function setPin(pin, replace) {
+    function setPin(pin) {
         newPin = pin;
     }
     // A broken box.json refuses the switch until the tick allows replacing it, as the store does.
-    function switchEvent(id, replace) {
+    function switchEvent(id) {
         switchedTo = id;
-        if (boxBroken && !replace) {
+        if (boxBroken && !replaceBroken) {
             problems = [{ file: "box.json", line: 0, field: "", message: "is kept until it is replaced on purpose" }];
             return;
         }
         problems = [];
         currentEvent = id;
     }
-    function createEvent(name, date, replace) {}
+    function createEvent(name, date) {}
 }

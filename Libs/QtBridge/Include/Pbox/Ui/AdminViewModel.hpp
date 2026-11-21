@@ -13,7 +13,6 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
-#include <optional>
 #include <vector>
 #include <Pbox/Box/BoxController.hpp>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -176,20 +175,16 @@ class AdminViewModel : public SectionHost
     Q_INVOKABLE bool unlock(const QString &pin);
     /// Discards the open section's edits, because nobody is there to ask, and the last change's problems.
     Q_INVOKABLE void lock();
+    /// Runs another event, and every page's draft starts from its saved values. A broken file needs the tick.
+    Q_INVOKABLE void switchEvent(const QString &id);
     /**
-     * Saves and applies what was edited: the box layer first, then the event.
+     * Creates an event and switches to it, as switchEvent() does.
      *
-     * A box change that comes back with problems stops there, so the event is
-     * not applied on top of a box that was refused. A broken file is only
-     * replaced when the admin said so.
+     * A date that does not parse creates nothing and sets newEventProblem.
      */
-    Q_INVOKABLE void apply(bool replace_broken = false);
-    /// Brings back the saved values.
-    Q_INVOKABLE void discard();
-    Q_INVOKABLE void switchEvent(const QString &id, bool replace_broken);
-    /// Creates an event and switches to it. A date that does not parse creates nothing and sets newEventProblem.
-    Q_INVOKABLE void createEvent(const QString &name, const QString &date, bool replace_broken);
-    Q_INVOKABLE void setPin(const QString &pin, bool replace_broken);
+    Q_INVOKABLE void createEvent(const QString &name, const QString &date);
+    /// Saves a new PIN on its own, so every page keeps its unsaved edits. A broken box.json goes only with the tick.
+    Q_INVOKABLE void setPin(const QString &pin);
     /**
      * Copies a file picked in Qt's file dialog to its place, so the settings that name it stay self-contained.
      *
@@ -248,25 +243,15 @@ class AdminViewModel : public SectionHost
 
   private:
     /// What a change replaces once it completed.
-    enum class Change
+    enum class Change : std::uint8_t
     {
-        /// The event the admin edited.
-        Event,
-        /// Only the box layer, so unsaved edits of the event stay.
+        /// Only the PIN in box.json, so every page's unsaved edits stay.
         Box,
-        /// Another event, so the edits of the old one go.
+        /// Another event, so every page's draft starts from what is saved.
         OtherEvent,
-        /// The box layer and then the event, both from their drafts.
-        BoxThenEvent,
     };
 
-    /// Whether a reload starts the box's draft from what was saved or keeps what the admin typed.
-    enum class BoxDraft : std::uint8_t
-    {
-        Reset,
-        Keep,
-    };
-    void reload(BoxDraft box_draft = BoxDraft::Reset);
+    void reload();
     void setImporting(bool importing);
     void setNewEventProblem(QString problem);
     void setNewEventNameProblem(QString problem);
@@ -286,10 +271,6 @@ class AdminViewModel : public SectionHost
     GuiTask<std::vector<SettingsProblem>> applied(ApplySender sender);
     /// Creating an event, as a flow. The new event's own name and date problems go to its form's fields.
     GuiTask<std::vector<SettingsProblem>> created(ApplySender sender);
-    /// Saves the box and then the event, unless the box was refused or the event did not change.
-    GuiTask<std::vector<SettingsProblem>> applyBoxThenEvent(BoxSettings box,
-                                                            std::optional<EventSettings> event,
-                                                            BrokenFile broken);
     /// Copies a picked file to its place and tells the page where it went, or why it could not be copied.
     GuiTask<void> copyFile(std::filesystem::path source, ImportPlace place, int shown_place);
     void finished(Change change, std::vector<SettingsProblem> problems);

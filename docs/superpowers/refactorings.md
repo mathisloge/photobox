@@ -29,5 +29,5 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 ## Two ways to tell whether a change saved anything
 
 - **Where:** `Libs/QtBridge/Source/AdminViewModel.cpp`, `finished()` and `finishSave()`.
-- **What is wrong:** both compare the new snapshot with `saved_` field by field to learn whether a file changed, and both keep the other file's problems by hand. The menu-wide `apply()` path and the sections' path now live side by side.
-- **Better:** once every editing page has its section, drop the menu-wide `apply()` and `finished()`. Until then, one small function that returns what the snapshot changed would keep the two in step.
+- **What is wrong:** both compare the new snapshot with `saved_` field by field to learn whether a file changed, and both keep the other file's problems by hand. The menu-wide `apply()` is gone, but `finished()` stays for the new PIN and another event, next to the sections' `finishSave()`.
+- **Better:** one small function that returns what the snapshot changed, and one that takes the saved file's problems while keeping the other file's. Both flows would call them. A new PIN could also become a small section of its own, which would leave `finished()` only for another event.

@@ -56,6 +56,8 @@ Popup {
     anchors.centerIn: parent
     modal: true
     padding: 24
+    // It lies on the window's overlay, outside the menu that sets the size.
+    font.pixelSize: 20
     onClosed: {
         stage = "first";
         error = "";

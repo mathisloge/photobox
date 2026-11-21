@@ -155,7 +155,7 @@ TEST_CASE("ticking the replacement tells the sections", "[admin][section]")
 TEST_CASE("a section save clears the menu's last change problems", "[admin][section]")
 {
     AdminRig f;
-    f.admin.setPin(QStringLiteral("12"), false);
+    f.admin.setPin(QStringLiteral("12"));
     f.settle();
     REQUIRE(namesField(f.admin.problems(), QStringLiteral("admin_pin")));
     editPrinter(f);
@@ -167,7 +167,7 @@ TEST_CASE("a section save clears the menu's last change problems", "[admin][sect
 TEST_CASE("the lock clears the last change's problems", "[admin][section]")
 {
     AdminRig f;
-    f.admin.setPin(QStringLiteral("12"), false);
+    f.admin.setPin(QStringLiteral("12"));
     f.settle();
     REQUIRE(namesField(f.admin.problems(), QStringLiteral("admin_pin")));
     f.admin.lock();
@@ -286,7 +286,11 @@ TEST_CASE("a buzzer save leaves the sessions' picks alone", "[admin][section]")
     REQUIRE(sessions.setData(sessions.index(0), QStringLiteral("Foto"), AdminSessionModel::NameRole));
     REQUIRE(
         sessions.setData(sessions.index(0), QStringList{QStringLiteral("buzzer-1")}, AdminSessionModel::TriggersRole));
-    f.admin.apply();
+    f.admin.box()->buzzerSection()->apply();
+    f.settle();
+    auto &session = *sessions.sessionSection();
+    session.setSessionId(QStringLiteral("single"));
+    session.apply();
     f.settle();
     const auto before = f.rig.controller.snapshot();
     REQUIRE(before.box.esphome.size() == 1);

@@ -77,7 +77,7 @@ AdminPage {
         }
     }
 
-    MenuSeparator {
+    Divider {
         Layout.fillWidth: true
     }
 

@@ -718,21 +718,8 @@ void AdminBoxModel::resetKeepPhotos(const BoxSettings &saved)
     Q_EMIT draftChanged();
 }
 
-bool AdminBoxModel::changed(const BoxSettings &saved) const
-{
-    auto edited = draft();
-    edited.admin_pin = saved.admin_pin;
-    return edited != saved;
-}
-
 void AdminBoxModel::adoptSavedPin(const std::string &pin)
 {
     draft_.admin_pin = pin;
-}
-
-void AdminBoxModel::adoptSavedEvent(const BoxSettings &saved)
-{
-    draft_.current_event = saved.current_event;
-    draft_.admin_pin = saved.admin_pin;
 }
 } // namespace Pbox::Ui
