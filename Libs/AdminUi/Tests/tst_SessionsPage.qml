@@ -178,7 +178,7 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase);
         const list = shownList(page);
         mouseClick(findChild(page, "addSession"));
-        compare(stubMenu.guards, 0);
+        compare(stubMenu.guards, 1);
         compare(page.openedSession, "session-1");
         compare(stubAdmin.sessions.sessionSection.sessionId, "session-1");
         compare(page.section, stubAdmin.sessions.sessionSection);

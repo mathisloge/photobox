@@ -31,9 +31,9 @@ AdminPage {
     }
 
     // A new session starts on its own page with the defaults. That page's save adds it to the event.
-    // The list saves everything at once, so nothing is left to ask about.
+    // The list saves its changes at once, so the guard asks only when a save of the list was refused.
     function addSession() {
-        page.showSession(page.sessions.add());
+        page.menu.guard(() => page.showSession(page.sessions.add()));
     }
 
     function showSession(id) {
