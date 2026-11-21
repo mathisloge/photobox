@@ -30,6 +30,7 @@ TestCase {
         property url stickFolder: "file:///media"
         property bool importing: false
         property string currentEvent: "fest"
+        property bool unlocked: true
         signal imported(string relative_path, int place)
         signal importFailed(string message)
         function importFile(file, place) {}
@@ -119,6 +120,7 @@ TestCase {
         stubAdmin.fieldProblems = {};
         stubAdmin.problems = [];
         stubAdmin.currentEvent = "fest";
+        stubAdmin.unlocked = true;
         stubAdmin.importing = false;
         stubAdmin.box.buzzerIds = ["buzzer-1", "buzzer-2"];
         stubAdmin.sessions.sessionSection.sessionId = "";
@@ -331,6 +333,18 @@ TestCase {
         page.openSession("gone");
         compare(page.openedSession, "");
         compare(page.section, stubAdmin.sessions.listSection);
+    }
+
+    // The next person starts on the list, not on the session the last one left open.
+    function test_the_lock_goes_back_to_the_list() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        shownList(page);
+        page.openSession("single");
+        compare(page.openedSession, "single");
+        stubAdmin.unlocked = false;
+        compare(page.openedSession, "");
+        compare(stubAdmin.sessions.sessionSection.sessionId, "");
+        shownList(page);
     }
 
     // A template being copied lands on the session's page, so its way back waits.

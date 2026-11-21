@@ -85,6 +85,14 @@ AdminPage {
         page.shownEvent = page.runningEvent;
         page.showList();
     }
+    // The next person starts on the list, not on the page the last one left open.
+    Connections {
+        target: page.admin
+        function onUnlockedChanged() {
+            if (!page.admin.unlocked)
+                page.showList();
+        }
+    }
 
     ListView {
         id: list

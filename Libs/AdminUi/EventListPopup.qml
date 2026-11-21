@@ -60,6 +60,16 @@ Popup {
         newDate.clear();
         popup.close();
     }
+    // The next person must not find what the last one typed.
+    Connections {
+        target: popup.admin
+        function onUnlockedChanged() {
+            if (!popup.admin.unlocked) {
+                newName.clear();
+                newDate.clear();
+            }
+        }
+    }
 
     contentItem: Item {
         ColumnLayout {

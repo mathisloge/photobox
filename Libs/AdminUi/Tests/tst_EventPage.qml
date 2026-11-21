@@ -32,6 +32,7 @@ TestCase {
         property string newEventNameProblem: ""
         property bool boxBroken: false
         property bool eventBroken: false
+        property bool unlocked: true
         property int touches: 0
         property QtObject event: QtObject {
             property string name: "Hochzeit"
@@ -92,6 +93,7 @@ TestCase {
         stubAdmin.problems = [];
         stubAdmin.boxBroken = false;
         stubAdmin.eventBroken = false;
+        stubAdmin.unlocked = true;
         stubAdmin.replaceBroken = false;
         stubAdmin.switchedTo = "";
         stubAdmin.createdWith = null;
@@ -296,5 +298,18 @@ TestCase {
         const touches = stubAdmin.touches;
         mouseClick(findChild(list.contentItem, "newEventName"));
         verify(stubAdmin.touches > touches);
+    }
+
+    // The next person must not find what the last one typed for a new event.
+    function test_the_lock_clears_the_new_event() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = openList(page);
+        const name = findChild(list.contentItem, "newEventName");
+        const date = findChild(list.contentItem, "newEventDate");
+        name.text = "Taufe";
+        date.text = "2026-12-24";
+        stubAdmin.unlocked = false;
+        compare(name.text, "");
+        compare(date.text, "");
     }
 }
