@@ -199,8 +199,6 @@ class Photobox
         scope_.request_stop();
         // Closed before the wait, so no channel spawns into the scope afterwards.
         warning_board_.close();
-        // Spawned before the wait, so the scope only empties once the storage let go of the box.
-        unfollowSpaceOnCore();
         return scope_.on_empty() | stdexec::then([this]() noexcept { finishShutdown(); });
     }
 
@@ -245,20 +243,11 @@ class Photobox
     bool quiet() const noexcept;
     stdexec::task<ServiceDevices> detachWhenQuiet();
     void finishShutdown() noexcept;
-    /// Reads the storage's free space into the state and publishes only on a change. Without storage the last warning
-    /// stays.
-    void checkSpace();
-    /// The storage's observer only hops to the core, because it runs on the storage's thread under its lock.
-    void followSpace();
-    /// Once this returns, the storage does not call into the box any more. On the core only.
-    void unfollowSpace();
     /// Replaces a channel's set, or forgets the channel once it is gone, and publishes only on a change. On the core
     /// only.
     void takeWarnings(std::uint64_t channel, std::optional<std::vector<GuestWarning>> warnings);
     /// Puts the warnings guests should see into the state without publishing it. Returns whether they changed.
     bool mergeWarnings();
-    /// Runs unfollowSpace() on the core even after the scope was asked to stop.
-    void unfollowSpaceOnCore();
 
     Runtime runtime_;
     Camera &camera_;

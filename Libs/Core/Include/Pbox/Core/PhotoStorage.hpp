@@ -45,9 +45,6 @@ inline constexpr std::uint64_t kLowSpaceBytes{2'000'000'000};
 /// Free space is told and shown in steps of 100 MB, so a few bytes more or less do not wake the box.
 inline constexpr std::uint64_t kFreeSpaceStep{100'000'000};
 
-/// Hears that freeBytes() or savesFailing() may have changed. Called on any thread.
-using SpaceObserver = std::move_only_function<void()>;
-
 using KeepSender =
     exec::any_sender<exec::any_receiver<stdexec::completion_signatures<stdexec::set_value_t(KeptPhoto)>, StopQuery>>;
 
@@ -95,14 +92,6 @@ class PhotoStorage : public WarningSource
     {
         return std::nullopt;
     }
-
-    /**
-     * Safe from any thread. A new observer is called once right away, so a disk that is already low is noticed.
-     *
-     * An empty observer stops the calls. Once this returns, the old observer is not called again.
-     */
-    virtual void setSpaceObserver(SpaceObserver /*observer*/)
-    {}
 
     /**
      * Queues every photo of the event for one target, skipping those already waiting for it.

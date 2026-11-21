@@ -140,27 +140,9 @@ std::optional<std::uint64_t> TestStorage::freeBytes() const
     return free_bytes_;
 }
 
-void TestStorage::setSpaceObserver(SpaceObserver observer)
-{
-    space_observer_ = std::move(observer);
-    if (space_observer_)
-    {
-        space_observer_();
-    }
-}
-
 void TestStorage::setFreeBytes(std::optional<std::uint64_t> free_bytes)
 {
     free_bytes_ = free_bytes;
-    if (space_observer_)
-    {
-        space_observer_();
-    }
-}
-
-bool TestStorage::hasSpaceObserver() const
-{
-    return static_cast<bool>(space_observer_);
 }
 
 WarningChannel TestStorage::useWarningChannel(WarningChannel channel)

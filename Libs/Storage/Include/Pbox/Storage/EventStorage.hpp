@@ -106,9 +106,6 @@ class EventStorage final : public PhotoStorage
 
     std::optional<std::uint64_t> freeBytes() const override;
 
-    /// The observer is called under the lock this takes, so it must only hand the news on and never block.
-    void setSpaceObserver(SpaceObserver observer) override;
-
     /**
      * Raises storage.saves-failing, or else storage.low-space.
      *
@@ -152,19 +149,11 @@ class EventStorage final : public PhotoStorage
     stdexec::task<void> runTarget(Target &target);
     stdexec::task<void> shutDownTargets();
     void updateBacklog();
-    /// Tells the space observer when the free space in steps of kFreeSpaceStep or savesFailing() changed.
+    /// Measures the free space and updates the warnings.
     void measureSpace();
     /// Replaces the warning set and publishes it when it changed.
     void updateWarnings(std::optional<std::uint64_t> measured);
     stdexec::task<void> watchSpace();
-
-    /// What the space observer last heard of.
-    struct SpaceReport
-    {
-        std::optional<std::uint64_t> free_steps;
-        bool saves_failing{false};
-        bool operator==(const SpaceReport &) const = default;
-    };
 
     ExecutorScheduler storage_thread_;
     EventStorageOptions options_;
@@ -178,11 +167,6 @@ class EventStorage final : public PhotoStorage
     std::atomic_bool saves_failing_{false};
     mutable std::mutex free_bytes_mutex_;
     std::optional<std::uint64_t> free_bytes_;
-    // Only touched on the storage thread.
-    std::optional<SpaceReport> reported_;
-    // The observer is called under this lock, so once a new observer is set the old one is not running any more.
-    std::mutex space_observer_mutex_;
-    SpaceObserver space_observer_;
     // The set and its channel share this lock, so a new channel gets the set at once and one taken back never hears a
     // later set.
     std::mutex warning_mutex_;

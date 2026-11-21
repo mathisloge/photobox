@@ -665,13 +665,10 @@ TEST_CASE("free space is measured after a write", "[storage][space]")
     FakeSpace space;
     Rig rig{folder.event, space.options()};
     REQUIRE(rig.storage.freeBytes() == 5'000'000'000);
-    int calls{0};
-    rig.storage.setSpaceObserver([&calls] { ++calls; });
     space.bytes = 1'000'000'000;
     rig.keep("photo");
     // The keep has completed, so a check right after it sees the new value.
     REQUIRE(rig.storage.freeBytes() == 1'000'000'000);
-    REQUIRE(calls == 2);
 }
 
 TEST_CASE("free space is measured again after a RAW write", "[storage][space]")
@@ -697,71 +694,17 @@ TEST_CASE("free space is measured on a timer", "[storage][space]")
     const Folder folder;
     FakeSpace space;
     Rig rig{folder.event, space.options()};
-    int calls{0};
-    rig.storage.setSpaceObserver([&calls] { ++calls; });
     space.bytes = 1'000'000'000;
     rig.thread.advanceBy(29s);
     REQUIRE(rig.storage.freeBytes() == 5'000'000'000);
     rig.thread.advanceBy(1s);
     REQUIRE(rig.storage.freeBytes() == 1'000'000'000);
-    REQUIRE(calls == 2);
-    // Less than 100 MB changes what the box shows, so nobody is told.
     space.bytes = 1'050'000'000;
     rig.thread.advanceBy(30s);
     REQUIRE(rig.storage.freeBytes() == 1'050'000'000);
-    REQUIRE(calls == 2);
     space.bytes = std::nullopt;
     rig.thread.advanceBy(30s);
     REQUIRE_FALSE(rig.storage.freeBytes().has_value());
-    REQUIRE(calls == 3);
-}
-
-TEST_CASE("a cleared space observer is not called", "[storage][space]")
-{
-    const Folder folder;
-    FakeSpace space;
-    Rig rig{folder.event, space.options()};
-    int calls{0};
-    rig.storage.setSpaceObserver([&calls] { ++calls; });
-    rig.storage.setSpaceObserver({});
-    space.bytes = 1'000'000'000;
-    rig.keep("photo");
-    space.bytes = 3'000'000'000;
-    rig.thread.advanceBy(30s);
-    REQUIRE(rig.storage.freeBytes() == 3'000'000'000);
-    REQUIRE(calls == 1);
-}
-
-TEST_CASE("a new space observer is called at once", "[storage][space]")
-{
-    const Folder folder;
-    FakeSpace space;
-    Rig rig{folder.event, space.options()};
-    int first{0};
-    int second{0};
-    rig.storage.setSpaceObserver([&first] { ++first; });
-    REQUIRE(first == 1);
-    rig.storage.setSpaceObserver([&second] { ++second; });
-    REQUIRE(second == 1);
-    space.bytes = 1'000'000'000;
-    rig.keep("photo");
-    // Only the newest observer hears of the change.
-    REQUIRE(first == 1);
-    REQUIRE(second == 2);
-}
-
-TEST_CASE("a failed save tells the space observer", "[storage][space]")
-{
-    const Folder folder;
-    std::filesystem::create_directories(folder.event);
-    std::ofstream{folder.event / "photos"} << "not a folder";
-    FakeSpace space;
-    Rig rig{folder.event, space.options()};
-    int calls{0};
-    rig.storage.setSpaceObserver([&calls] { ++calls; });
-    rig.keep("photo");
-    REQUIRE(rig.storage.savesFailing());
-    REQUIRE(calls == 2);
 }
 
 TEST_CASE("the default measures the folder's file system", "[storage][space]")

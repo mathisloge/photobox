@@ -38,7 +38,6 @@ class TestStorage final : public PhotoStorage
     /// True after failWrites(), as if the newest photo could not be saved.
     bool savesFailing() const override;
     std::optional<std::uint64_t> freeBytes() const override;
-    void setSpaceObserver(SpaceObserver observer) override;
     WarningChannel useWarningChannel(WarningChannel channel) override;
 
     /// The next keep waits until release().
@@ -49,10 +48,8 @@ class TestStorage final : public PhotoStorage
     void failWrites();
     /// From now on, photos of this part come back without a file. A later call names another part instead.
     void failPart(std::string part);
-    /// What freeBytes() gives from now on. The space observer hears of it at once, as after a measurement.
+    /// What freeBytes() gives from now on. Nobody is told.
     void setFreeBytes(std::optional<std::uint64_t> free_bytes);
-    /// Whether someone still listens to the free space, so a test can see that the box let go of it.
-    bool hasSpaceObserver() const;
     /// What the storage warns about from now on. Its channel hears of it at once.
     void setWarnings(std::vector<GuestWarning> warnings);
     /// Whether it holds a channel, so a test can see who was given one.
@@ -75,7 +72,6 @@ class TestStorage final : public PhotoStorage
     std::optional<std::string> fail_part_;
     Detail::HeldKeep *held_{nullptr};
     std::optional<std::uint64_t> free_bytes_;
-    SpaceObserver space_observer_;
     WarningChannel warning_channel_;
     std::vector<GuestWarning> warnings_;
 };

@@ -90,8 +90,6 @@ class Photobox::SessionHost final : public SessionContext
         {
             share(std::move(*kept.file));
         }
-        // Checked here as well, so guests see a full disk with the photo that filled it.
-        box_.checkSpace();
         co_return std::move(kept.image);
     }
 
@@ -262,8 +260,6 @@ Photobox::Photobox(Runtime runtime, PhotoboxDevices devices, PhotoboxConfig conf
             onCore([this, health] { handleHealth(health); });
         }
     });
-    // Nothing else runs yet, so the services may be read here as on the core.
-    followSpace();
 }
 
 Photobox::~Photobox()
@@ -414,8 +410,6 @@ stdexec::task<ServiceDevices> Photobox::detachWhenQuiet()
     }
     // The lights go first, so nothing is shown any more on devices that are about to stop.
     lights_.emplace(std::vector<BuzzerLink>{}, nullptr);
-    // The caller may stop the storage at once, so it must not call into the box any more.
-    unfollowSpace();
     co_return std::exchange(services_, ServiceDevices{});
 }
 
@@ -424,13 +418,10 @@ void Photobox::attachDevices(ServiceDevices next)
     onCore([this, next = std::move(next)]() mutable {
         // Built first, so a failure leaves the box paused without devices instead of half set up.
         LightDriver lights{next.buzzers, next.camera_light};
-        // A storage that was never handed back must not reach the box once it is replaced.
-        unfollowSpace();
         services_ = std::move(next);
         lights_.emplace(std::move(lights));
         state_.paused = false;
         publish();
-        followSpace();
     });
 }
 
@@ -686,49 +677,6 @@ void Photobox::publish()
     }
 }
 
-void Photobox::checkSpace()
-{
-    // While the devices change, guests keep seeing the last warning.
-    if (services_.storage == nullptr)
-    {
-        return;
-    }
-    const auto free_bytes = services_.storage->freeBytes();
-    const bool saves_failing = services_.storage->savesFailing();
-    std::optional<SpaceWarning> warning;
-    if (saves_failing or (free_bytes.has_value() and *free_bytes < kLowSpaceBytes))
-    {
-        warning = SpaceWarning{.free_bytes = free_bytes.transform(
-                                   [](std::uint64_t bytes) { return bytes / kFreeSpaceStep * kFreeSpaceStep; }),
-                               .saves_failing = saves_failing};
-    }
-    if (warning == state_.space_warning)
-    {
-        return;
-    }
-    LOG_TRACE_L1(logger_photobox(),
-                 "The space warning is now {}",
-                 warning.has_value() ? (warning->saves_failing ? "failing saves" : "low space") : "off");
-    state_.space_warning = warning;
-    publish();
-}
-
-void Photobox::followSpace()
-{
-    if (services_.storage != nullptr)
-    {
-        services_.storage->setSpaceObserver([this] { onCore([this] { checkSpace(); }); });
-    }
-}
-
-void Photobox::unfollowSpace()
-{
-    if (services_.storage != nullptr)
-    {
-        services_.storage->setSpaceObserver({});
-    }
-}
-
 WarningChannel Photobox::openWarningChannel()
 {
     return warning_board_.open();
@@ -797,13 +745,6 @@ bool Photobox::mergeWarnings()
                      std::ranges::to<std::string>());
     state_.warnings = std::move(merged);
     return true;
-}
-
-void Photobox::unfollowSpaceOnCore()
-{
-    // The scope was asked to stop already, and a plain hop would be stopped with it.
-    scope_.spawn(stdexec::unstoppable(stdexec::schedule(runtime_.core)) | stdexec::then([this] { unfollowSpace(); }) |
-                 logErrors());
 }
 
 void Photobox::finishShutdown() noexcept

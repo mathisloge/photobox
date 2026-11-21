@@ -657,46 +657,6 @@ TEST_CASE("the look and the buzzers reach the screens", "[viewmodel]")
     REQUIRE(f.view_model.titleFont() == QUrl::fromLocalFile(QStringLiteral("/data/fonts/schoen.ttf")));
 }
 
-TEST_CASE("a low disk reaches the screens as one change", "[viewmodel][space]")
-{
-    Fixture f;
-    REQUIRE_FALSE(f.view_model.spaceWarning());
-    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
-    QSignalSpy changed{&f.view_model, &GuestViewModel::spaceWarningChanged};
-
-    f.storage.setFreeBytes(1'400'000'000);
-    f.settle();
-    REQUIRE(f.view_model.spaceWarning());
-    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(1.4));
-    REQUIRE_FALSE(f.view_model.savesFailing());
-    REQUIRE(changed.count() == 1);
-
-    f.storage.setFreeBytes(1'400'000'000);
-    f.settle();
-    REQUIRE(changed.count() == 1);
-
-    f.storage.setFreeBytes(3'000'000'000);
-    f.settle();
-    REQUIRE_FALSE(f.view_model.spaceWarning());
-    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
-    REQUIRE(changed.count() == 2);
-}
-
-TEST_CASE("failing saves with unknown space still warn", "[viewmodel][space]")
-{
-    Fixture f;
-    f.storage.setFreeBytes(std::nullopt);
-    f.storage.failWrites();
-    f.view_model.startSession(QStringLiteral("single"));
-    f.settle();
-    f.advance(3s);
-    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
-    f.settle();
-    REQUIRE(f.view_model.spaceWarning());
-    REQUIRE(f.view_model.savesFailing());
-    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
-}
-
 TEST_CASE("device warnings reach the screens as one change", "[viewmodel][warnings]")
 {
     Fixture f;
@@ -732,7 +692,7 @@ TEST_CASE("the real model has the names the guest screens use", "[guest]")
                              "eventName",    "anyBuzzer",      "sessionBuzzer", "previewSource", "countdown",
                              "shot",         "shots",          "printOffered",  "copies",        "maxCopies",
                              "printSent",    "printConfirmMs", "phoneOffered",  "wifiQrSource",  "downloadQrSource",
-                             "downloadUrl",  "spaceWarning",   "freeGigabytes", "savesFailing",  "warnings"})
+                             "downloadUrl",  "warnings"})
     {
         CAPTURE(name);
         REQUIRE(meta.indexOfProperty(name) >= 0);

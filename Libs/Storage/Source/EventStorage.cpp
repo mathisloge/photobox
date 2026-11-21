@@ -260,16 +260,6 @@ std::optional<std::uint64_t> EventStorage::freeBytes() const
     return free_bytes_;
 }
 
-void EventStorage::setSpaceObserver(SpaceObserver observer)
-{
-    const std::scoped_lock lock{space_observer_mutex_};
-    space_observer_ = std::move(observer);
-    if (space_observer_)
-    {
-        space_observer_();
-    }
-}
-
 std::map<std::string, std::size_t> EventStorage::backlog() const
 {
     const std::scoped_lock lock{backlog_mutex_};
@@ -656,27 +646,6 @@ void EventStorage::measureSpace()
         LOG_INFO(logger_storage(), "The event's photos have enough space again");
     }
     updateWarnings(measured);
-    const SpaceReport report{.free_steps =
-                                 measured.transform([](std::uint64_t bytes) { return bytes / kFreeSpaceStep; }),
-                             .saves_failing = saves_failing_};
-    if (std::exchange(reported_, report) == report)
-    {
-        return;
-    }
-    const std::scoped_lock lock{space_observer_mutex_};
-    if (not space_observer_)
-    {
-        return;
-    }
-    // A keep must still complete, so an observer that throws only costs the news.
-    try
-    {
-        space_observer_();
-    }
-    catch (...)
-    {
-        LOG_ERROR(logger_storage(), "The free space could not be told: {}", describe(std::current_exception()));
-    }
 }
 
 stdexec::task<void> EventStorage::watchSpace()

@@ -25,7 +25,7 @@ Item {
     readonly property bool counting: guest.screen === GuestViewModel.Countdown || guest.screen === GuestViewModel.Capturing
                                      || guest.screen === GuestViewModel.ShotPreview
     // What the warning takes from the bottom edge, so the screens keep their own text clear of it.
-    readonly property real reservedBottom: spaceWarning.visible ? spaceWarning.height + 2 * spaceWarning.anchors.margins : 0
+    readonly property real reservedBottom: warningStrip.visible ? warningStrip.height + 2 * warningStrip.anchors.margins : 0
     readonly property bool taking: counting || guest.screen === GuestViewModel.WaitingForPress
 
     IdleScreen {
@@ -105,17 +105,15 @@ Item {
     }
 
     // Above the screens and below the waiting overlay, which has to cover everything.
-    SpaceWarning {
-        id: spaceWarning
-        objectName: "spaceWarning"
+    WarningStrip {
+        id: warningStrip
+        objectName: "warningStrip"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: 12 * spaceWarning.unit
+        anchors.margins: 12 * warningStrip.unit
         theme: root.theme
-        active: root.guest.spaceWarning
-        freeGigabytes: root.guest.freeGigabytes
-        savesFailing: root.guest.savesFailing
+        warnings: root.guest.warnings
     }
 
     WaitingOverlay {
