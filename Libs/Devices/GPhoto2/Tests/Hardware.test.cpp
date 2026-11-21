@@ -71,3 +71,19 @@ TEST_CASE("a connected camera reports curated settings", "[hardware]")
     }
     REQUIRE(found >= 1);
 }
+
+TEST_CASE("a RAW+JPEG camera brings back both files", "[hardware]")
+{
+    auto device = connectOrSkip();
+    // Five shots in a row, so a leftover file would show as busy or as a wrong pair.
+    for (int shot = 0; shot < 5; ++shot)
+    {
+        const auto photo = device->capturePhoto();
+        if (not photo.raw.has_value())
+        {
+            SKIP("The camera is not set to RAW+JPEG");
+        }
+        REQUIRE(Pbox::readJpegSize(photo.jpeg.bytes()).width > 0);
+        REQUIRE_FALSE(photo.raw->extension.empty());
+    }
+}
