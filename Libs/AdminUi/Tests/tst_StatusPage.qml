@@ -9,7 +9,9 @@ import Photobox.Admin
 
 TestCase {
     id: testCase
-    StyleKit.style: PhotoboxStyle {}
+    StyleKit.style: PhotoboxStyle {
+        id: look
+    }
     name: "StatusPage"
     when: windowShown
     visible: true
@@ -32,6 +34,8 @@ TestCase {
         stubAdmin.guestWarnings = [];
         stubAdmin.status.clear();
         stubAdmin.logReads = 0;
+        stubAdmin.logLines = [];
+        stubAdmin.touches = 0;
     }
 
     function makePage() {
@@ -128,5 +132,62 @@ TestCase {
         const reads = stubAdmin.logReads;
         wait(2300);
         compare(stubAdmin.logReads, reads);
+    }
+
+    function openLog(page) {
+        const logView = findChild(page, "logView");
+        mouseClick(findChild(page, "showLog"));
+        tryVerify(() => logView.opened);
+        return logView;
+    }
+
+    function logLine(logView, row) {
+        const log = findChild(logView, "log");
+        waitForItemPolished(log);
+        tryVerify(() => log.itemAtIndex(row) !== null);
+        return log.itemAtIndex(row);
+    }
+
+    // The staff reads the time and the message. The thread, the source line and the logger are for developers.
+    function test_a_log_line_shows_its_time_and_message_with_a_mark_for_its_level() {
+        stubAdmin.logLines = ["12:34:56.123456789 [4711] AdminViewModel.cpp:512        LOG_WARNING   admin        Der Drucker fehlt",
+                              "12:35:01.000000001 [4712] Storage.cpp:88                LOG_ERROR     storage      Stick voll",
+                              "12:35:02.000000001 [4712] Box.cpp:7                     LOG_INFO      root         Bereit"];
+        const page = makePage();
+        const logView = openLog(page);
+        const warning = logLine(logView, 0);
+        compare(findChild(warning, "logTime").text, "12:34:56");
+        compare(findChild(warning, "logMessage").text, "Der Drucker fehlt");
+        verify(Qt.colorEqual(findChild(warning, "logMark").color, look.accent));
+        verify(Qt.colorEqual(findChild(logLine(logView, 1), "logMark").color, look.alarm));
+        compare(findChild(logLine(logView, 2), "logMark").color.a, 0);
+        for (let row = 0; row < 3; ++row) {
+            const shown = findChild(logLine(logView, row), "logTime").text + " " + findChild(logLine(logView, row), "logMessage").text;
+            verify(!shown.includes("["), shown);
+            verify(!/\.cpp:\d+/.test(shown), shown);
+            verify(!shown.includes("LOG_"), shown);
+        }
+    }
+
+    // A line in another form is shown as it is, so nothing of it is lost.
+    function test_a_log_line_in_another_form_shows_whole() {
+        stubAdmin.logLines = ["etwas ganz anderes"];
+        const logView = openLog(makePage());
+        compare(findChild(logLine(logView, 0), "logMessage").text, "etwas ganz anderes");
+    }
+
+    // The log lies outside the menu's own watcher, and reading it must keep the menu open.
+    function test_reading_the_log_counts_as_a_touch() {
+        stubAdmin.logLines = ["12:34:56.123456789 [4711] Box.cpp:7     LOG_INFO      root         Bereit"];
+        const logView = openLog(makePage());
+        const before = stubAdmin.touches;
+        mouseClick(findChild(logView, "log"));
+        verify(stubAdmin.touches > before);
+    }
+
+    function test_the_log_uses_the_menu_font() {
+        const logView = openLog(makePage());
+        compare(logView.font.pixelSize, 20);
+        compare(findChild(logView, "closeLog").font.pixelSize, 20);
     }
 }
