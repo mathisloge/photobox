@@ -13,3 +13,9 @@ Refactorings that would make the code clearly more readable, less coupled or eas
 - **Where:** `GPhoto2Camera`, `CupsPrinter`, `EspHomeClient`, `WebDavTarget`, `DownloadServer`, `EventStorage`, `Photobox`, `BoxController`.
 - **What is wrong:** each holds an async scope and a `shut_down_` flag, terminates in its destructor when shutdown did not finish, and builds the same `unstoppable(scope.on_empty() | then(...))` in `shutdown()`.
 - **Better:** a small class that owns the scope, the flag and the destructor check, and offers `shutdown()`. Weigh it against the anti-goal of an abstraction for its looks only, once the GUI tasks have shown how such a class reads.
+
+## The storage thread writes RAWs and JPEGs in one line
+
+- **Where:** `Libs/Storage/Source/EventStorage.cpp`, `PendingKeep::run` and `spawnRawWrite`.
+- **What is wrong:** a keep hands its JPEG back before its RAW is written, but the storage thread is serial. A later keep, such as a collage's own keep, waits behind every RAW write still running. On a slow stick a collage can appear seconds late, and RAWs can wait in memory.
+- **Better:** let JPEG writes go ahead of waiting RAW writes, for example with a second queue on the same thread that is only served when no JPEG waits. The RAW still has to follow its own JPEG in the upload queue. Measure on the Pi's stick first.
