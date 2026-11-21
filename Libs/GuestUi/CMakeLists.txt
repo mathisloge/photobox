@@ -30,6 +30,7 @@ qt_add_qml_module(
         ShotStatus.qml
         ShotsOverResult.qml
         ShotsTable.qml
+        SpaceWarning.qml
         StepNumber.qml
         Theme.qml
         WaitingOverlay.qml

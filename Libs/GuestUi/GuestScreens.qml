@@ -100,6 +100,20 @@ Item {
         onTapped: root.guest.press()
     }
 
+    // Above the screens and below the waiting overlay, which has to cover everything.
+    SpaceWarning {
+        objectName: "spaceWarning"
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: root.width * 0.02
+        anchors.bottomMargin: root.height * 0.012
+        width: root.width * 0.68
+        theme: root.theme
+        active: root.guest.spaceWarning
+        freeGigabytes: root.guest.freeGigabytes
+        savesFailing: root.guest.savesFailing
+    }
+
     WaitingOverlay {
         objectName: "waitingOverlay"
         anchors.fill: parent

@@ -254,6 +254,26 @@ int GuestViewModel::nextRoundRevision() const
     return next_round_revision_;
 }
 
+bool GuestViewModel::spaceWarning() const
+{
+    return space_warning_.has_value();
+}
+
+double GuestViewModel::freeGigabytes() const
+{
+    constexpr double kBytesPerGigabyte = 1e9;
+    if (not space_warning_.has_value() or not space_warning_->free_bytes.has_value())
+    {
+        return -1.0;
+    }
+    return static_cast<double>(*space_warning_->free_bytes) / kBytesPerGigabyte;
+}
+
+bool GuestViewModel::savesFailing() const
+{
+    return space_warning_.has_value() and space_warning_->saves_failing;
+}
+
 void GuestViewModel::apply(const GuestState &state)
 {
     sessions_.setSessions(state.sessions);
@@ -310,6 +330,11 @@ void GuestViewModel::apply(const GuestState &state)
     }
     applyPrintOffer(state.session.print.value_or(PrintOffer{.max_copies = 0}), state.session.print.has_value());
     applyPhoneOffer(state.phone);
+    if (state.space_warning != space_warning_)
+    {
+        space_warning_ = state.space_warning;
+        Q_EMIT spaceWarningChanged();
+    }
     if (state.paused != paused_)
     {
         paused_ = state.paused;

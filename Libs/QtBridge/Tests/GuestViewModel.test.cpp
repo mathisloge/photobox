@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -27,6 +28,7 @@
 #include <Pbox/Ui/PreviewImageProvider.hpp>
 #include <Pbox/Ui/QrImageProvider.hpp>
 #include <Pbox/Ui/SessionListModel.hpp>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace std::chrono_literals;
@@ -39,8 +41,9 @@ struct Fixture
     Pbox::Testing::ManualRuntime manual;
     Pbox::Testing::TestCamera camera;
     Pbox::Testing::TestPrinter printer;
+    Pbox::Testing::TestStorage storage;
     Pbox::Photobox photobox{manual.runtime(),
-                            {.camera = camera, .services = {.printer = &printer}},
+                            {.camera = camera, .services = {.printer = &printer, .storage = &storage}},
                             Pbox::Testing::withSingleSessions(
                                 {.sessions = {{.id = "single", .name = "Einzelfoto", .color_rgb = 0xC2185B}}})};
     Pbox::Ui::PreviewImageProvider provider;
@@ -652,6 +655,46 @@ TEST_CASE("the look and the buzzers reach the screens", "[viewmodel]")
     REQUIRE(f.view_model.titleFont() == QUrl::fromLocalFile(QStringLiteral("/data/fonts/schoen.ttf")));
 }
 
+TEST_CASE("a low disk reaches the screens as one change", "[viewmodel][space]")
+{
+    Fixture f;
+    REQUIRE_FALSE(f.view_model.spaceWarning());
+    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
+    QSignalSpy changed{&f.view_model, &GuestViewModel::spaceWarningChanged};
+
+    f.storage.setFreeBytes(1'400'000'000);
+    f.settle();
+    REQUIRE(f.view_model.spaceWarning());
+    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(1.4));
+    REQUIRE_FALSE(f.view_model.savesFailing());
+    REQUIRE(changed.count() == 1);
+
+    f.storage.setFreeBytes(1'400'000'000);
+    f.settle();
+    REQUIRE(changed.count() == 1);
+
+    f.storage.setFreeBytes(3'000'000'000);
+    f.settle();
+    REQUIRE_FALSE(f.view_model.spaceWarning());
+    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
+    REQUIRE(changed.count() == 2);
+}
+
+TEST_CASE("failing saves with unknown space still warn", "[viewmodel][space]")
+{
+    Fixture f;
+    f.storage.setFreeBytes(std::nullopt);
+    f.storage.failWrites();
+    f.view_model.startSession(QStringLiteral("single"));
+    f.settle();
+    f.advance(3s);
+    f.camera.completeCapture(Pbox::encodeJpeg(Pbox::makeTestPattern({600, 400}, 1).view()));
+    f.settle();
+    REQUIRE(f.view_model.spaceWarning());
+    REQUIRE(f.view_model.savesFailing());
+    REQUIRE(f.view_model.freeGigabytes() == Catch::Approx(-1.0));
+}
+
 // The screens' tests run on a stub, which would not notice if a name on the real model changed.
 TEST_CASE("the real model has the names the guest screens use", "[guest]")
 {
@@ -661,7 +704,7 @@ TEST_CASE("the real model has the names the guest screens use", "[guest]")
                              "eventName",    "anyBuzzer",      "sessionBuzzer", "previewSource", "countdown",
                              "shot",         "shots",          "printOffered",  "copies",        "maxCopies",
                              "printSent",    "printConfirmMs", "phoneOffered",  "wifiQrSource",  "downloadQrSource",
-                             "downloadUrl"})
+                             "downloadUrl",  "spaceWarning",   "freeGigabytes", "savesFailing"})
     {
         CAPTURE(name);
         REQUIRE(meta.indexOfProperty(name) >= 0);

@@ -48,6 +48,9 @@ TestCase {
         property string downloadUrl: ""
         property int nextRoundMs: 0
         property int nextRoundRevision: 0
+        property bool spaceWarning: false
+        property real freeGigabytes: -1
+        property bool savesFailing: false
 
         function press() {
         }
@@ -76,6 +79,51 @@ TestCase {
         stubGuest.screen = GuestViewModel.Idle;
         stubGuest.cameraReady = true;
         stubGuest.countdown = 0;
+        stubGuest.spaceWarning = false;
+        stubGuest.freeGigabytes = -1;
+        stubGuest.savesFailing = false;
+    }
+
+    function test_a_low_disk_is_announced_with_its_free_space() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const warning = findChild(screens, "spaceWarning");
+        compare(warning.visible, false);
+        stubGuest.spaceWarning = true;
+        stubGuest.freeGigabytes = 1.4;
+        verify(warning.visible);
+        verify(warning.text.indexOf("1,4 GB") >= 0);
+        verify(warning.text.indexOf("Personal") >= 0);
+        stubGuest.spaceWarning = false;
+        compare(warning.visible, false);
+    }
+
+    function test_failing_saves_are_announced_even_without_a_known_space() {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        const warning = findChild(screens, "spaceWarning");
+        stubGuest.spaceWarning = true;
+        stubGuest.savesFailing = true;
+        verify(warning.visible);
+        compare(warning.text, "Fotos werden nicht mehr gespeichert. Bitte sagt dem Personal Bescheid.");
+    }
+
+    function test_the_warning_shows_on_every_screen_data() {
+        return [
+            { tag: "idle", screen: GuestViewModel.Idle },
+            { tag: "countdown", screen: GuestViewModel.Countdown },
+            { tag: "presentation", screen: GuestViewModel.Presentation },
+            { tag: "waiting for the camera", screen: GuestViewModel.WaitingForCamera }
+        ];
+    }
+
+    function test_the_warning_shows_on_every_screen(data) {
+        const screens = createTemporaryObject(screensComponent, testCase);
+        stubGuest.spaceWarning = true;
+        stubGuest.freeGigabytes = 1.4;
+        stubGuest.screen = data.screen;
+        const warning = findChild(screens, "spaceWarning");
+        verify(warning.visible);
+        verify(warning.x >= 0 && warning.x + warning.width <= screens.width);
+        verify(warning.y >= 0 && warning.y + warning.height <= screens.height);
     }
 
     function test_a_session_grows_the_photo_to_full_screen() {

@@ -86,6 +86,12 @@ class GuestViewModel : public QObject
     Q_PROPERTY(int nextRoundMs READ nextRoundMs NOTIFY nextRoundMsChanged FINAL)
     /// Changes each time the presentation's time starts over, which may be with the same nextRoundMs.
     Q_PROPERTY(int nextRoundRevision READ nextRoundRevision NOTIFY nextRoundRevisionChanged FINAL)
+    /// True while the storage runs low or photos are not saved. Guests are asked to tell the staff.
+    Q_PROPERTY(bool spaceWarning READ spaceWarning NOTIFY spaceWarningChanged FINAL)
+    /// The free space in decimal gigabytes, rounded down to 0.1. -1 when it is not known.
+    Q_PROPERTY(double freeGigabytes READ freeGigabytes NOTIFY spaceWarningChanged FINAL)
+    /// True while the newest photo could not be saved.
+    Q_PROPERTY(bool savesFailing READ savesFailing NOTIFY spaceWarningChanged FINAL)
 
   public:
     enum class Screen
@@ -138,6 +144,9 @@ class GuestViewModel : public QObject
     double collageAspect() const;
     int nextRoundMs() const;
     int nextRoundRevision() const;
+    bool spaceWarning() const;
+    double freeGigabytes() const;
+    bool savesFailing() const;
 
   Q_SIGNALS:
     void screenChanged();
@@ -165,6 +174,7 @@ class GuestViewModel : public QObject
     void downloadQrSourceChanged();
     void downloadUrlChanged();
     void pausedChanged();
+    void spaceWarningChanged();
 
   private:
     void apply(const GuestState &state);
@@ -203,5 +213,6 @@ class GuestViewModel : public QObject
     double collage_aspect_{0.0};
     int next_round_ms_{0};
     int next_round_revision_{0};
+    std::optional<SpaceWarning> space_warning_;
 };
 } // namespace Pbox::Ui
