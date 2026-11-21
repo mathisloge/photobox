@@ -66,6 +66,45 @@ TestCase {
         PlainButton {}
     }
 
+    // Declared up front, because a variation did not reach a button the test created later.
+    Column {
+        y: 300
+        spacing: 8
+
+        Button {
+            id: primaryOn
+            text: "Übernehmen"
+            StyleVariation.variations: ["primary"]
+        }
+        Button {
+            id: primaryOff
+            text: "Übernehmen"
+            enabled: false
+            StyleVariation.variations: ["primary"]
+        }
+        Button {
+            id: dangerOn
+            text: "Entfernen"
+            StyleVariation.variations: ["danger"]
+        }
+        Button {
+            id: dangerOff
+            text: "Entfernen"
+            enabled: false
+            StyleVariation.variations: ["danger"]
+        }
+    }
+
+    StyleReader {
+        id: spinBoxStyle
+        controlType: StyleReader.SpinBox
+    }
+
+    StyleReader {
+        id: comboBoxStyle
+        controlType: StyleReader.ComboBox
+    }
+
     // The style lays the indicators and handles out after the control is shown, so they are polled for.
     function test_controls_are_big_enough() {
         for (const component of [buttonComponent, textFieldComponent, comboBoxComponent, spinBoxComponent]) {
@@ -102,5 +141,31 @@ TestCase {
         verify(Qt.colorEqual(look.ink, "#2B1D17"));
         verify(Qt.colorEqual(look.accent, "#C2185B"));
         verify(Qt.colorEqual(look.alarm, "#C62828"));
+    }
+
+    // The arrows are ink on the button, never on a filled square of the accent.
+    function test_the_arrows_of_spin_and_combo_boxes_are_ink_on_nothing() {
+        for (const reader of [spinBoxStyle, comboBoxStyle]) {
+            compare(reader.indicator.foreground.color.a, 0, `${reader.controlType} fills its arrow`);
+            verify(Qt.colorEqual(reader.indicator.foreground.image.color, look.ink), `${reader.controlType} arrow colour`);
+            verify(reader.indicator.foreground.width >= 18 && reader.indicator.foreground.width <= 24);
+        }
+    }
+
+    // A main action or a removal that cannot be taken now must look so.
+    function test_a_disabled_primary_or_danger_button_looks_disabled() {
+        waitForRendering(dangerOff);
+        // One grab of the whole test, because a button's own grab is taken at its place in its parent.
+        const shot = grabImage(testCase);
+        // The border, and for primary the background, sit on the button's left edge.
+        const colourAt = (button, x) => {
+            const point = button.mapToItem(testCase, x, button.height / 2);
+            return shot.pixel(point.x, point.y);
+        };
+        for (const [variation, enabled, disabled] of [["primary", primaryOn, primaryOff], ["danger", dangerOn, dangerOff]]) {
+            const sameEdge = Qt.colorEqual(colourAt(enabled, 1), colourAt(disabled, 1));
+            const sameFill = Qt.colorEqual(colourAt(enabled, 10), colourAt(disabled, 10));
+            verify(!(sameEdge && sameFill), `${variation} looks the same when disabled`);
+        }
     }
 }

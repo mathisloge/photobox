@@ -59,16 +59,23 @@ Style {
         pressed.background.scale: 0.96
     }
 
+    // The arrows sit in the middle of their 56 px buttons, big enough to read from where the admin stands.
     spinBox {
         background.width: 220
         indicator.width: style.touch
-        indicator.foreground.width: 18
-        indicator.foreground.height: 18
+        indicator.foreground.width: 20
+        indicator.foreground.height: 20
     }
 
+    // The whole box opens the list, so its arrow is no button of its own.
     comboBox {
         background.width: 320
-        indicator.width: style.touch
+        indicator {
+            width: style.touch
+            border.width: 0
+            foreground.width: 20
+            foreground.height: 20
+        }
     }
 
     textField {
@@ -184,6 +191,21 @@ Style {
         button {
             pressed.background.color: Qt.darker(style.sheet, 1.1)
         }
+        // The arrows are ink on the button. The accent fill every other indicator takes would hide them.
+        spinBox {
+            indicator.foreground.color: "transparent"
+            indicator.foreground.image.color: style.ink
+        }
+        comboBox {
+            indicator.color: "transparent"
+            indicator.foreground.color: "transparent"
+            indicator.foreground.image.color: style.ink
+        }
+        // A white check on the accent, inside the box's rounded corners.
+        checkBox {
+            indicator.foreground.radius: 6
+            indicator.foreground.image.color: "white"
+        }
         switchControl {
             checked.indicator.foreground.color: style.accent
         }
@@ -197,11 +219,17 @@ Style {
             button.background.border.color: style.accent
             button.text.color: "white"
             button.hovered.background.color: Qt.darker(style.accent, 1.1)
+            // A main action that cannot be taken now fades, so it never looks ready.
+            button.disabled.background.color: Qt.alpha(style.accent, 0.35)
+            button.disabled.background.border.color: Qt.alpha(style.accent, 0.35)
+            button.disabled.text.color: Qt.alpha("white", 0.8)
         }
         StyleVariation {
             name: "danger"
             button.background.border.color: style.alarm
             button.text.color: style.alarm
+            button.disabled.background.border.color: Qt.alpha(style.alarm, 0.4)
+            button.disabled.text.color: Qt.alpha(style.alarm, 0.4)
             label.text.color: style.alarm
             checkBox.text.color: style.alarm
             checkBox.indicator.border.color: style.alarm
