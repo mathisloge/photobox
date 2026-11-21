@@ -227,7 +227,7 @@ accident.
 | `countdown`               | Seconds before a photo, 0 to 60. 0 takes it at once.           |
 | `preview_duration`        | Seconds the finished photo or collage stays on screen, 1 to 3600. Each added copy starts it over. |
 | `download_duration`       | Seconds the result stays at least while its download codes show, 1 to 3600. Guests need time to join the Wi-Fi and scan. |
-| `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600. Default 15.         |
+| `capture_timeout`         | Seconds the camera may take for a photo, 1 to 3600. Default 15. A new event copies the current event's values, so a box that already has events keeps its old value, such as 10, until it is raised on the event page. Use 15 for a camera set to RAW+JPEG. |
 | `camera_recovery_timeout` | Seconds a session waits for a camera that went away, 1 to 3600. |
 | `shot_preview_duration`   | Seconds each collage photo stays big before the next one, 1 to 3600. |
 | `next_shot_timeout`       | Seconds a manual collage waits for the next press before it ends, 1 to 3600. |
