@@ -190,6 +190,7 @@ QtObject {
     property var events: []
     property string currentEvent: ""
     property string newEventProblem: ""
+    property string newEventNameProblem: ""
     property string switchedTo: ""
     property ListModel sessions: ListModel {
         function sessionsUsing(buzzerId) {
@@ -249,8 +250,15 @@ QtObject {
     function setPin(pin, replace) {
         newPin = pin;
     }
+    // A broken box.json refuses the switch until the tick allows replacing it, as the store does.
     function switchEvent(id, replace) {
         switchedTo = id;
+        if (boxBroken && !replace) {
+            problems = [{ file: "box.json", line: 0, field: "", message: "is kept until it is replaced on purpose" }];
+            return;
+        }
+        problems = [];
+        currentEvent = id;
     }
     function createEvent(name, date, replace) {}
 }

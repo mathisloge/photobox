@@ -17,6 +17,8 @@ Popup {
     required property var admin
     // The overlay, for guard().
     property var menu: null
+    // What the covered page and top bar would show, such as why a switch was refused.
+    property var problems: []
     // The new event's fields clear once another event runs, so a refused create keeps what was typed.
     readonly property string runningEvent: popup.admin.currentEvent
 
@@ -93,6 +95,19 @@ Popup {
                 }
             }
 
+            // A refused switch or create can be fixed here, because the top bar's tick lies under the list.
+            BrokenFileBanner {
+                objectName: "listBrokenBanner"
+                Layout.fillWidth: true
+                admin: popup.admin
+            }
+            ProblemList {
+                objectName: "listProblems"
+                Layout.fillWidth: true
+                Layout.maximumHeight: 120
+                problems: popup.problems
+            }
+
             ListView {
                 objectName: "events"
                 Layout.fillWidth: true
@@ -161,6 +176,11 @@ Popup {
                     StyleVariation.variations: ["primary"]
                     onClicked: popup.create()
                 }
+            }
+            FieldProblem {
+                objectName: "newEventNameProblem"
+                Layout.fillWidth: true
+                text: popup.admin.newEventNameProblem
             }
             FieldProblem {
                 objectName: "newEventDateProblem"

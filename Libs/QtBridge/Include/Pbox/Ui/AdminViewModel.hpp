@@ -103,6 +103,8 @@ class AdminViewModel : public SectionHost
      * clean. The next createEvent(), another current event and the lock clear it.
      */
     Q_PROPERTY(QString newEventProblem READ newEventProblem NOTIFY newEventProblemChanged FINAL)
+    /// Why the new event's name was refused, or empty. It shows at the new event's own field and clears as the date's.
+    Q_PROPERTY(QString newEventNameProblem READ newEventNameProblem NOTIFY newEventProblemChanged FINAL)
     /// The section of the page the menu shows, or null for a page without one, such as Status.
     Q_PROPERTY(
         Pbox::Ui::AdminSection *openSection READ openSection WRITE setOpenSection NOTIFY openSectionChanged FINAL)
@@ -157,6 +159,7 @@ class AdminViewModel : public SectionHost
     AdminSection *openSection() const;
     void setOpenSection(AdminSection *section);
     QString newEventProblem() const;
+    QString newEventNameProblem() const;
 
     const SettingsSnapshot &saved() const override;
     bool replaces(SettingsFile file) const override;
@@ -264,6 +267,9 @@ class AdminViewModel : public SectionHost
     void reload(BoxDraft box_draft = BoxDraft::Reset);
     void setImporting(bool importing);
     void setNewEventProblem(QString problem);
+    void setNewEventNameProblem(QString problem);
+    /// The new event's form starts clean, such as for the next try or the next person.
+    void clearNewEventProblems();
     /// Problems point at rows by their place, so a change to the rows makes them wrong.
     void forgetProblemsWhere(const std::function<bool(const SettingsProblem &)> &wrong);
     /// Starts a change once the menu is open and no other change runs, and shows what it left.
@@ -276,6 +282,8 @@ class AdminViewModel : public SectionHost
     GuiTask<void> finishSave(QPointer<AdminSection> section, GuiTask<std::vector<SettingsProblem>> change_flow);
     /// One change of the controller, as a flow.
     GuiTask<std::vector<SettingsProblem>> applied(ApplySender sender);
+    /// Creating an event, as a flow. The new event's own name and date problems go to its form's fields.
+    GuiTask<std::vector<SettingsProblem>> created(ApplySender sender);
     /// Saves the box and then the event, unless the box was refused or the event did not change.
     GuiTask<std::vector<SettingsProblem>> applyBoxThenEvent(BoxSettings box,
                                                             std::optional<EventSettings> event,
@@ -320,6 +328,7 @@ class AdminViewModel : public SectionHost
     // The section whose running save the menu waits for before it leaves the page.
     QPointer<AdminSection> leaving_;
     QString new_event_problem_;
+    QString new_event_name_problem_;
     QTimer lock_tick_;
     QTimer idle_;
     // Last, so its flows end before anything they touch goes.

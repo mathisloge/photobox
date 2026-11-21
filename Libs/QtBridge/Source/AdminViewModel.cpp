@@ -87,8 +87,8 @@ AdminViewModel::AdminViewModel(BoxController &controller,
     : SectionHost{parent}
     , controller_{controller}
     , clock_{std::move(clock)}
-    , dispatcher_{this} // Its sections only connect to this host while it is built, as the box's do.
-    , event_{*this, this}
+    , dispatcher_{this}
+    , event_{*this, this} // Its sections only connect to this host while it is built, as the box's do.
     , sessions_{this}
     , box_{controller.adminRequests(), controller.deviceStatus(), *this, this}
     , camera_{controller.cameraSettings(), this}
@@ -343,7 +343,7 @@ void AdminViewModel::lock()
     }
     // The next person starts without what the last one's change left.
     setProblems({});
-    setNewEventProblem({});
+    clearNewEventProblems();
     // The discard counts as a touch, so the timer stops after it.
     idle_.stop();
     // The next person decides again whether a broken file may go.
@@ -423,8 +423,8 @@ void AdminViewModel::switchEvent(const QString &id, bool replace_broken)
 void AdminViewModel::createEvent(const QString &name, const QString &date, bool replace_broken)
 {
     touch();
-    // Each try starts clean, so a date that was fixed loses its old mistake.
-    setNewEventProblem({});
+    // Each try starts clean, so a field that was fixed loses its old mistake.
+    clearNewEventProblems();
     std::optional<std::chrono::year_month_day> day = std::nullopt;
     if (not date.isEmpty())
     {
@@ -437,7 +437,7 @@ void AdminViewModel::createEvent(const QString &name, const QString &date, bool 
             return;
         }
     }
-    run(Change::OtherEvent, applied(controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken))));
+    run(Change::OtherEvent, created(controller_.createEvent(name.toStdString(), day, brokenFile(replace_broken))));
 }
 
 void AdminViewModel::setPin(const QString &pin, bool replace_broken)
@@ -592,6 +592,11 @@ QString AdminViewModel::newEventProblem() const
     return new_event_problem_;
 }
 
+QString AdminViewModel::newEventNameProblem() const
+{
+    return new_event_name_problem_;
+}
+
 void AdminViewModel::setNewEventProblem(QString problem)
 {
     if (new_event_problem_ != problem)
@@ -599,6 +604,21 @@ void AdminViewModel::setNewEventProblem(QString problem)
         new_event_problem_ = std::move(problem);
         Q_EMIT newEventProblemChanged();
     }
+}
+
+void AdminViewModel::setNewEventNameProblem(QString problem)
+{
+    if (new_event_name_problem_ != problem)
+    {
+        new_event_name_problem_ = std::move(problem);
+        Q_EMIT newEventProblemChanged();
+    }
+}
+
+void AdminViewModel::clearNewEventProblems()
+{
+    setNewEventProblem({});
+    setNewEventNameProblem({});
 }
 
 bool AdminViewModel::requestLeave()
@@ -807,7 +827,7 @@ void AdminViewModel::reload(BoxDraft box_draft)
     // Another event runs now, so the last try at a new one is over.
     if (saved_.event_id != running)
     {
-        setNewEventProblem({});
+        clearNewEventProblems();
     }
     event_.reset(saved_.event);
     sessions_.setSessions(saved_.event.sessions);
@@ -892,6 +912,25 @@ GuiTask<void> AdminViewModel::finish(Change change, GuiTask<std::vector<Settings
 GuiTask<std::vector<SettingsProblem>> AdminViewModel::applied(ApplySender sender)
 {
     co_return co_await tasks_.answer(std::move(sender));
+}
+
+GuiTask<std::vector<SettingsProblem>> AdminViewModel::created(ApplySender sender)
+{
+    auto problems = co_await tasks_.answer(std::move(sender));
+    // The store checks the new name and date, which belong to the list's fields, not the running event's.
+    auto name = takeFieldProblem(problems, "name");
+    auto date = takeFieldProblem(problems, "date");
+    LOG_TRACE_L1(logger_admin(),
+                 "Creating an event ended with {} problems, the name refused {}, the date refused {}",
+                 problems.size(),
+                 not name.isEmpty(),
+                 not date.isEmpty());
+    setNewEventNameProblem(std::move(name));
+    if (not date.isEmpty())
+    {
+        setNewEventProblem(std::move(date));
+    }
+    co_return problems;
 }
 
 GuiTask<std::vector<SettingsProblem>> AdminViewModel::applyBoxThenEvent(BoxSettings box,

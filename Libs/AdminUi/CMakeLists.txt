@@ -15,6 +15,7 @@ qt_add_qml_module(
         AdminPage.qml
         AdminRail.qml
         BoxPage.qml
+        BrokenFileBanner.qml
         BuzzerPicks.qml
         CameraPage.qml
         CameraSettingRow.qml

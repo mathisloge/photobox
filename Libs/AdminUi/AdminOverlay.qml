@@ -22,6 +22,8 @@ Popup {
     property int lockedTimeout: 60000
     // What leaves the open page once the admin answered the leave dialog and the view model lets it go.
     property var keptAction: null
+    // The problems no page claims. The top bar shows them, and so does the event list that covers it.
+    readonly property var unclaimedProblems: overlay.admin.problems.filter(problem => !stack.children.some(page => page.claimsField(problem.field)))
 
     parent: QQC.Overlay.overlay
     x: 0
@@ -141,7 +143,7 @@ Popup {
                 objectName: "topBar"
                 Layout.fillWidth: true
                 admin: overlay.admin
-                pages: stack.children
+                unclaimed: overlay.unclaimedProblems
                 onCloseAsked: overlay.guard(() => overlay.close())
                 onPinAsked: overlay.askNewPin()
             }

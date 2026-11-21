@@ -73,5 +73,7 @@ AdminPage {
         objectName: "eventList"
         admin: page.admin
         menu: page.menu
+        // The list covers the page and the top bar, so it shows what either would say about a refused switch.
+        problems: page.claimedProblems.concat(page.menu?.unclaimedProblems ?? [])
     }
 }

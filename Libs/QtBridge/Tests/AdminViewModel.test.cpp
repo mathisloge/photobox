@@ -919,7 +919,8 @@ TEST_CASE("the real models have the names the device pages use", "[admin]")
                              "eventName",
                              "replaceBroken",
                              "openSection",
-                             "newEventProblem"})
+                             "newEventProblem",
+                             "newEventNameProblem"})
     {
         CAPTURE(name);
         REQUIRE(hasProperty(f.admin, name));

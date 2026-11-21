@@ -14,9 +14,8 @@ ColumnLayout {
     id: bar
 
     required property var admin
-    required property list<Item> pages
-    // A problem no page claims, such as a syntax error, would otherwise show nowhere.
-    readonly property var unclaimed: bar.admin.problems.filter(problem => !bar.pages.some(page => page.claimsField(problem.field)))
+    // The problems no page claims, such as a syntax error, which would otherwise show nowhere.
+    required property var unclaimed
 
     signal closeAsked
     signal pinAsked
@@ -59,31 +58,12 @@ ColumnLayout {
         }
     }
 
-    // A broken file is kept until the admin allows replacing it on the next save of that file.
-    RowLayout {
+    BrokenFileBanner {
         objectName: "brokenBanner"
         Layout.fillWidth: true
         Layout.leftMargin: 16
         Layout.rightMargin: 16
-        visible: bar.admin.boxBroken || bar.admin.eventBroken
-        spacing: 16
-
-        Label {
-            visible: bar.admin.boxBroken
-            text: qsTr("box.json konnte nicht gelesen werden")
-            StyleVariation.variations: ["danger"]
-        }
-        Label {
-            visible: bar.admin.eventBroken
-            text: qsTr("Die Datei dieses Events konnte nicht gelesen werden")
-            StyleVariation.variations: ["danger"]
-        }
-        CheckBox {
-            objectName: "replaceBroken"
-            text: qsTr("Beim nächsten Speichern ersetzen")
-            checked: bar.admin.replaceBroken
-            onToggled: bar.admin.replaceBroken = checked
-        }
+        admin: bar.admin
     }
     RowLayout {
         objectName: "pinBanner"

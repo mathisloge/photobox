@@ -6,6 +6,8 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
+#include <algorithm>
+#include <string_view>
 #include <vector>
 #include <Pbox/Settings/SettingsProblem.hpp>
 
@@ -38,5 +40,18 @@ inline ProblemMaps problemMaps(const std::vector<SettingsProblem> &problems)
         }
     }
     return maps;
+}
+
+/// Takes every problem of one field out of the list, so it can show at another field. Says the first one's message.
+inline QString takeFieldProblem(std::vector<SettingsProblem> &problems, std::string_view field)
+{
+    const auto of_field = [field](const SettingsProblem &problem) { return problem.field == field; };
+    QString message;
+    if (const auto first = std::ranges::find_if(problems, of_field); first != problems.end())
+    {
+        message = QString::fromStdString(first->message);
+    }
+    std::erase_if(problems, of_field);
+    return message;
 }
 } // namespace Pbox::Ui

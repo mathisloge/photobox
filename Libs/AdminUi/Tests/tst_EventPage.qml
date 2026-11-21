@@ -29,6 +29,9 @@ TestCase {
         }
         property var fieldProblems: ({})
         property string newEventProblem: ""
+        property string newEventNameProblem: ""
+        property bool boxBroken: false
+        property bool eventBroken: false
         property int touches: 0
         property QtObject event: QtObject {
             property string name: "Hochzeit"
@@ -85,6 +88,11 @@ TestCase {
         stubAdmin.currentEvent = "a";
         stubAdmin.fieldProblems = {};
         stubAdmin.newEventProblem = "";
+        stubAdmin.newEventNameProblem = "";
+        stubAdmin.problems = [];
+        stubAdmin.boxBroken = false;
+        stubAdmin.eventBroken = false;
+        stubAdmin.replaceBroken = false;
         stubAdmin.switchedTo = "";
         stubAdmin.createdWith = null;
         stubAdmin.event.detailsSection.changedFields = [];
@@ -192,6 +200,56 @@ TestCase {
         compare(problem.text, "x");
         compare(problem.visible, true);
         compare(findChild(page, "dateProblem").text, "");
+    }
+
+    function test_a_wrong_new_name_shows_under_the_new_name() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = openList(page);
+        stubAdmin.newEventNameProblem = "must be valid UTF-8 text";
+        const problem = findChild(list.contentItem, "newEventNameProblem");
+        compare(problem.text, "must be valid UTF-8 text");
+        compare(problem.visible, true);
+        compare(findChild(page, "nameProblem").text, "");
+    }
+
+    // The list covers the page, so a refused switch must say why inside it.
+    function test_the_list_shows_the_event_s_problems() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = openList(page);
+        const problems = findChild(list.contentItem, "listProblems");
+        compare(problems.visible, false);
+        stubAdmin.problems = [{ file: "box.json", line: 0, field: "current_event", message: "x" },
+                              { file: "box.json", line: 0, field: "countdown", message: "not the event's" }];
+        compare(problems.visible, true);
+        const texts = [];
+        for (const label of findChildren(problems, "problem"))
+            texts.push(label.text);
+        compare(texts, ["box.json current_event: x"]);
+    }
+
+    // The tick lies in the top bar, which the list covers.
+    function test_the_list_offers_to_replace_a_broken_file() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        const list = openList(page);
+        const banner = findChild(list.contentItem, "listBrokenBanner");
+        compare(banner.visible, false);
+        stubAdmin.eventBroken = true;
+        compare(banner.visible, true);
+        const tick = findChild(banner, "replaceBroken");
+        mouseClick(tick);
+        compare(stubAdmin.replaceBroken, true);
+    }
+
+    function findChildren(item, name) {
+        const found = [];
+        const visit = child => {
+            if (child.objectName === name)
+                found.push(child);
+            for (let i = 0; i < child.children.length; ++i)
+                visit(child.children[i]);
+        };
+        visit(item);
+        return found;
     }
 
     function test_the_list_rests_while_a_change_runs() {

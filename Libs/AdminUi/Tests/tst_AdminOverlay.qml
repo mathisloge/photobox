@@ -693,9 +693,42 @@ TestCase {
         answer(dialog, "leaveDiscard");
         compare(stubAdmin.leaveAnswers, [1]);
         compare(stubAdmin.switchedTo, "b");
-        // The list goes with the menu, so it never stays over the guests.
-        overlay.close();
-        tryCompare(list, "visible", false);
+        // The switch is done, so the list has served.
+        tryCompare(list, "opened", false);
+    }
+
+    // The list covers the top bar, so a refused switch says why inside it and offers the tick there.
+    function test_a_refused_switch_shows_in_the_event_list() {
+        stubAdmin.boxBroken = true;
+        stubAdmin.events = [{ id: "a", name: "Fest", date: "" }, { id: "b", name: "Hochzeit", date: "" }];
+        stubAdmin.currentEvent = "a";
+        const overlay = openOverlay();
+        const page = showPage(overlay, "eventPage");
+        mouseClick(findChild(page, "otherEvent"));
+        const list = findChild(page, "eventList");
+        tryCompare(list, "opened", true);
+        const entryOf = id => {
+            let entry = null;
+            tryVerify(() => {
+                entry = findChild(list.contentItem, "event-" + id);
+                return entry !== null && entry.width > 0;
+            });
+            return entry;
+        };
+        mouseClick(entryOf("b"));
+        compare(stubAdmin.switchedTo, "b");
+        compare(stubAdmin.currentEvent, "a");
+        compare(list.opened, true);
+        const problems = findChild(list.contentItem, "listProblems");
+        compare(problems.visible, true);
+        compare(problemTexts(problems), ["box.json: is kept until it is replaced on purpose"]);
+        const tick = findChild(findChild(list.contentItem, "listBrokenBanner"), "replaceBroken");
+        compare(tick.visible, true);
+        mouseClick(tick);
+        compare(stubAdmin.replaceBroken, true);
+        mouseClick(entryOf("b"));
+        compare(stubAdmin.currentEvent, "b");
+        tryCompare(list, "opened", false);
     }
 
     // A box save also reports the event's problems, which belong to the event's pages and not to Drucker.

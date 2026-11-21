@@ -88,6 +88,7 @@ photobox_add_tests(
         Tests/GuestViewModel.test.cpp
         Tests/GuiTasks.test.cpp
         Tests/LiveViewBridge.test.cpp
+        Tests/ProblemMaps.test.cpp
         Tests/QrImageProvider.test.cpp
         Tests/QtTestMain.cpp
         Tests/StorageTargetModel.test.cpp
