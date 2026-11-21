@@ -70,8 +70,9 @@ class PhotoStorage
     /**
      * Hands the image back once it is written. It ignores stop requests and may complete on any thread.
      *
-     * The RAW, when there is one, is written next to the JPEG under the same stem. The shot is kept even when only
-     * the RAW could not be written.
+     * The RAW, when there is one, is written next to the JPEG under the same stem. The image does not wait for it,
+     * because the RAW is written after the keep completes, and shutdown still waits for that. The shot is kept even
+     * when only the RAW could not be written.
      */
     virtual KeepSender keep(EncodedImage image, std::optional<RawPhoto> raw, PhotoName name) = 0;
 

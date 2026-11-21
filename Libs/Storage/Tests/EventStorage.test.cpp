@@ -562,6 +562,76 @@ TEST_CASE("a RAW that cannot be written keeps the JPEG", "[storage]")
 
 namespace
 {
+constexpr std::string_view kFirstRaw = "2026-11-14_20-15-03_single_photo.CR3";
+
+Pbox::RawPhoto rawOf(std::string_view content)
+{
+    return {.bytes = Pbox::EncodedImage{bytesOf(content)}, .extension = "CR3"};
+}
+
+// The upload queue after the first JPEG and then its RAW were queued for "a" and "b".
+std::string jpegThenRaw()
+{
+    return std::format("a\tphotos/{0}\nb\tphotos/{0}\na\tphotos/{1}\nb\tphotos/{1}\n", kFirstName, kFirstRaw);
+}
+} // namespace
+
+TEST_CASE("a keep completes before its RAW is written", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    const auto raw_file = folder.event / "photos" / kFirstRaw;
+    exec::async_scope scope;
+    std::optional<Pbox::KeptPhoto> back;
+    bool raw_there_when_back{true};
+    std::string queued_when_back;
+    scope.spawn(rig.storage.keep(Pbox::EncodedImage{bytesOf("jpeg")},
+                                 rawOf("raw"),
+                                 {.session_id = "single", .started = kStart, .part = "photo"}) |
+                stdexec::then([&](Pbox::KeptPhoto kept) {
+                    // The receiver runs on the storage thread, so nothing else has run there yet.
+                    raw_there_when_back = std::filesystem::exists(raw_file);
+                    queued_when_back = textOf(folder.event / "uploads.txt");
+                    back = std::move(kept);
+                }));
+    rig.thread.runReady();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(back.has_value());
+    REQUIRE(back->file == "photos/" + std::string{kFirstName});
+    REQUIRE_FALSE(raw_there_when_back);
+    REQUIRE(queued_when_back == std::format("a\tphotos/{0}\nb\tphotos/{0}\n", kFirstName));
+    // The storage thread wrote and queued the RAW right after.
+    REQUIRE(contentOf(raw_file) == bytesOf("raw"));
+    REQUIRE(textOf(folder.event / "uploads.txt") == jpegThenRaw());
+}
+
+TEST_CASE("shutdown finishes a RAW still being written", "[storage]")
+{
+    const Folder folder;
+    Rig rig{folder.event};
+    const auto raw_file = folder.event / "photos" / kFirstRaw;
+    exec::async_scope scope;
+    bool raw_there_at_shutdown{true};
+    bool shut_down{false};
+    rig.shut_down = true;
+    scope.spawn(rig.storage.keep(Pbox::EncodedImage{bytesOf("jpeg")},
+                                 rawOf("raw"),
+                                 {.session_id = "single", .started = kStart, .part = "photo"}) |
+                stdexec::then([&](Pbox::KeptPhoto) {
+                    raw_there_at_shutdown = std::filesystem::exists(raw_file);
+                    // The shutdown starts while the RAW still waits for the storage thread.
+                    scope.spawn(rig.storage.shutdown() | stdexec::then([&]() noexcept { shut_down = true; }));
+                }));
+    rig.thread.runReady();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE_FALSE(raw_there_at_shutdown);
+    REQUIRE(shut_down);
+    REQUIRE(contentOf(raw_file) == bytesOf("raw"));
+    REQUIRE(textOf(folder.event / "uploads.txt") == jpegThenRaw());
+}
+
+namespace
+{
 // Free space the test sets, so it never depends on the disk the test runs on.
 struct FakeSpace
 {
@@ -589,6 +659,24 @@ TEST_CASE("free space is measured after a write", "[storage][space]")
     // The keep has completed, so a check right after it sees the new value.
     REQUIRE(rig.storage.freeBytes() == 1'000'000'000);
     REQUIRE(calls == 2);
+}
+
+TEST_CASE("free space is measured again after a RAW write", "[storage][space]")
+{
+    const Folder folder;
+    FakeSpace space;
+    Rig rig{folder.event, space.options()};
+    exec::async_scope scope;
+    scope.spawn(rig.storage.keep(Pbox::EncodedImage{bytesOf("jpeg")},
+                                 rawOf("raw"),
+                                 {.session_id = "single", .started = kStart, .part = "photo"}) |
+                stdexec::then([&](Pbox::KeptPhoto) {
+                    // Only the RAW write is left, so a new value can only come from the measurement after it.
+                    space.bytes = 1'000'000'000;
+                }));
+    rig.thread.runReady();
+    stdexec::sync_wait(scope.on_empty());
+    REQUIRE(rig.storage.freeBytes() == 1'000'000'000);
 }
 
 TEST_CASE("free space is measured on a timer", "[storage][space]")

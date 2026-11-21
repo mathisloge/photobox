@@ -41,6 +41,12 @@ std::string freeStem(const std::filesystem::path &folder,
     }
     return candidate;
 }
+
+// Where the upload queue finds a photo, relative to the event folder.
+std::string queuedName(const std::filesystem::path &file)
+{
+    return std::format("{}/{}", kPhotoFolder, file.filename().string());
+}
 } // namespace
 
 std::optional<std::uint64_t> measureFreeSpace(const std::filesystem::path &folder)
@@ -104,18 +110,19 @@ struct PendingKeep
 
     void run(EventStorage &storage) noexcept
     {
-        const auto written = storage.write(image, raw, name);
-        file = written.jpeg;
-        // The JPEG goes first, so a target never holds a RAW without its JPEG.
-        for (const auto *queued : {&written.jpeg, &written.raw})
+        auto written = storage.writeJpeg(image, raw, name);
+        file = std::move(written.jpeg);
+        if (file.has_value())
         {
-            if (queued->has_value())
-            {
-                storage.queue(**queued);
-            }
+            storage.queue(*file);
         }
         // Measured before the keep completes, so a check right after it sees what the write left.
         storage.measureSpace();
+        // The guest's photo does not wait for the RAW. It is moved out first, because the receiver may destroy this.
+        if (written.raw_file.has_value())
+        {
+            storage.spawnRawWrite(std::move(*raw), std::move(*written.raw_file));
+        }
         finish();
     }
 
@@ -225,6 +232,14 @@ void EventStorage::spawnKeep(Detail::PendingKeep &keep)
                                       stdexec::then([this, &keep]() noexcept { keep.run(*this); })));
 }
 
+void EventStorage::spawnRawWrite(RawPhoto raw, std::filesystem::path file)
+{
+    // A RAW must never be lost either, so its write is not cut short and shutdown waits for it.
+    scope_.spawn(stdexec::unstoppable(
+        stdexec::schedule(storage_thread_) |
+        stdexec::then([this, raw = std::move(raw), file = std::move(file)]() noexcept { writeRaw(raw, file); })));
+}
+
 ShutdownSender EventStorage::shutdown()
 {
     scope_.request_stop();
@@ -287,15 +302,11 @@ void EventStorage::open()
     measureSpace();
 }
 
-EventStorage::Written EventStorage::write(const EncodedImage &image,
-                                          const std::optional<RawPhoto> &raw,
-                                          const PhotoName &name)
+EventStorage::Written EventStorage::writeJpeg(const EncodedImage &image,
+                                              const std::optional<RawPhoto> &raw,
+                                              const PhotoName &name)
 {
     Written written;
-    std::filesystem::path stem;
-    const auto relative = [](const std::filesystem::path &file) {
-        return std::format("{}/{}", kPhotoFolder, file.filename().string());
-    };
     try
     {
         const auto folder = options_.event_folder / kPhotoFolder;
@@ -310,38 +321,50 @@ EventStorage::Written EventStorage::write(const EncodedImage &image,
         {
             extensions.push_back("." + raw->extension);
         }
-        stem = folder / freeStem(folder, std::filesystem::path{photoFileName(name)}.stem().string(), extensions);
+        // The stem is free for both names. Once the JPEG exists, no later keep can take the RAW's name either.
+        const auto stem =
+            folder / freeStem(folder, std::filesystem::path{photoFileName(name)}.stem().string(), extensions);
         auto file = stem;
         file += ".jpg";
+        auto raw_file = raw.transform([&](const RawPhoto &photo) {
+            auto named = stem;
+            named += "." + photo.extension;
+            return named;
+        });
         LOG_TRACE_L1(logger_storage(), "Writing the JPEG {}", file.string());
         writeFileAtomically(file, image.bytes());
         saves_failing_ = false;
-        written.jpeg = relative(file);
+        written = {.jpeg = queuedName(file), .raw_file = std::move(raw_file)};
     }
     catch (const std::exception &error)
     {
         // The photo still goes back to the session, so it can be shown and printed.
         LOG_ERROR(logger_storage(), "A photo could not be saved: {}", error.what());
         saves_failing_ = true;
-        return written;
-    }
-    if (raw.has_value())
-    {
-        // A RAW that fails must not fail the shot, so saves_failing_ stays as the JPEG left it.
-        try
-        {
-            auto file = stem;
-            file += "." + raw->extension;
-            LOG_TRACE_L1(logger_storage(), "Writing the RAW {}", file.string());
-            writeFileAtomically(file, raw->bytes.bytes());
-            written.raw = relative(file);
-        }
-        catch (const std::exception &error)
-        {
-            LOG_ERROR(logger_storage(), "A RAW could not be saved: {}", error.what());
-        }
     }
     return written;
+}
+
+void EventStorage::writeRaw(const RawPhoto &raw, const std::filesystem::path &file)
+{
+    // A RAW that fails must not fail the shot, so saves_failing_ stays as the JPEG left it.
+    bool saved{false};
+    try
+    {
+        LOG_TRACE_L1(logger_storage(), "Writing the RAW {}", file.string());
+        writeFileAtomically(file, raw.bytes.bytes());
+        saved = true;
+    }
+    catch (const std::exception &error)
+    {
+        LOG_ERROR(logger_storage(), "A RAW could not be saved: {}", error.what());
+    }
+    if (saved)
+    {
+        // Its JPEG was queued when the keep completed, so a target never holds a RAW without its JPEG.
+        queue(queuedName(file));
+    }
+    measureSpace();
 }
 
 void EventStorage::queue(const std::string &file)

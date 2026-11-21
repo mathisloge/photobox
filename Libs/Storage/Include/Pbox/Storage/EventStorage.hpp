@@ -121,14 +121,20 @@ class EventStorage final : public PhotoStorage
     /// Runs the keep in the storage's scope, so shutdown waits for it.
     void spawnKeep(Detail::PendingKeep &keep);
     void open();
-    /// The files a keep wrote, relative to the event folder.
+    /// What a keep wrote, and where its RAW goes.
     struct Written
     {
+        /// The JPEG relative to the event folder, or nothing when it could not be written.
         std::optional<std::string> jpeg;
-        std::optional<std::string> raw;
+        /// The full path for the RAW, under the JPEG's stem. It is nothing without a RAW or without a written JPEG.
+        std::optional<std::filesystem::path> raw_file;
     };
-    /// Writes the JPEG, then the RAW. The JPEG is nothing when it could not be written. The RAW is nothing without one.
-    Written write(const EncodedImage &image, const std::optional<RawPhoto> &raw, const PhotoName &name);
+    /// Writes the JPEG and picks the RAW's name with it, so both share one free stem.
+    Written writeJpeg(const EncodedImage &image, const std::optional<RawPhoto> &raw, const PhotoName &name);
+    /// Writes the RAW in the storage's scope once its keep has completed, so the guest's photo never waits for it.
+    void spawnRawWrite(RawPhoto raw, std::filesystem::path file);
+    /// Writes the RAW and queues it after its JPEG. A failure is only logged, and savesFailing() stays as it was.
+    void writeRaw(const RawPhoto &raw, const std::filesystem::path &file);
     void queue(const std::string &file);
     void queueEverything(const std::string &target_id);
     void save();
