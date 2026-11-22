@@ -79,6 +79,11 @@ AdminPage {
     savesAtOnce: page.openedSession === ""
 
     Component.onCompleted: page.shownEvent = page.runningEvent
+    // The question lies on the window's overlay, so it would stay open over the guests once the menu closes.
+    onVisibleChanged: {
+        if (!visible)
+            removeDialog.close();
+    }
     onRunningEventChanged: {
         if (page.runningEvent === page.shownEvent)
             return;

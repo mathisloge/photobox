@@ -381,6 +381,27 @@ TestCase {
         tryCompare(dialog, "visible", false);
     }
 
+    // The question lies on the window's overlay, so the lock must take it away with the menu.
+    function test_locking_closes_the_question_before_removing_a_session() {
+        stubAdmin.sessions.append({ sessionId: "single", name: "Einzelfoto", color: "#c2185b", printMode: 1, maxCopies: 3,
+                                    isCollage: false, templateFile: "", triggers: [], slots: [], availableSlots: [],
+                                    captureMode: 0 });
+        stubAdmin.sessions.append({ sessionId: "gif", name: "GIF", color: "#c2185b", printMode: 1, maxCopies: 3,
+                                    isCollage: false, templateFile: "", triggers: [], slots: [], availableSlots: [],
+                                    captureMode: 0 });
+        const overlay = openOverlay();
+        const page = showPage(overlay, "sessionsPage");
+        const list = findChild(page, "sessionList");
+        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(0).width > 0);
+        const question = findChild(overlay, "removeSessionDialog");
+        mouseClick(findChild(list.itemAtIndex(0), "removeSession"));
+        tryCompare(question, "opened", true);
+        stubAdmin.unlocked = false;
+        tryCompare(overlay, "opened", false);
+        tryCompare(question, "visible", false);
+        compare(stubAdmin.sessions.count, 2);
+    }
+
     function test_the_menu_opens_on_status() {
         const overlay = openOverlay();
         compare(overlay.currentPage, 0);
