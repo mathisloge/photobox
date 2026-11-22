@@ -14,3 +14,14 @@ leak:libavutil.so
 # still show up.
 leak:gp_port_set_info
 leak:gp_port_write
+
+# Qt Labs StyleKit 6.12 creates the PropertyChanges of its control states, and the
+# components they come from, without a parent and never deletes them. So every styled
+# control that changes state leaks them when it goes away. Reported upstream.
+leak:QQStyleKitReader::instantiatePropertyChanges
+leak:QQStyleKitReader::createControlChangesComponent
+leak:QQStyleKitReader::createDelegateChangesComponent
+
+# ListModel.setProperty with dynamic roles drops the sub-model it replaces without
+# deleting it. Only the admin tests' stand-in models use dynamic roles.
+leak:DynamicRoleModelNode::updateValues
