@@ -35,3 +35,9 @@ race:qmlcache_loader.cpp
 # because glibc is not instrumented. Qt's start-up and quill's log thread both
 # reach it through localtime_r(), which looks like a race but is not.
 race:tzset_internal
+
+# OpenSSL frees its provider and name tables in its atexit handler, on the main thread.
+# Qt's QML loader thread filled them while QCryptographicHash checksummed QML that StyleKit
+# compiles at run time. Qt joins that thread before exit, but the join happens inside
+# libQt6Core, whose calls are ignored above, so ThreadSanitizer cannot see the ordering.
+race:ossl_init_register_atexit_ossl_
