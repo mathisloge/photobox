@@ -132,6 +132,11 @@ void SessionListSection::load(const SettingsSnapshot &saved)
     draft_.resetOrder(saved.event.sessions);
 }
 
+bool SessionListSection::savesAtOnce() const
+{
+    return true;
+}
+
 SessionSection::SessionSection(AdminSessionModel &draft, SectionHost &host, QObject *parent)
     : AdminSection{tr("Session"), SettingsFile::Event, true, host, parent}
     , draft_{draft}

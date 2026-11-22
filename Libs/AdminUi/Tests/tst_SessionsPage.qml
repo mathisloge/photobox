@@ -124,6 +124,8 @@ TestCase {
         stubAdmin.currentEvent = "fest";
         stubAdmin.unlocked = true;
         stubAdmin.importing = false;
+        stubAdmin.waitingForGuests = false;
+        stubAdmin.sessions.listSection.saving = false;
         stubAdmin.box.buzzerIds = ["buzzer-1", "buzzer-2"];
         stubAdmin.sessions.sessionSection.sessionId = "";
         stubAdmin.sessions.clear();
@@ -361,5 +363,22 @@ TestCase {
         compare(back.enabled, false);
         mouseClick(back);
         compare(page.openedSession, "single");
+    }
+
+    // The list has no save bar, so its own waiting save says so on the page.
+    function test_a_list_save_that_waits_for_the_guests_says_so() {
+        const page = createTemporaryObject(pageComponent, testCase);
+        shownList(page);
+        const note = findChild(page, "waitingNote");
+        verify(!!note, "Object exists");
+        compare(note.visible, false);
+        stubAdmin.waitingForGuests = true;
+        compare(note.visible, false);
+        stubAdmin.sessions.listSection.saving = true;
+        compare(note.visible, true);
+        compare(note.text, "Wartet, bis die Gäste fertig sind …");
+        // A session's page has its bar, which says it there.
+        page.openSession("single");
+        compare(note.visible, false);
     }
 }

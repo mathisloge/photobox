@@ -553,6 +553,22 @@ TEST_CASE("the lock drops a new session that was never saved", "[admin][section]
     REQUIRE(f.rig.controller.snapshot().event.sessions.size() == 1);
 }
 
+TEST_CASE("the tick to replace a broken event leaves the session list unchanged", "[admin][section][sessions]")
+{
+    AdminRig f{[](const std::filesystem::path &root) {
+        Pbox::Testing::writeText(root / "box.json", R"({"current_event": "fest"})");
+        Pbox::Testing::writeText(root / "events" / "fest" / "event.json", R"({"name": "Fest", "countdown": "x"})");
+    }};
+    REQUIRE(f.admin.eventBroken());
+    f.admin.setReplaceBroken(true);
+    // The list saves at once and has no bar to save the tick with, so leaving it must not ask.
+    REQUIRE_FALSE(f.admin.sessions()->listSection()->changed());
+    f.admin.setOpenSection(f.admin.sessions()->listSection());
+    REQUIRE(f.admin.requestLeave());
+    // A page with a save bar still offers to replace the file.
+    REQUIRE(f.admin.eventFields()->timingSection()->changed());
+}
+
 TEST_CASE("a session section without an id is never changed", "[admin][section][sessions]")
 {
     AdminRig f;

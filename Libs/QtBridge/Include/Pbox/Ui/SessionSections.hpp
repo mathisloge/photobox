@@ -46,6 +46,8 @@ class SessionListSection : public AdminSection
     QStringList differences(const SettingsSnapshot &saved) const override;
     void save(const SettingsSnapshot &saved) override;
     void load(const SettingsSnapshot &saved) override;
+    /// True, because a removal or a move is saved the moment it is made.
+    bool savesAtOnce() const override;
 
   private:
     AdminSessionModel &draft_;

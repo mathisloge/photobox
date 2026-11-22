@@ -162,6 +162,13 @@ class AdminSection : public QObject
     virtual void revert(const SettingsSnapshot &saved);
     /// Problems that stop a save before it starts. None by default.
     virtual std::vector<SettingsProblem> blockers() const;
+    /**
+     * Whether every change of the part is saved the moment it is made. False by default.
+     *
+     * Such a part has no save bar to save the tick to replace a broken file
+     * with, so the tick alone does not make it changed.
+     */
+    virtual bool savesAtOnce() const;
     /// The draft changed, so changed and changedFields are read again.
     void draftChanged();
     void setLabel(QString label);

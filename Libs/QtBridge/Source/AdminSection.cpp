@@ -32,8 +32,8 @@ QString AdminSection::label() const
 
 bool AdminSection::changed() const
 {
-    // A broken file the admin allows to replace is saved even without an edit.
-    return not differences(host_.saved()).isEmpty() or host_.replaces(file_);
+    // A broken file the admin allows to replace is saved even without an edit, by a part with a save bar.
+    return not differences(host_.saved()).isEmpty() or (not savesAtOnce() and host_.replaces(file_));
 }
 
 QStringList AdminSection::changedFields() const
@@ -161,6 +161,11 @@ void AdminSection::revert(const SettingsSnapshot &saved)
 std::vector<SettingsProblem> AdminSection::blockers() const
 {
     return {};
+}
+
+bool AdminSection::savesAtOnce() const
+{
+    return false;
 }
 
 void AdminSection::draftChanged()

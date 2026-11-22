@@ -121,5 +121,14 @@ Item {
                 page: adminPage
             }
         }
+        // A page that saves at once has no bar, so it says here when its own save waits for the guests.
+        Label {
+            objectName: "waitingNote"
+            Layout.fillWidth: true
+            Layout.margins: 16
+            visible: adminPage.savesAtOnce && (adminPage.section?.saving ?? false) && adminPage.admin.waitingForGuests
+            elide: Text.ElideRight
+            text: qsTr("Wartet, bis die Gäste fertig sind …")
+        }
     }
 }
