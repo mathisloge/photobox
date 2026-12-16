@@ -1,6 +1,7 @@
 {
   "enabledPlugins": {
-    "superpowers@superpowers-dev": true,
-    "qt-development-skills@anthropic-plugin-directory": true
+    "qt-development-skills@anthropic-plugin-directory": true,
+    "arc42-companion@arc42-companion": true,
+    "skills-for-real-engineers@anthropic-plugin-directory": true
   }
 }
