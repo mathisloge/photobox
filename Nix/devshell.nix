@@ -13,6 +13,7 @@
   pre-commit,
   reuse,
   python3,
+  nodejs_24,
   cups,
   photobox,
   libgphoto2-vcamera,
@@ -48,6 +49,9 @@ mkShell {
     pre-commit
     reuse
     python3
+    # A Linux npx for the arc42-companion CLI. Without it, WSL interop finds the
+    # Windows npx on PATH.
+    nodejs_24
     # ippeveprinter, for the printer tests. It is the same build as in the
     # package's checks, so the tests also work without an Avahi daemon.
     (cups.override { avahi = null; })
