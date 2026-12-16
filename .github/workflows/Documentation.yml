@@ -10,25 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Configure Git Credentials
-        run: |
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-node@v7
         with:
-          python-version: 3.x
-      - run: echo "cache_id=$(date --utc '+%V')" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
-        with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: ~/.cache
-          restore-keys: |
-            mkdocs-material-
+          node-version: 24
       - uses: cachix/install-nix-action@v31
+      - name: Build the architecture documentation
+        run: |
+          npm install --no-save @antora/cli@3.1 @antora/site-generator@3.1 asciidoctor-kroki
+          npx antora antora-playbook.yml
       - name: Build the API documentation
         run: |
           nix build .#apiDocs -L
-          cp -rL result Documentation/api
-          chmod -R u+w Documentation/api
-      - run: pip install mkdocs-material
-      - run: mkdocs gh-deploy --force
+          cp -rL result build/site/api
+          chmod -R u+w build/site/api
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: build/site
+          force_orphan: true
