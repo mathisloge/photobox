@@ -10,8 +10,29 @@
 [[section-requirements-overview]]
 == Requirements Overview
 
-// arc42:not-yet-written
-Not yet written.
+Photobox is open-source software for people who build their own photo box for their own events, so they need not rent one.
+At the event, guests take a photo or a collage without staff, then print it or fetch it on their phone.
+The operator prepares each event in an admin menu inside the app instead of in config files or a separate tool.
+
+Success:: By 1 May 2027, the maintainer's own photobox runs a whole event with every function below, and nobody has to fix it during the event.
+
+.Functions
+* Take a single photo or a collage from the event's template, started on the touch screen or with a buzzer.
+* Print the finished photo or collage at the box.
+* Let guests fetch their photos on their phone through the box's own Wi-Fi and download page.
+* Keep every photo in its event's folder and copy it to further storage targets in the background.
+* Let the operator prepare each event, the printer and the devices in the admin menu while the box runs.
+
+.Horizons
+Next:: A complete Raspberry Pi setup for the box.
+Kept cheap: the flake already builds the package for aarch64-linux besides x86_64-linux.
+
+.Non-goals
+* A rental business: Photobox takes no payment and has no bookings, because it serves people's own events.
+* An online gallery: guests fetch their photos only from the box itself, not from a service on the internet.
+
+//
+Requirement sources:: https://github.com/mathisloge/photobox/issues[Issue tracker], https://github.com/mathisloge/photobox/milestones[milestones]
 
 // Requirements overview: a short description of the functional requirements and driving forces,
 // or an extract of them: why the system exists and its essential features. Link to existing

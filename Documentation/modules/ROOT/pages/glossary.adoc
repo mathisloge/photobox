@@ -1,9 +1,6 @@
 [[section-glossary]]
 = Glossary
 
-// arc42:not-yet-written
-Not yet written.
-
 // Glossary: the most important domain and technical terms that your stakeholders use when
 // discussing the system. It can also serve as the source for translations.
 // Define your terms clearly, so that all stakeholders understand them the same way and use
@@ -22,3 +19,13 @@ Not yet written.
 // | Own tag | Q42 tag | Q42 page
 // | `#<own tag>` | `#<q42 tag>` | https://quality.arc42.org/tag-<dimension>
 // |===
+
+[.arc42-table.arc42-term,cols="1,3,1", options="header"]
+|===
+| Term | Definition | Avoid
+| [[term-buzzer,Buzzer]]Buzzer | A wireless push button with its own light that guests press to start a session at the box. | trigger
+| [[term-collage,Collage]]Collage | A picture that puts several photos from one session into the layout of a <<term-collage-template>>. |
+| [[term-collage-template,Collage template]]Collage template | A picture file of an <<term-event>> that sets a <<term-collage>>'s layout, with one slot for each photo. |
+| [[term-event,Event]]Event | One occasion where the box is used, with its own settings, <<term-collage-template,Collage templates>> and photos. | occasion
+| [[term-storage-target,Storage target]]Storage target | A place outside the box, such as a cloud folder, that gets a copy of every photo of the <<term-event>>. |
+|===
