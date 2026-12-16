@@ -1,9 +1,6 @@
 [[section-architecture-constraints]]
 = Architecture Constraints
 
-// arc42:not-yet-written
-Not yet written.
-
 // Architecture constraints: any requirement that constrains architects in their freedom of
 // design and implementation decisions or decisions about the development process. Some are
 // valid for whole organizations.
@@ -12,3 +9,74 @@ Not yet written.
 // Form: simple tables of constraints with explanations, if needed subdivided into technical
 // constraints, organizational and political constraints, and conventions.
 // See https://docs.arc42.org/section-2/ in the arc42 documentation.
+
+== Technical
+
+[.arc42-table.arc42-constraint,cols="1,4,3,3",options="header"]
+|===
+| ID | Constraint | Imposed by | Shapes
+| <<con-01,CON-01>> | No internet at the venue | *fixed* · The venue of each Event | —
+| <<con-02,CON-02>> | Runs on the box builder's own hardware | *fixed* · Box builders | —
+| <<con-03,CON-03>> | Guests' own phones, no app | *fixed* · Guests | —
+|===
+
+[horizontal#con-01.arc42-entry.arc42-constraint.arc42-fields]
+.CON-01 No internet at the venue
+Background:: Events take place in halls, gardens or private rooms.
+These places often have no Wi-Fi, or Wi-Fi that belongs to the venue and that the box can't join.
+Consequence:: Every function a guest uses must work with no internet.
+The box runs its own Wi-Fi and serves the Download page itself, with nothing loaded from elsewhere.
+Guests get no online gallery and no cloud link.
+A Storage target may need internet.
+If so, the xref:index.adoc#sh-operator[Operator] must provide a stable connection at the venue.
+Until there is one, its copies wait in a queue that survives a restart and never hold up a Session.
+
+[horizontal#con-02.arc42-entry.arc42-constraint.arc42-fields]
+.CON-02 Runs on the box builder's own hardware
+Background:: Photobox is software only, for people who build their own photo box instead of renting one (xref:index.adoc#section-requirements-overview[Requirements Overview]).
+There is no Photobox hardware kit, so every box is built from the parts its xref:index.adoc#sh-box-builder[Box builder] picks or already has.
+Consequence:: Photobox can't be built for one camera, printer or computer model.
+Each device is reached through a general interface, libgphoto2 for cameras and CUPS for printers.
+Model-specific features are out unless that interface offers them.
+A device that interface doesn't support can't be used.
+The box must also run on hardware as small as a Raspberry Pi, which caps the live view at 1280×960.
+
+[horizontal#con-03.arc42-entry.arc42-constraint.arc42-fields]
+.CON-03 Guests' own phones, no app
+Background:: xref:index.adoc#sh-guest[Guests] come to the Event to celebrate, not for the box.
+They use it without help and without reading anything first, so any setup step on their phone loses them.
+Consequence:: Photobox can't hand photos over through an app of its own.
+Guests get them only through a web page that any phone's stock browser opens, so the box can use nothing a stock browser lacks.
+
+== Organisational
+
+[.arc42-table.arc42-constraint,cols="1,4,3,3",options="header"]
+|===
+| ID | Constraint | Imposed by | Shapes
+| <<con-05,CON-05>> | One maintainer | *negotiable* · The project's means, with contributors who become co-maintainers | —
+|===
+
+[horizontal#con-05.arc42-entry.arc42-constraint.arc42-fields]
+.CON-05 One maintainer
+Background:: Photobox started for the maintainer's own Events and has no funding.
+Contributions come in through reviews, but nobody else works on it regularly.
+Consequence:: Photobox can't depend on a service someone must run or watch, such as a cloud backend.
+Every part must be one that a single person can pick up again after months away.
+A technology that needs its own specialist is out.
+
+== Legal and regulatory
+
+[.arc42-table.arc42-constraint,cols="1,4,3,3",options="header"]
+|===
+| ID | Constraint | Imposed by | Shapes
+| <<con-04,CON-04>> | Guests' photos fall under the GDPR | *fixed* · EU law | —
+|===
+
+[horizontal#con-04.arc42-entry.arc42-constraint.arc42-fields]
+.CON-04 Guests' photos fall under the GDPR
+Background:: The GDPR treats a photo of an identifiable person as personal data (Art. 4 of link:https://eur-lex.europa.eu/eli/reg/2016/679/oj[Regulation (EU) 2016/679]).
+The xref:index.adoc#sh-box-builder[Box builder] who runs the Event is responsible for the photos the box takes.
+A purely private party may be exempt (Art. 2(2) point c), but Photobox can't tell which kind of Event it serves.
+Consequence:: By default, Photobox shows a guest only the photos of their own Session.
+A photo leaves the box only to the Storage targets the xref:index.adoc#sh-operator[Operator] sets up, never to a third party such as an analytics service.
+An Operator who knows the Event is exempt may allow more, such as a gallery of the whole Event on the box.
