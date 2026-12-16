@@ -77,7 +77,28 @@ The admin's status page names each problem and what to do about it, in plain wor
 An Event is prepared at the box itself, without editing files by hand.
 | One list of the faults the box survives on its own and the faults that need a hand at the box, one line each with what to do.
 Nothing about building blocks or code.
+
+| [[sh-guest]]`guest`
+| Guest: takes photos or Collages at the box during an Event, then prints them or fetches them on their phone, without help and without reading anything first
+| The finished photo shows and prints at the box, even when a save fails.
+Only they can open their photos on their phone, through a link nobody can guess.
+Fetching photos works through the box's own Wi-Fi, without internet.
+| None.
+Guests never read the architecture documentation.
+The Box builder and the Operator speak for them.
+
+| [[sh-maintainer]]`maintainer`
+| Maintainer: develops Photobox, reviews contributions and decides what goes into it
+| The box runs on a normal PC with the fake camera, with a real camera, or with all the real devices: camera, printer, Buzzers and Lens light.
+A new kind of device or Storage target changes only the box layer, never the core.
+Every change passes the developer, ASan and TSan test runs and the flake check.
+| The decisions and their reasons, as ADRs.
+The building blocks, with the boundary between the core and the box layer.
+The concurrency concept: which work runs as tasks, and what runs on the GUI thread.
+Enough to resume work on the code after months away.
 |===
+
+Major stakeholders: <<sh-box-builder,Box builder>>, <<sh-maintainer,Maintainer>>
 
 // Stakeholders: an explicit overview of the people, roles or organizations that should know
 // the architecture, have to be convinced of it, have to work with the architecture or the code,
