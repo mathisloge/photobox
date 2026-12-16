@@ -23,12 +23,18 @@
 [.arc42-table.arc42-term,cols="1,3,1", options="header"]
 |===
 | Term | Definition | Avoid
-| [[term-buzzer,Buzzer]]Buzzer | A wireless push button with its own light that guests press to start a session at the box. | trigger
-| [[term-collage,Collage]]Collage | A picture that puts several photos from one session into the layout of a <<term-collage-template>>. |
-| [[term-collage-template,Collage template]]Collage template | A picture file of an <<term-event>> that sets a <<term-collage>>'s layout, with one slot for each photo. |
+| [[term-buzzer,Buzzer]]Buzzer | A wireless push button with its own light that starts a <<term-session>> and, while it runs, takes the next <<term-shot>> or adds a print copy. | trigger
+| [[term-collage,Collage]]Collage | A picture that puts the <<term-shot,Shots>> of one <<term-session>> into the <<term-photo-slot,Photo slots>> of a <<term-collage-template>>. |
+| [[term-collage-template,Collage template]]Collage template | An SVG file of an <<term-event>> that sets a <<term-collage>>'s layout and print size, with one <<term-photo-slot>> for each <<term-shot>>. |
+| [[term-download-page,Download page]]Download page | A web page the box serves for the saved photos of one <<term-session>>, which a guest opens on their phone through a code on the screen. | session page
 | [[term-event,Event]]Event | One occasion where the box is used, with its own settings, <<term-collage-template,Collage templates>> and photos. | occasion
-| [[term-lens-light,Lens light]]Lens light | A ring of lights around the camera lens that shows guests the countdown and when the photo is taken. | light ring, camera light
+| [[term-fake-camera,Fake camera]]Fake camera | A stand-in for a real camera in developer mode and tests, with a moving test pattern as its live view and a set of camera settings kept in memory. |
+| [[term-lens-light,Lens light]]Lens light | A ring of lights around the camera lens that shows guests the countdown and when a <<term-shot>> is taken. | light ring, camera light, lens LED
+| [[term-photo-slot,Photo slot]]Photo slot | An image in a <<term-collage-template>>, marked by its id, that one <<term-shot>> fills, cropped in the middle and never stretched. | slot
+| [[term-session,Session]]Session | One run of a <<term-session-settings>> entry, from the press that starts it until its finished photo or <<term-collage>> leaves the screen. |
+| [[term-session-settings,Session settings]]Session settings | One choice an <<term-event>> offers guests, such as a single photo or a <<term-collage>>, with its name, colour, print rule, <<term-buzzer,Buzzers>> and, for a Collage, its <<term-collage-template>>. | session button
 | [[term-settings-folder,Settings folder]]Settings folder | The one folder where the box keeps its hardware settings and every <<term-event>> with its photos. | data folder
+| [[term-shot,Shot]]Shot | One photo the camera takes during a <<term-session>>, with its countdown. A Session takes one or more Shots. | collage photo
 | [[term-status-page,Status page]]Status page | The admin menu page that lists each device and save with its state and, for a problem, what staff should do at the box. | status screen
 | [[term-storage-target,Storage target]]Storage target | A place outside the box, such as a cloud folder, that gets a copy of every photo of the <<term-event>>. |
 |===
