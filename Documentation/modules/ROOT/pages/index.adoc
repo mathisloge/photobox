@@ -56,8 +56,20 @@ Not yet written.
 [[section-stakeholders]]
 == Stakeholders
 
-// arc42:not-yet-written
-Not yet written.
+[.arc42-table.arc42-stakeholder,cols="1,2,3,3", options="header"]
+|===
+| ID | Role | Concerns | Expectations
+
+| [[sh-box-builder]]`box-builder`
+| Box builder: builds a photo box for their own events from this repository, with their own camera, printer, screen and buzzers
+| Their own camera and printer work as long as libgphoto2 and CUPS support them.
+The box installs from the Nix flake without building it by hand.
+Their own event needs settings and templates only, never a code change.
+| A deployment view of the box that shows every device and how it connects: camera, printer, screen, buzzers, lens light and the guests' Wi-Fi.
+A list of the cameras and printers known to work.
+Links to the settings folder reference, not a copy of it.
+Nothing at code level.
+|===
 
 // Stakeholders: an explicit overview of the people, roles or organizations that should know
 // the architecture, have to be convinced of it, have to work with the architecture or the code,
