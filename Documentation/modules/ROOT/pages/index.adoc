@@ -69,6 +69,14 @@ Their own event needs settings and templates only, never a code change.
 A list of the cameras and printers known to work.
 Links to the settings folder reference, not a copy of it.
 Nothing at code level.
+
+| [[sh-operator]]`operator`
+| Operator: prepares each Event in the admin menu and looks after the box during it, for example when the paper runs out or a save fails
+| A printer, Buzzer or Storage target that fails never stops guests.
+The admin's status page names each problem and what to do about it, in plain words.
+An Event is prepared at the box itself, without editing files by hand.
+| One list of the faults the box survives on its own and the faults that need a hand at the box, one line each with what to do.
+Nothing about building blocks or code.
 |===
 
 // Stakeholders: an explicit overview of the people, roles or organizations that should know

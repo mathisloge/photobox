@@ -29,5 +29,6 @@
 | [[term-event,Event]]Event | One occasion where the box is used, with its own settings, <<term-collage-template,Collage templates>> and photos. | occasion
 | [[term-lens-light,Lens light]]Lens light | A ring of lights around the camera lens that shows guests the countdown and when the photo is taken. | light ring, camera light
 | [[term-settings-folder,Settings folder]]Settings folder | The one folder where the box keeps its hardware settings and every <<term-event>> with its photos. | data folder
+| [[term-status-page,Status page]]Status page | The admin menu page that lists each device and save with its state and, for a problem, what staff should do at the box. | status screen
 | [[term-storage-target,Storage target]]Storage target | A place outside the box, such as a cloud folder, that gets a copy of every photo of the <<term-event>>. |
 |===
