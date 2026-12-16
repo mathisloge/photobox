@@ -1,0 +1,94 @@
+[[section-introduction-and-goals]]
+= Introduction and Goals
+
+// Introduction and goals: the requirements and driving forces that architects and the
+// development team must consider: underlying business goals, essential features and functional
+// requirements, quality goals for the architecture, and the relevant stakeholders and their
+// expectations.
+// See https://docs.arc42.org/section-1/ in the arc42 documentation.
+
+[[section-requirements-overview]]
+== Requirements Overview
+
+// arc42:not-yet-written
+Not yet written.
+
+// Requirements overview: a short description of the functional requirements and driving forces,
+// or an extract of them: why the system exists and its essential features. Link to existing
+// requirements documents (with version and location) and keep the excerpt as short as possible.
+// See https://docs.arc42.org/section-1/ in the arc42 documentation.
+
+[[section-quality-goals]]
+== Quality Goals
+
+// arc42:not-yet-written
+Not yet written.
+
+// Quality goals: the top three (max five) quality goals for the architecture whose fulfillment
+// is of highest importance to the major stakeholders. These are quality goals for the
+// architecture, not project goals.
+// Be very concrete about these qualities and avoid buzzwords: they influence fundamental
+// architectural decisions.
+// For an open collection of qualities, definitions and example requirements, see the Q42
+// quality model at https://quality.arc42.org.
+
+[[section-stakeholders]]
+== Stakeholders
+
+// arc42:not-yet-written
+Not yet written.
+
+// Stakeholders: an explicit overview of the people, roles or organizations that should know
+// the architecture, have to be convinced of it, have to work with the architecture or the code,
+// need the documentation for their work, or decide about the system or its development.
+// Know all parties involved in or affected by the system, or you may get nasty surprises
+// later. Stakeholders determine the extent and the level of detail of your work.
+// Form: role names, contacts, and their expectations of the architecture documentation.
+// Identify their documentation needs here; do not repeat their requirements.
+
+[[section-documentation-conventions]]
+== Documentation Conventions
+
+=== Writing guide
+
+*Voice.* Active voice, present tense. "We" is the team that builds the system.
+
+*Sentences.* One topic per sentence and one instruction per sentence. At most 20 words in an instruction, 25 in a description. One sentence per line in the source. No semicolons, no dash breaks.
+
+*Terms.* One word for one meaning, and always the same word for it. Every term is defined in chapter 12 and never restated elsewhere. Simple verb forms only: present, simple past, future, imperative. No phrasal verb where a one-word verb exists. Keep the articles. No noun cluster of more than three words.
+
+*Ids and links.* Every mention of an id links to its definition, the id as plain link text (`xref:index.adoc#qg-01[QG-01]`). An id that stands unlinked (its own definition, a temporary id) is written in code font (`QG-01`, `security-officer`).
+
+*Avoid.*
+
+[cols="1,1", options="header"]
+|===
+| Word | Replacement
+| simply | (delete)
+| should (in a requirement) | shall
+| utilize | use
+| leverage | use
+| in order to | to
+| carry out | do
+|===
+
+A row with a qualifier in parentheses is for writers and is not checked by `arc42-check`.
+
+=== Diagram guide
+
+Every diagram is D2 inside its page and uses only the classes of the partial `diagram-style.d2`, included with `include::partial$diagram-style.d2[]`.
+TALA is the default layout engine.
+A diagram may switch to ELK or dagre in its own `vars` block when TALA lays it out badly.
+
+[cols="1,3", options="header"]
+|===
+| Class | Meaning
+| `subject` | The system or subsystem this diagram is about
+| `block` | A building block inside it
+| `external` | A neighbouring system we do not build
+| `actor` | A person or role
+| `boundary` | A grouping: a system boundary or a level of the quality tree
+| `node` | A deployment target
+| `flow` | A connection
+| `key` | The one connection the diagram is about
+|===

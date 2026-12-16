@@ -1,0 +1,22 @@
+[[section-deployment-view]]
+= Deployment View
+
+// arc42:not-yet-written
+Not yet written.
+
+// Deployment view: the technical infrastructure that executes your system (environments,
+// computers, processors, channels, net topologies) and the mapping of building blocks to it.
+// Document every relevant environment, such as development, test and production.
+// Software does not run without hardware, and the infrastructure can influence the system and
+// its cross-cutting concepts.
+// Form: deployment diagrams, or any diagram that shows the nodes and channels of the
+// infrastructure, zooming into the technical context of chapter 3.
+// See https://docs.arc42.org/section-7/ in the arc42 documentation.
+
+// <the deployment diagram, diagram id `deployment-<subject key>`, with its Notation line>
+//
+// [.arc42-table.arc42-node,cols="2,2,4", options="header"]
+// |===
+// | Node | Runs | Why
+// | [[node-<key>,<Node>]]<Node> | <link to its bb- anchor>[<Block>], … | <why these blocks run on this node>
+// |===

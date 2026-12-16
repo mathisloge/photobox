@@ -1,0 +1,34 @@
+[[section-quality-scenarios]]
+= Quality Requirements
+
+// arc42:not-yet-written
+Not yet written.
+
+// Quality requirements: all relevant quality requirements. The most important ones are the
+// quality goals of 1.2 and are only referenced here; this chapter also holds requirements of
+// lesser importance.
+// Quality requirements influence architectural decisions, so know which qualities really
+// matter to your stakeholders, in a specific and measurable way.
+// See https://docs.arc42.org/section-10/ in the arc42 documentation, and the Q42 quality model
+// at https://quality.arc42.org.
+
+[[section-quality-requirements-overview]]
+== Quality Requirements Overview
+
+// arc42:not-yet-written
+Not yet written.
+
+// Quality requirements overview: an overview or summary of the quality requirements, for
+// example by categories or topics, or as a quality tree with "quality" at its root.
+
+[[section-quality-scenarios-by-goal]]
+== Quality Scenarios
+
+// arc42:not-yet-written
+Not yet written.
+
+// Quality scenarios: make quality requirements concrete, so you can decide whether they are
+// met. Keep each scenario specific and measurable.
+// Usage scenarios describe the runtime reaction to a stimulus, including efficiency and
+// performance. Change scenarios describe the effect of a modification or extension of the
+// system or its environment.

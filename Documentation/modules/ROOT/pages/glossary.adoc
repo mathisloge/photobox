@@ -1,0 +1,24 @@
+[[section-glossary]]
+= Glossary
+
+// arc42:not-yet-written
+Not yet written.
+
+// Glossary: the most important domain and technical terms that your stakeholders use when
+// discussing the system. It can also serve as the source for translations.
+// Define your terms clearly, so that all stakeholders understand them the same way and use
+// no synonyms or homonyms.
+// Form: a table with the columns Term and Definition.
+// See https://docs.arc42.org/section-12/ in the arc42 documentation.
+
+// [.arc42-table.arc42-term,cols="1,3,1", options="header"]
+// |===
+// | Term | Definition | Avoid
+// | [[term-<kebab-case term>,<Term>]]<Term> | <Definition> | <other words, comma-separated>
+// |===
+//
+// [.arc42-table.arc42-q42-tag,cols="1,1,2", options="header"]
+// |===
+// | Own tag | Q42 tag | Q42 page
+// | `#<own tag>` | `#<q42 tag>` | https://quality.arc42.org/tag-<dimension>
+// |===

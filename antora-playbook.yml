@@ -1,0 +1,20 @@
+site:
+  title: Photobox architecture documentation
+  start_page: photobox::index.adoc
+content:
+  sources:
+  - url: '.'
+    branches: HEAD
+    start_path: Documentation
+asciidoc:
+  extensions:
+  - asciidoctor-kroki
+ui:
+  bundle:
+    url: https://gitlab.com/antora/antora-ui-default/-/jobs/artifacts/HEAD/raw/build/ui-bundle.zip?job=bundle-stable
+    snapshot: true
+  supplemental_files:
+    - path: css/arc42-entries.css
+      contents: ./Documentation/modules/ROOT/partials/arc42-entries.css
+    - path: partials/head-meta.hbs
+      contents: <link rel="stylesheet" href="{{{uiRootPath}}}/css/arc42-entries.css">

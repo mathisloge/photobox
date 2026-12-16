@@ -1,0 +1,22 @@
+[[section-context-and-scope]]
+= Context and Scope
+
+// arc42:not-yet-written
+Not yet written.
+
+// Context and scope: delimits your system (your scope) from all its communication partners
+// (neighbouring systems and users, the context of your system), and so specifies the external
+// interfaces. If necessary, separate the business context (domain-specific inputs and outputs)
+// from the technical context (channels, protocols, hardware).
+// The domain and technical interfaces to communication partners are among the most critical
+// aspects of your system. Make sure you completely understand them.
+// Form: context diagrams, or lists of communication partners and their interfaces.
+// See https://docs.arc42.org/section-3/ in the arc42 documentation.
+
+// <the context diagram, diagram id `context-<subject key>`, with its Notation line>
+//
+// [.arc42-table.arc42-partner,cols="2,3,3,2", options="header"]
+// |===
+// | Partner | Input | Output | Interface
+// | [[cp-<key>,<Partner>]]<Partner> | <what the system receives from it> | <what the system sends it> | [[if-<key>,<Interface name>]]<Interface name>
+// |===

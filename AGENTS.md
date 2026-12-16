@@ -1,0 +1,1 @@
+- Architecture documentation (arc42): `Documentation/`, set up in `Documentation/arc42.yml`. Read it before changing the architecture; change it with the arc42-companion skills.

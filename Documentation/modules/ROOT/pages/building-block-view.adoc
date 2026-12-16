@@ -1,0 +1,18 @@
+[[section-building-block-view]]
+= Building Block View
+
+// arc42:not-yet-written
+Not yet written.
+
+// Building block view: the static decomposition of the system into building blocks (modules,
+// components, subsystems, packages, layers, ...) and their dependencies. This view is
+// mandatory for every architecture documentation.
+// It keeps an overview of the source code by making its structure understandable through
+// abstraction, so you can talk with stakeholders without implementation details.
+// Form: a hierarchy of white boxes and black boxes. Level 1 is the white box of the overall
+// system with the black boxes of its building blocks; level 2 zooms into some of them, and so
+// on. Prefer relevance over completeness.
+// See https://docs.arc42.org/section-5/ in the arc42 documentation.
+
+// [#bb-<key>.arc42-entry.arc42-block]
+// == <Building block name>

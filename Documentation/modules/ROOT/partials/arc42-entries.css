@@ -1,0 +1,194 @@
+/*
+ * arc42-entries.css: the entry stylesheet of arc42-companion (ADR 0025).
+ *
+ * Shows Entries (quality goals, constraints, ADRs, Approaches, building blocks, runtime
+ * scenarios, concepts, risk items, quality scenarios) as cards with a field grid, and closed-vocabulary values as chips.
+ * AsciiDoc pages carry the classes as roles; on Markdown pages arc42-entries.js adds them.
+ * Written by arc42-setup from the plugin's default; you own this file now. In a Subsystem
+ * documentation that builds its own site, keep it an exact copy of the system's.
+ *
+ * The chip always shows its word: colour, border and case only add to it. Chip text keeps at
+ * least 4.5:1 contrast against its own background, in the light and the dark palette. Cards
+ * keep the page's background and text colour, so a host without a dark theme stays readable;
+ * their border and stripe keep at least 3:1 against a white and a near-black page.
+ *
+ * Chips turn dark only under the host's own theme marker: [data-theme="dark"] (Docusaurus),
+ * [data-md-color-scheme="slate"] (MkDocs Material) and html.dark (class-based themes). The
+ * reader's OS colour scheme alone never switches them, because many hosts (the Antora default
+ * UI, Asciidoctor's default stylesheet, most Jekyll themes) have no dark theme. A host that
+ * turns dark through a media query alone gets light chips, readable on their own background:
+ * add your host's marker or media query to the dark block below.
+ */
+
+:root {
+  --arc42-line: #767c87;
+  --arc42-good-fg: #145c32;
+  --arc42-good-bg: #e3f4e8;
+  --arc42-wait-fg: #6b4400;
+  --arc42-wait-bg: #fff1d6;
+  --arc42-bad-fg: #8f1d2a;
+  --arc42-bad-bg: #fde5e8;
+  --arc42-info-fg: #1d4f91;
+  --arc42-info-bg: #e2edfb;
+  --arc42-past-fg: #4a5260;
+  --arc42-past-bg: #eceef1;
+}
+
+/* Dark chips only under the host's own theme marker: Docusaurus, MkDocs Material, class-based themes. */
+[data-theme="dark"],
+[data-md-color-scheme="slate"],
+html.dark {
+  --arc42-good-fg: #9be3b4;
+  --arc42-good-bg: #143322;
+  --arc42-wait-fg: #ffd58a;
+  --arc42-wait-bg: #3a2a08;
+  --arc42-bad-fg: #ffb3bd;
+  --arc42-bad-bg: #44161d;
+  --arc42-info-fg: #a9cbff;
+  --arc42-info-bg: #142b4a;
+  --arc42-past-fg: #c4cad3;
+  --arc42-past-bg: #2b3038;
+}
+
+/* The card: an AsciiDoc section holding the Entry. */
+.arc42-entry:not(h1, h2, h3, h4, h5, h6) {
+  margin: 1.5rem 0;
+  padding: 0.25rem 1rem 0.75rem;
+  border: 1px solid var(--arc42-line);
+  border-left: 4px solid var(--arc42-line);
+  border-radius: 6px;
+}
+
+/* A block title inside a card without a heading (a constraint's detail block) is its title. */
+.arc42-entry:not(h1, h2, h3, h4, h5, h6) > .title {
+  margin: 0.5rem 0 0.25rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* On Markdown pages the card is the Entry's heading and its field table, which the script marks. */
+h1.arc42-entry,
+h2.arc42-entry,
+h3.arc42-entry,
+h4.arc42-entry,
+h5.arc42-entry,
+h6.arc42-entry {
+  margin-bottom: 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--arc42-line);
+  border-bottom: 0;
+  border-left: 4px solid var(--arc42-line);
+  border-radius: 6px 6px 0 0;
+}
+
+/* The field grid: an AsciiDoc horizontal list, or a Markdown two-column table. */
+.arc42-fields table,
+table.arc42-fields {
+  display: table;
+  width: 100%;
+  margin: 0.5rem 0;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: none;
+}
+
+table.arc42-fields {
+  margin-top: 0;
+  padding: 0.25rem 1rem 0.5rem;
+  border: 1px solid var(--arc42-line);
+  border-top: 0;
+  border-left: 4px solid var(--arc42-line);
+  border-radius: 0 0 6px 6px;
+}
+
+table.arc42-fields thead {
+  display: none;
+}
+
+.arc42-fields tr,
+.arc42-fields td,
+.arc42-fields th {
+  padding: 0.2rem 0.75rem 0.2rem 0;
+  border: 0;
+  background: none;
+  vertical-align: baseline;
+}
+
+.arc42-fields td:first-child,
+.arc42-fields .hdlist1 {
+  width: 9rem;
+  font-size: 0.85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.arc42-fields .hdlist2 p {
+  margin: 0;
+}
+
+.arc42-fieldline,
+.arc42-fieldline p {
+  font-size: 0.9em;
+}
+
+/* Chips: the word stays; colour, border and case only add to it. Values stay lower case in the source. */
+.arc42-status,
+.arc42-state,
+.arc42-kind,
+.arc42-priority,
+.arc42-headline {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  color: var(--arc42-past-fg);
+  background: var(--arc42-past-bg);
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.arc42-adr .status-accepted,
+.arc42-scenario .state-agreed,
+.arc42-risk .status-mitigated {
+  color: var(--arc42-good-fg);
+  background: var(--arc42-good-bg);
+}
+
+.arc42-adr .status-proposed,
+.arc42-scenario .state-proposed,
+.arc42-scenario .state-open,
+.arc42-risk .status-open,
+.arc42-risk .priority-medium {
+  color: var(--arc42-wait-fg);
+  background: var(--arc42-wait-bg);
+}
+
+.arc42-adr .status-rejected,
+.arc42-risk .status-occurred,
+.arc42-risk .priority-high {
+  color: var(--arc42-bad-fg);
+  background: var(--arc42-bad-bg);
+}
+
+.arc42-scenario .kind-usage,
+.arc42-scenario .kind-change,
+.arc42-scenario .kind-failure,
+.arc42-scenario .headline-yes,
+.arc42-risk .kind-risk,
+.arc42-risk .kind-debt,
+.arc42-risk .status-accepted {
+  color: var(--arc42-info-fg);
+  background: var(--arc42-info-bg);
+}
+
+/* superseded, deprecated, withdrawn, closed and low keep the muted default; ended ones get a dashed border too. */
+.arc42-adr .status-superseded,
+.arc42-adr .status-deprecated,
+.arc42-scenario .state-withdrawn,
+.arc42-risk .status-closed {
+  border-style: dashed;
+}

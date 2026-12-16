@@ -1,0 +1,14 @@
+[[section-architecture-constraints]]
+= Architecture Constraints
+
+// arc42:not-yet-written
+Not yet written.
+
+// Architecture constraints: any requirement that constrains architects in their freedom of
+// design and implementation decisions or decisions about the development process. Some are
+// valid for whole organizations.
+// Architects should know exactly where they are free in their design decisions and where they
+// must adhere to constraints. Constraints must always be dealt with; they may be negotiable.
+// Form: simple tables of constraints with explanations, if needed subdivided into technical
+// constraints, organizational and political constraints, and conventions.
+// See https://docs.arc42.org/section-2/ in the arc42 documentation.

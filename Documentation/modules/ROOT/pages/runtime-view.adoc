@@ -1,0 +1,22 @@
+[[section-runtime-view]]
+= Runtime View
+
+// arc42:not-yet-written
+Not yet written.
+
+// Runtime view: concrete behaviour and interactions of the building blocks, as scenarios:
+// important use cases or features, interactions at critical external interfaces, operation and
+// administration (start-up, shutdown), and error and exception scenarios.
+// Choose scenarios by their architectural relevance: document a representative selection, not
+// a large number.
+// Form: numbered lists of steps, activity diagrams or flow charts, sequence diagrams, or state
+// machines.
+// See https://docs.arc42.org/section-6/ in the arc42 documentation.
+
+// [#rs-<nn>.arc42-entry.arc42-runtime]
+// == RS-<nn> <the scenario>
+//
+// [horizontal.arc42-fields]
+// Why kept:: <the criterion it was selected by, or the QG or QS ids it shows, linked>
+//
+// <the sequence diagram, diagram id `runtime-<short name>`, with its Notation line>

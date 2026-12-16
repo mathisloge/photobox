@@ -1,0 +1,22 @@
+[[section-solution-strategy]]
+= Solution Strategy
+
+// arc42:not-yet-written
+Not yet written.
+
+// Solution strategy: a short summary and explanation of the fundamental decisions and
+// solution strategies that shape the architecture: technology decisions, the top-level
+// decomposition, how key quality goals are achieved, and relevant organizational decisions.
+// These decisions are the cornerstones of the architecture and the foundation for many
+// detailed decisions.
+// Form: keep the explanations short. Motivate what was decided and why, based on the problem
+// statement, quality goals and key constraints, and refer to details in later sections.
+// See https://docs.arc42.org/section-4/ in the arc42 documentation.
+
+// [#sa-<nn>.arc42-entry.arc42-approach]
+// == SA-<nn> <the approach in a few words>
+//
+// <One sentence: what the system does, so that the goal holds.>
+//
+// [.arc42-fieldline]
+// _Serves_: <link to its QG or CON id>[<goal or constraint name>] · _Details_: <link to its adr-, bb- or concept- anchor>[<ADR id, block or concept>]

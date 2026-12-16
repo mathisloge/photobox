@@ -1,0 +1,6 @@
+name: photobox
+version: ~
+title: Photobox architecture documentation
+start_page: index.adoc
+nav:
+- modules/ROOT/nav.adoc

@@ -1,0 +1,32 @@
+# Setup record of this arc42 documentation unit, written by the arc42-companion skills.
+# Every value was confirmed by the user. Edit by running a skill, or by hand with care.
+version: 1
+mode: single-repo
+format: asciidoc
+site:
+  kind: antora
+  playbook: ../antora-playbook.yml
+  presentation: styled
+language: en
+chapters:
+  "1":    { page: index.adoc, anchor: section-introduction-and-goals }
+  "1.1":  { page: index.adoc, anchor: section-requirements-overview }
+  "1.2":  { page: index.adoc, anchor: section-quality-goals }
+  "1.3":  { page: index.adoc, anchor: section-stakeholders }
+  "1.4":  { page: index.adoc, anchor: section-documentation-conventions }
+  "2":    { page: architecture-constraints.adoc, anchor: section-architecture-constraints }
+  "3":    { page: context-and-scope.adoc, anchor: section-context-and-scope }
+  "4":    { page: solution-strategy.adoc, anchor: section-solution-strategy }
+  "5":    { page: building-block-view.adoc, anchor: section-building-block-view }
+  "6":    { page: runtime-view.adoc, anchor: section-runtime-view }
+  "7":    { page: deployment-view.adoc, anchor: section-deployment-view }
+  "8":    { page: concepts.adoc, anchor: section-concepts }
+  "9":    { page: architecture-decisions.adoc, anchor: section-design-decisions }
+  "10":   { page: quality-requirements.adoc, anchor: section-quality-scenarios }
+  "10.1": { page: quality-requirements.adoc, anchor: section-quality-requirements-overview }
+  "10.2": { page: quality-requirements.adoc, anchor: section-quality-scenarios-by-goal }
+  "11":   { page: technical-risks.adoc, anchor: section-technical-risks }
+  "12":   { page: glossary.adoc, anchor: section-glossary }
+labels: {}
+diagram_bridge: false
+adr_template: default

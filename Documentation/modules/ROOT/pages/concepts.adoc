@@ -1,0 +1,25 @@
+[[section-concepts]]
+= Cross-cutting Concepts
+
+// arc42:not-yet-written
+Not yet written.
+
+// Cross-cutting concepts: practices, patterns, regulations or solution ideas that concern
+// several building blocks.
+// Concepts form the basis of the conceptual integrity (consistency, homogeneity) of the
+// architecture.
+// Form: pick only the most-needed topics for your system and give each its own sub-section:
+// concept papers, example implementations, or model excerpts and scenarios.
+// See https://docs.arc42.org/section-8/ in the arc42 documentation.
+
+// [#concept-<slug>.arc42-entry.arc42-concept]
+// == <The concept's name, naming the rule>
+//
+// <The rule: what a developer of this system does.>
+//
+// *Why.* <The force in this system that makes the rule necessary.>
+//
+// *Limits.* <Where the rule stops working and what is done there instead.>
+//
+// [.arc42-fieldline]
+// _Applies to_: <link to its bb- anchor>[<Block>], … · _Code_: <link into the code>[<example>]

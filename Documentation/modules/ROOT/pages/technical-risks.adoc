@@ -1,0 +1,29 @@
+[[section-technical-risks]]
+= Risks and Technical Debts
+
+// arc42:not-yet-written
+Not yet written.
+
+// Risks and technical debts: the identified technical risks and technical debts, ordered by
+// priority.
+// "Risk management is project management for grown-ups" (Tim Lister, Atlantic Systems Guild).
+// Management stakeholders need this list for the overall risk analysis.
+// Form: a list of risks and technical debts, with suggested measures to minimize, mitigate or
+// avoid the risks or reduce the debts.
+// See https://docs.arc42.org/section-11/ in the arc42 documentation.
+
+// [#risk-<nn>.arc42-entry.arc42-risk]
+// == RISK-<nn> <what might go wrong, or what is broken>
+//
+// [horizontal.arc42-fields]
+// Kind:: risk or debt
+// Priority:: high, medium or low
+// Status:: open, mitigated, accepted, occurred or closed
+// Source:: <link to the chapter 3, 9 or 10 item it comes from>
+// Work items:: <links to the tracker items>
+//
+// <The cause: what makes this part of the system fragile.>
+//
+// *Consequence.* <What happens when it occurs, naming the goal or Stakeholder it hits.>
+//
+// *Measure.* <What is done about it.> Owner: <role or team>.

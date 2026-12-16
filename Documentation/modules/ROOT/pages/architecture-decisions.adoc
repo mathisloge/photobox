@@ -1,0 +1,35 @@
+[[section-design-decisions]]
+= Architecture Decisions
+
+// arc42:not-yet-written
+Not yet written.
+
+// Architecture decisions: important, expensive, large-scale or risky architecture decisions,
+// with their rationales. A decision selects one alternative based on given criteria.
+// Avoid redundancy: refer to chapter 4, which already holds the most important decisions.
+// Stakeholders should be able to comprehend and retrace your decisions.
+// Form: an ADR for every important decision, or a list ordered by importance and consequences.
+// See https://docs.arc42.org/section-9/ in the arc42 documentation.
+
+// [#adr-<nn>.arc42-entry.arc42-adr]
+// == ADR-<nn> <the decision as an imperative phrase>
+//
+// [horizontal.arc42-fields]
+// Status:: proposed, accepted, rejected: <reason>, superseded or deprecated
+// Superseded by:: <ADR id; only on a superseded ADR>
+// Date:: <YYYY-MM-DD of the last status change>
+// Winning goal:: <link to the QG id; only when goals were traded>
+// Deviates from:: <link to the system item; only on a deviation>
+// Work items:: <links to the tracker items of the follow-up work; only when tracked>
+//
+// <One sentence: the decision, the goal it serves, the downside it accepts.>
+//
+// *Context.* <Two or three sentences of facts.>
+//
+// *Considered options.* <The chosen option first; each other option with the reason it was rejected.>
+//
+// *Decision.* <Chosen: X, because …; the goal that lost and its Guarantee.>
+//
+// *Consequences.* <Good: … Bad: …>
+//
+// *Confirmation.* <The fitness function and the QS ids it measures.>
